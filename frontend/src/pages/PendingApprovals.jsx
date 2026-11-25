@@ -13,6 +13,7 @@ import {
   Search, SlidersHorizontal, LayoutGrid, List as ListIcon, Hourglass, Clock, CalendarDays, ChevronLeft, ChevronRight, CheckCircle2, ClipboardCheck, MapPin, BadgeAlert, MoreVertical,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { WaSentBadge } from "@/components/WaSentBadge";
 import { useAuth } from "@/context/AuthContext";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -532,6 +533,7 @@ export default function PendingApprovals() {
         <div className="flex items-center gap-4 text-[11px] text-[var(--muted)] flex-wrap pt-0.5">
           {item.summary?.date && <span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {item.summary.date}</span>}
           {item.created_at && <span className="inline-flex items-center gap-1"><Clock size={12} /> Raised {new Date(item.created_at).toLocaleDateString("en-IN")}</span>}
+          <WaSentBadge requestId={item.request_id} />
         </div>
       </div>
     );

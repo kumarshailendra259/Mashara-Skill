@@ -136,6 +136,7 @@ async def send_message(
     sent_by_name: Optional[str] = None,
     content_sid: Optional[str] = None,
     content_variables: Optional[dict] = None,
+    extra: Optional[dict] = None,
 ) -> dict:
     """Send an SMS or WhatsApp message and log it.
 
@@ -174,6 +175,8 @@ async def send_message(
         "sent_by_user_id": sent_by_user_id, "sent_by_name": sent_by_name,
         "status": "queued",
     }
+    if extra:
+        log_doc.update(extra)
     try:
         msg = await run_in_threadpool(_do_send)
         log_doc.update({

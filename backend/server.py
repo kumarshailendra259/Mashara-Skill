@@ -18095,6 +18095,120 @@ async def tds_register_csv(
 
 
 
+# ---------- Approval WhatsApp automation (settings · opt-out · auto-send) ----------
+# Mirrors in-app approval notifications to WhatsApp via twilio_service. Every send
+# (and skip) is persisted to db.notification_logs so admins can audit delivery.
+WA_APPROVAL_EVENTS = ("pending", "approved", "rejected", "completed", "reminder")
+# Pending states across all approval request types (used by the reminder cron).
+WA_PENDING_STATES = ("pending", "in_progress", "payment_pending", "pending_approval")
+
+
+async def _wa_approval_settings() -> dict:
+    """Singleton settings doc (db.notification_settings id='approvals').
+    Defaults: feature ON, every event ON."""
+    doc = await db.notification_settings.find_one({"id": "approvals"}, {"_id": 0})
+    ev = (doc or {}).get("events") or {}
+    return {
+        "id": "approvals",
+        "enabled": bool((doc or {}).get("enabled", True)),
+        "events": {e: bool(ev.get(e, True)) for e in WA_APPROVAL_EVENTS},
+    }
+
+
+def _wa_event_from_ntype(ntype: Optional[str]) -> Optional[str]:
+    """Map an in-app notification type to one of the 5 WhatsApp lifecycle events.
+    Returns None for non-approval notifications (which are never sent to WhatsApp)."""
+    if not ntype:
+        return None
+    if ntype.endswith("_pending"):
+        return "pending"
+    if ntype.endswith("_sent_back"):
+        return "sent_back"
+    if ntype.endswith("_rejected"):
+        return "rejected"
+    if ntype.endswith(("_paid", "_released", "_settled")):
+        return "completed"
+    if ntype.endswith("_approved"):
+        return "approved"
+    return None
+
+
+def _wa_settings_key(event: str) -> str:
+    """sent_back shares the 'rejected' toggle."""
+    return "rejected" if event == "sent_back" else event
+
+
+async def _wa_is_opted_out(phone: str) -> bool:
+    if not phone:
+        return False
+    return bool(await db.wa_optouts.find_one({"phone": phone}))
+
+
+async def _wa_log_skip(reason: str, *, user: dict, phone: str, event: str,
+                       event_id: Optional[str], body: str, request_type: Optional[str]) -> None:
+    """Record a skipped WhatsApp (no number / opted-out) in the audit log."""
+    await db.notification_logs.insert_one({
+        "id": str(uuid.uuid4()),
+        "channel": "whatsapp",
+        "recipient": phone or "",
+        "body": body,
+        "event_type": f"approval_{event}",
+        "event_id": event_id,
+        "request_type": request_type,
+        "recipient_user_id": (user or {}).get("id"),
+        "recipient_name": (user or {}).get("name") or (user or {}).get("email"),
+        "status": "skipped",
+        "skip_reason": reason,
+        "error_message": reason,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+
+
+async def _send_approval_whatsapp(user_ids, message: str, ntype: Optional[str],
+                                  ref_id: Optional[str], link: Optional[str], event: str) -> None:
+    """Fire-and-forget WhatsApp for an approval lifecycle event. Never raises."""
+    try:
+        import twilio_service  # deferred so env (.env) is already loaded
+        settings = await _wa_approval_settings()
+        if not settings.get("enabled"):
+            return
+        if not settings["events"].get(_wa_settings_key(event), True):
+            return
+        request_type = (ntype or "").rsplit("_", 1)[0] if ntype else None
+        base = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+        link_url = f"{base}{link}" if (base and link and str(link).startswith("/")) else (link or "")
+        body = message
+        if link_url:
+            body += f"\n\nOpen: {link_url}"
+        body += "\n\nReply STOP to opt out."
+        users = await db.users.find(
+            {"id": {"$in": list(user_ids)}},
+            {"_id": 0, "id": 1, "name": 1, "email": 1, "mobile": 1},
+        ).to_list(500)
+        for u in users:
+            phone = twilio_service.normalise_phone(u.get("mobile") or "")
+            if not phone:
+                await _wa_log_skip("no_valid_mobile", user=u, phone=u.get("mobile") or "",
+                                   event=event, event_id=ref_id, body=body, request_type=request_type)
+                continue
+            if await _wa_is_opted_out(phone):
+                await _wa_log_skip("opted_out", user=u, phone=phone,
+                                   event=event, event_id=ref_id, body=body, request_type=request_type)
+                continue
+            await twilio_service.send_message(
+                db, channel="whatsapp", to=phone, body=body,
+                event_type=f"approval_{event}", event_id=ref_id,
+                extra={
+                    "request_type": request_type,
+                    "recipient_user_id": u["id"],
+                    "recipient_name": u.get("name") or u.get("email"),
+                },
+            )
+    except Exception:  # noqa: BLE001
+        logger.exception("approval whatsapp send failed")
+
+
+
 # ---------- Notifications ----------
 async def _notify(user_ids, message: str, ntype: str = "info", ref_id: Optional[str] = None, link: Optional[str] = None):
     """Insert a notification for each user_id (skip falsy / duplicates)."""
@@ -18121,6 +18235,15 @@ async def _notify(user_ids, message: str, ntype: str = "info", ref_id: Optional[
         })
     if docs:
         await db.notifications.insert_many(docs)
+    # Mirror approval-lifecycle notifications to WhatsApp (best-effort, non-blocking).
+    _wa_event = _wa_event_from_ntype(ntype)
+    if _wa_event and seen:
+        try:
+            asyncio.create_task(
+                _send_approval_whatsapp(list(seen), message, ntype, ref_id, link, _wa_event)
+            )
+        except RuntimeError:
+            pass
 
 
 async def _accountant_admin_user_ids() -> list:
@@ -26003,6 +26126,173 @@ async def twilio_status_webhook(request: Request):
             }},
         )
     return {"received": True}
+
+
+# ---------- Approval WhatsApp: settings · opt-out · inbound · reminder cron ----------
+class ApprovalWASettingsIn(BaseModel):
+    enabled: bool
+    events: Optional[dict] = None
+
+
+@api.get("/notifications/approval-settings")
+async def get_approval_wa_settings(_=Depends(require_role("admin"))):
+    return await _wa_approval_settings()
+
+
+@api.put("/notifications/approval-settings")
+async def put_approval_wa_settings(body: ApprovalWASettingsIn, _=Depends(require_role("admin"))):
+    cur = await _wa_approval_settings()
+    events = cur["events"]
+    if body.events:
+        for k in WA_APPROVAL_EVENTS:
+            if k in body.events:
+                events[k] = bool(body.events[k])
+    await db.notification_settings.update_one(
+        {"id": "approvals"},
+        {"$set": {"id": "approvals", "enabled": bool(body.enabled), "events": events,
+                  "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True,
+    )
+    return await _wa_approval_settings()
+
+
+@api.get("/notifications/optouts")
+async def list_wa_optouts(_=Depends(require_role("admin", "hr"))):
+    return await db.wa_optouts.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+
+@api.get("/notifications/for-request")
+async def wa_for_request(event_id: str, _=Depends(get_current_user)):
+    """Per-request indicator: how many approval WhatsApps were sent/skipped/failed."""
+    rows = await db.notification_logs.find(
+        {"event_id": event_id, "event_type": {"$regex": "^approval_"}}, {"_id": 0},
+    ).sort("created_at", -1).to_list(100)
+    sent = sum(1 for r in rows if r.get("status") not in ("skipped", "failed", "undelivered"))
+    skipped = sum(1 for r in rows if r.get("status") == "skipped")
+    failed = sum(1 for r in rows if r.get("status") in ("failed", "undelivered"))
+    return {"total": len(rows), "sent": sent, "skipped": skipped, "failed": failed, "rows": rows[:20]}
+
+
+@app.post("/api/webhooks/twilio/inbound")
+async def twilio_inbound_webhook(request: Request):
+    """Inbound WhatsApp handler — honours STOP/START opt-out. Twilio also enforces
+    STOP natively; this mirrors it into db.wa_optouts for our own delivery gating."""
+    xml = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
+    form = await request.form()
+    params = {str(k): str(v) for k, v in form.multi_items()}
+    signature = request.headers.get("X-Twilio-Signature", "")
+    from twilio.request_validator import RequestValidator
+    validator = RequestValidator(os.environ.get("TWILIO_AUTH_TOKEN") or "")
+    try:
+        valid = validator.validate(str(request.url), params, signature)
+    except Exception:  # noqa: BLE001
+        valid = False
+    if not valid:
+        return Response(content=xml, media_type="application/xml")
+    import twilio_service
+    raw_from = (params.get("From") or "").replace("whatsapp:", "").strip()
+    phone = twilio_service.normalise_phone(raw_from) or raw_from
+    body = (params.get("Body") or "").strip().upper()
+    stop_words = {"STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"}
+    start_words = {"START", "YES", "UNSTOP"}
+    if phone and body in stop_words:
+        await db.wa_optouts.update_one(
+            {"phone": phone},
+            {"$set": {"phone": phone, "created_at": datetime.now(timezone.utc).isoformat()}},
+            upsert=True,
+        )
+    elif phone and body in start_words:
+        await db.wa_optouts.delete_one({"phone": phone})
+    return Response(content=xml, media_type="application/xml")
+
+
+def _check_cron_auth(authorization: Optional[str]) -> None:
+    secret = os.environ.get("WEBHOOK_CRON_SECRET") or ""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "unauthorized")
+    token = authorization.split(" ", 1)[1].strip()
+    if not secret or not _hmac.compare_digest(token, secret):
+        raise HTTPException(401, "unauthorized")
+
+
+@app.post("/api/cron/wa-reminders")
+async def cron_wa_reminders(
+    authorization: Optional[str] = Header(None),
+    x_webhook_id: Optional[str] = Header(None, alias="X-Webhook-Id"),
+):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    _check_cron_auth(authorization)
+    asyncio.create_task(_run_wa_reminders(x_webhook_id))
+    return {"accepted": True}
+
+
+async def _run_wa_reminders(run_id: Optional[str]) -> None:
+    """Send a WhatsApp reminder to current approvers of every request still pending
+    for >= 3 days, re-reminding every 3 days, capped at 5 reminders (~15 days)."""
+    try:
+        if run_id:
+            if await db.wa_cron_runs.find_one({"run_id": run_id}):
+                return
+            await db.wa_cron_runs.insert_one(
+                {"run_id": run_id, "at": datetime.now(timezone.utc).isoformat()})
+        settings = await _wa_approval_settings()
+        if not settings.get("enabled") or not settings["events"].get("reminder", True):
+            return
+        now = datetime.now(timezone.utc)
+
+        def _parse(ts):
+            try:
+                d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+            except Exception:  # noqa: BLE001
+                return None
+
+        for req_type, coll_name in APPROVAL_TYPE_COLL.items():
+            coll = db[coll_name]
+            docs = await coll.find(
+                {"status": {"$in": list(WA_PENDING_STATES)}, "current_level": {"$gte": 1}},
+                {"_id": 0},
+            ).to_list(3000)
+            for rec in docs:
+                sub = _parse(rec.get("created_at") or rec.get("submitted_at"))
+                if not sub:
+                    continue
+                age_days = (now - sub).days
+                if age_days < 3:
+                    continue
+                track = await db.wa_reminders.find_one(
+                    {"request_type": req_type, "ref_id": rec["id"]}) or {}
+                if int(track.get("count") or 0) >= 5:
+                    continue
+                last = _parse(track.get("last_sent_at")) if track.get("last_sent_at") else None
+                if last and (now - last).days < 3:
+                    continue
+                approvers = await _resolve_pending_approvers(rec)
+                uids = [a["id"] for a in approvers if a.get("id")]
+                if not uids:
+                    continue
+                label = req_type.replace("_", " ").title()
+                amt = rec.get("amount")
+                msg = f"Reminder: {label} is still awaiting your approval"
+                if amt:
+                    try:
+                        msg += f" (\u20b9{float(amt):,.0f})"
+                    except (TypeError, ValueError):
+                        pass
+                msg += f". Pending for {age_days} days."
+                await _send_approval_whatsapp(
+                    uids, msg, f"{req_type}_pending", rec["id"],
+                    _approval_link(req_type), "reminder")
+                await db.wa_reminders.update_one(
+                    {"request_type": req_type, "ref_id": rec["id"]},
+                    {"$set": {"request_type": req_type, "ref_id": rec["id"],
+                              "last_sent_at": now.isoformat()},
+                     "$inc": {"count": 1}},
+                    upsert=True,
+                )
+    except Exception:  # noqa: BLE001
+        logger.exception("wa reminders run failed")
+
 
 # ===================================================================
 # MESS & INVENTORY MANAGEMENT MODULE (Phase 1 — MVP core)

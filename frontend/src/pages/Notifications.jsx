@@ -7,10 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { MessageSquare, Send, RefreshCw, Phone, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { MessageSquare, Send, RefreshCw, Phone, CheckCircle2, XCircle, Clock, Bell } from "lucide-react";
 
 const STATUS_TONE = {
+  skipped:     { cls: "bg-amber-100 text-amber-800 border-amber-300", icon: XCircle, label: "Skipped" },
   queued:      { cls: "bg-slate-100 text-slate-700 border-slate-300", icon: Clock, label: "Queued" },
   sending:     { cls: "bg-blue-100 text-blue-700 border-blue-300", icon: Clock, label: "Sending" },
   sent:        { cls: "bg-indigo-100 text-indigo-700 border-indigo-300", icon: Clock, label: "Sent" },
@@ -30,6 +32,32 @@ export default function Notifications() {
   const [editingSender, setEditingSender] = useState(false);
   const [senderForm, setSenderForm] = useState({ sms_from: "", whatsapp_from: "" });
   const [savingSender, setSavingSender] = useState(false);
+  const [waSet, setWaSet] = useState(null);         // approval WhatsApp automation settings
+  const [waSaving, setWaSaving] = useState(false);
+
+  const loadApprovalSettings = async () => {
+    try {
+      const r = await api.get("/notifications/approval-settings");
+      setWaSet(r.data);
+    } catch { /* admin-only */ }
+  };
+  const saveApprovalSettings = async (next) => {
+    setWaSet(next);           // optimistic
+    setWaSaving(true);
+    try {
+      const r = await api.put("/notifications/approval-settings", {
+        enabled: next.enabled, events: next.events,
+      });
+      setWaSet(r.data);
+      toast.success("Approval notifications updated");
+    } catch (e) { toast.error(formatError(e)); await loadApprovalSettings(); }
+    finally { setWaSaving(false); }
+  };
+  const toggleWa = (key) => {
+    if (!waSet) return;
+    if (key === "enabled") return saveApprovalSettings({ ...waSet, enabled: !waSet.enabled });
+    return saveApprovalSettings({ ...waSet, events: { ...waSet.events, [key]: !waSet.events[key] } });
+  };
 
   const loadConfig = async () => {
     try {
@@ -67,6 +95,7 @@ export default function Notifications() {
   useEffect(() => {
     (async () => {
       await loadConfig();
+      await loadApprovalSettings();
       await loadLogs();
       // Auto-sync once on mount so users see fresh Twilio status even if the
       // async delivery webhook didn't reach us (e.g. env pointing at preview).
@@ -184,6 +213,47 @@ export default function Notifications() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Approval WhatsApp automation — master switch + per-event toggles (admin) */}
+      {waSet && (
+        <div className="swiss-card p-4 border-l-4 border-emerald-500" data-testid="wa-approval-settings">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Bell size={16} className="text-emerald-600" />
+              <div>
+                <div className="overline text-[10px]">Approval WhatsApp Automation</div>
+                <div className="text-xs text-[var(--muted)]">Auto-messages approvers & requesters across the approval workflow.</div>
+              </div>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <span className={`text-xs font-bold ${waSet.enabled ? "text-emerald-700" : "text-slate-400"}`}>
+                {waSet.enabled ? "ON" : "OFF"}
+              </span>
+              <Switch checked={waSet.enabled} disabled={waSaving} onCheckedChange={() => toggleWa("enabled")} data-testid="wa-master-switch" />
+            </label>
+          </div>
+          <div className={`grid grid-cols-1 md:grid-cols-2 gap-2 mt-3 ${waSet.enabled ? "" : "opacity-40 pointer-events-none"}`}>
+            {[
+              { key: "pending", label: "New request → approver", desc: "Sent when a request is raised or reaches an approver" },
+              { key: "approved", label: "Approved → requester", desc: "Sent when a request is approved" },
+              { key: "rejected", label: "Rejected / sent back → requester", desc: "Sent when a request is rejected or returned" },
+              { key: "completed", label: "Fully paid / completed → requester", desc: "Sent when a payment completes" },
+              { key: "reminder", label: "Pending reminders", desc: "Every 3 days while pending · capped at 5" },
+            ].map((e) => (
+              <div key={e.key} className="flex items-start justify-between gap-3 border border-slate-200 rounded-lg px-3 py-2" data-testid={`wa-event-${e.key}`}>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-slate-800">{e.label}</div>
+                  <div className="text-[11px] text-[var(--muted)]">{e.desc}</div>
+                </div>
+                <Switch checked={!!waSet.events?.[e.key]} disabled={waSaving} onCheckedChange={() => toggleWa(e.key)} data-testid={`wa-switch-${e.key}`} />
+              </div>
+            ))}
+          </div>
+          <div className="text-[10px] text-[var(--muted)] mt-2">
+            Numbers come from each person&apos;s profile mobile (missing/invalid are skipped & logged). Recipients can reply <b>STOP</b> to opt out.
+          </div>
         </div>
       )}
 
@@ -317,7 +387,9 @@ export default function Notifications() {
                       <Icon size={10} /> {tone.label}
                     </span>
                     {l.event_type && <span className="text-[10px] px-1.5 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">{l.event_type}</span>}
-                    <span className="font-mono text-xs text-slate-800">{l.recipient}</span>
+                    {l.request_type && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-200">{l.request_type}</span>}
+                    <span className="font-mono text-xs text-slate-800">{l.recipient || "—"}</span>
+                    {l.recipient_name && <span className="text-xs text-slate-600">· {l.recipient_name}</span>}
                   </div>
                   <div className="text-sm text-slate-900 mt-1 whitespace-pre-wrap break-words">{l.body}</div>
                   <div className="text-[10px] text-[var(--muted)] mt-1 flex items-center gap-2 flex-wrap">
@@ -325,6 +397,7 @@ export default function Notifications() {
                     {l.sent_by_name && <span>· by <b>{l.sent_by_name}</b></span>}
                     <span>· {new Date(l.created_at).toLocaleString("en-IN")}</span>
                     {l.error_code && <span className="text-red-700">· Err {l.error_code}: {l.error_message || "(no detail)"}</span>}
+                    {l.status === "skipped" && l.skip_reason && <span className="text-amber-700">· {l.skip_reason === "no_valid_mobile" ? "No valid mobile on profile" : l.skip_reason === "opted_out" ? "Recipient opted out (STOP)" : l.skip_reason}</span>}
                   </div>
                   {/* Human-readable fix hint for the most common Twilio errors. */}
                   {l.error_code == 63015 && (

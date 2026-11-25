@@ -1,0 +1,8 @@
+crons:
+  - name: wa-approval-reminders
+    description: "Reminds approvers on WhatsApp about requests pending 3+ days, every 3 days, capped at 5"
+    cron: "30 4 * * *"
+    endpoint: "{{BASE_URL}}/api/cron/wa-reminders"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
