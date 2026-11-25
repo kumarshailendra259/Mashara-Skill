@@ -3160,3 +3160,13 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - Milestone Details: rounded card with Receipt icon header + "All Milestones" chip, table with green RECEIVED / amber status chips.
 - Verified in preview with real batch data (TEST_proj_659ed6 / TEST_batch_91c6c3): hero, selectors, 4 cards, auto-calc table + 3 colored boxes all render correctly; compiles clean.
 - Status: implemented + verified in PREVIEW. Needs DEPLOY for production.
+
+
+## Phase — WhatsApp Approval Notifications (Jun 2026) — DONE (iteration_95)
+- Twilio WhatsApp auto-messages hooked into `_notify` (server.py): new request→approver, approved, rejected/sent back (with reason), fully paid/completed (`*_paid/_released/_settled`, payment-type final status "paid") → requester. Notification-only; approval routing untouched.
+- Phone from user `mobile` or `phone` (+91 default); missing/invalid → log `skipped/no_valid_mobile`; STOP/START opt-out via `/api/webhooks/twilio/inbound` (db.wa_optouts); signature checked against PUBLIC_APP_URL (fix applies to status webhook too).
+- Settings: GET/PUT `/api/notifications/approval-settings` (master + per-event) — card on /notifications. Per-request badge (`WaSentBadge`) on Pending Approvals via `/api/notifications/for-request`.
+- Reminders: `.emergent/crons.yml` daily 04:30 UTC → `POST /api/cron/wa-reminders` (Bearer WEBHOOK_CRON_SECRET), every 3 days, max 5 (db.wa_reminders).
+- Production needs approved Twilio WhatsApp utility templates; preview uses Twilio Sandbox (recipients must join).
+- Open findings: cron returns 200 not 202; no log row when Twilio not configured/invalid sender; N+1 badge calls on Pending Approvals; per-event switches not dimmed when master OFF.
+- Backlog (Phase 2/3): delivery/read retries, editable/Hindi templates, escalation, number verification, action links, SMS/email fallback, digests, analytics.

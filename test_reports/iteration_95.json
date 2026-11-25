@@ -1,0 +1,44 @@
+{
+  "summary": "Tested the WhatsApp Approval Notifications feature end to end: backend pytest (19 tests) and Playwright UI checks on /notifications and /pending-approvals. 16 of 19 backend tests pass. Working: settings GET/PUT and the 403 for non-admins; log rows for approval_pending (new request and next level), approval_approved, approval_rejected and approval_sent_back (with the reason in the message body) going to the right recipients; no_valid_mobile skips; the master switch and per-event switches; the opted_out skip; START removing an opt-out (when the request is signed for the internal URL); the reminder cron (401 without auth, only requests pending 3+ days, once per 3 days, cap of 5, same X-Webhook-Id ignored); the for-request counts; in-app bell notifications are still created when WhatsApp is off; approval actions return 200 even though Twilio sandbox sends fail. UI: the settings card and all switches render, toggles save and survive a reload, Skipped log rows show the reason, recipient name and request type, the 'WhatsApp not sent' badge appears only on requests that have log rows, and Approve/Reject through the UI work (200, rows written). 3 failures, 1 of them critical: inbound STOP from real Twilio can never be recorded because of a signature URL mismatch.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/webhooks/twilio/inbound", "issue": "STOP/START sent by real Twilio is silently ignored. The handler checks the signature against str(request.url). Behind the ingress the server sees 'http://invest-analytics-24.cluster-4.preview.emergentcf.cloud/api/webhooks/twilio/inbound', but Twilio signs the public 'https://invest-analytics-24.preview.emergentagent.com/...'. A request signed for the public https URL was not stored, while one signed for http://localhost:8001 was. So db.wa_optouts never fills from real Twilio. The existing /api/webhooks/twilio/status callback has the same pattern, so delivery-status updates probably never land either. Fix: check against f\"{PUBLIC_APP_URL or PUBLIC_BASE}{request.url.path}\" (plus the query string), or try both the public and the request URL.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "_send_approval_whatsapp (server.py ~18184)", "issue": "The user query only reads 'mobile'. The spec says to use 'mobile' or 'phone', but a user with only 'phone' set is logged as skipped / no_valid_mobile. Fix: add phone:1 to the projection and use u.get('mobile') or u.get('phone')."},
+      {"endpoint": "POST /api/cron/wa-reminders", "issue": "Returns 200 {accepted:true}, not the 202 the spec asks for. Add status_code=202 to the decorator."},
+      {"endpoint": "POST /api/approvals/act final approve for payment / mess_payment / payroll", "issue": "verb is 'paid' only for reimbursement, so payment-type requests whose final status is 'paid' send approval_approved, never approval_completed. 'Fully paid' WhatsApps only go out for reimbursements and for flows that emit _released/_settled."},
+      {"endpoint": "twilio_service.send_message", "issue": "Returns early with no log row when twilio_not_configured, invalid_phone or missing_from. Approval sends that fail this way leave no audit trail (the admin log won't show them as failed)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Pending Approvals WA badge", "issue": "WaSentBadge makes one GET /notifications/for-request per card (N+1; 10 calls on the first page load, which grows with the list). Consider a batch endpoint (event_ids=...) or adding wa counts to /approvals/pending.", "affected_selectors": ["[data-testid^='wa-badge-']"]}
+    ],
+    "design_issues": [
+      {"screen": "/notifications approval automation card", "issues": ["When the master switch is OFF the per-event switches stay fully enabled and look active. Consider dimming or disabling them so it is clear nothing will be sent."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_wa_approval_notifications.py", "/app/test_reports/pytest/pytest_wa_approval.xml", "/app/backend/tests/_wa_ui_seed.py"],
+  "action_items": [
+    "HIGH: Fix the Twilio signature check in /api/webhooks/twilio/inbound (and /status) to use the public https URL (PUBLIC_APP_URL + path) instead of request.url. Today real STOP replies are never recorded.",
+    "Read the user's 'phone' field as a fallback to 'mobile' in _send_approval_whatsapp.",
+    "Make /api/cron/wa-reminders return 202.",
+    "Emit a completed event (e.g. {type}_paid) when the final status is 'paid' for payment, mess_payment and similar types, so 'Fully paid' WhatsApps go out.",
+    "Optional: log invalid_phone / not-configured outcomes as failed rows; batch the for-request badge calls."
+  ],
+  "critical_code_review_comments": [
+    "Reminder age is measured from created_at, not from when the request reached the current approver level. A multi-level request can be reminded immediately at a new level if it was created long ago.",
+    "The reminder cron scans every pending doc in 13 collections (up to 3000 each), resolves approvers and does a find_one per doc. Fine for now, but it is O(N) DB calls per run.",
+    "_notify fires asyncio.create_task without keeping a reference. Tasks can be garbage-collected before they finish. Keep them in a module-level set.",
+    "GET /notifications/for-request accepts any logged-in user and returns the rows (phone numbers and message bodies) for any event_id, so recipient phone numbers can be read by any user. Consider dropping 'rows' or restricting it to admins."
+  ],
+  "updated_files": ["/app/backend/tests/test_wa_approval_notifications.py", "/app/backend/tests/_wa_ui_seed.py"],
+  "success_rate": {"backend": "84% (16/19)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Test-only: TEST_ users (via POST /auth/users), TEST_ staff, a TEST_ leave chain scoped to a fake center id (no effect on real routing), TEST_ leaves and transactions, one TEST_ log row and throwaway opt-out phones. All deleted by id afterwards; checked that no TEST_wa* users, chains, staff, txns, leaves, logs, reminders or opt-outs remain. Approval settings restored to all true. Admin mobile 9876543210 untouched. A temporary debug log line added to server.py to capture request.url was removed (server.py has no diff).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_wa_approval_notifications.py -v. The suite creates its own TEST users, chain and staff and cleans up by id. test_signed_https_stop_stored fails until the inbound signature URL fix lands. The opt-out logic itself is checked via a localhost-signed fallback. For the UI badge check use `python tests/_wa_ui_seed.py seed` and then `clean` (state in /tmp/wa_ui_state.json). Twilio sandbox failures (63015) are expected.",
+  "rca of the issue": "Inbound/status webhook: uvicorn runs without trusted forwarded headers behind the Cloudflare/GCP ingress, so request.url = http://<cluster-internal-host>/path. Twilio's HMAC covers the exact public URL it posted to (https://<preview host>/path). The two never match, so validate() returns False and the handler quietly returns empty TwiML. Fix: rebuild the URL from PUBLIC_APP_URL plus request.url.path (and query)."
+}

@@ -8922,7 +8922,7 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                     update["approved_paid_by_name"] = body.paid_by_name
         await coll.update_one({"id": body.request_id}, {"$set": update, "$unset": {"_processing_lock_by": "", "_processing_lock_at": ""}})
         if rec.get("created_by") and rec["created_by"] != user["id"]:
-            verb = "paid" if body.request_type == "reimbursement" else "approved"
+            verb = "paid" if (body.request_type == "reimbursement" or update.get("status") in ("paid", "released", "settled")) else "approved"
             await _notify(rec["created_by"], f"Your {body.request_type} was {verb}",
                           ntype=f"{body.request_type}_{verb}", ref_id=body.request_id,
                           link=_approval_link(body.request_type))
@@ -18183,12 +18183,13 @@ async def _send_approval_whatsapp(user_ids, message: str, ntype: Optional[str],
         body += "\n\nReply STOP to opt out."
         users = await db.users.find(
             {"id": {"$in": list(user_ids)}},
-            {"_id": 0, "id": 1, "name": 1, "email": 1, "mobile": 1},
+            {"_id": 0, "id": 1, "name": 1, "email": 1, "mobile": 1, "phone": 1},
         ).to_list(500)
         for u in users:
-            phone = twilio_service.normalise_phone(u.get("mobile") or "")
+            raw_phone = u.get("mobile") or u.get("phone") or ""
+            phone = twilio_service.normalise_phone(raw_phone)
             if not phone:
-                await _wa_log_skip("no_valid_mobile", user=u, phone=u.get("mobile") or "",
+                await _wa_log_skip("no_valid_mobile", user=u, phone=raw_phone,
                                    event=event, event_id=ref_id, body=body, request_type=request_type)
                 continue
             if await _wa_is_opted_out(phone):
@@ -26096,6 +26097,15 @@ async def notif_sync_status(_=Depends(require_role("admin", "hr", "accountant"))
     return {"synced": updated, "errors": errors, "scanned": len(stale)}
 
 
+def _twilio_signature_ok(validator, request: Request, params: dict, signature: str) -> bool:
+    """Twilio signs the PUBLIC URL; behind the ingress request.url is internal, so try both."""
+    path_q = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    base = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+    candidates = [f"{base}{path_q}"] if base else []
+    candidates.append(str(request.url))
+    return any(validator.validate(u, params, signature) for u in candidates)
+
+
 @app.post("/api/webhooks/twilio/status")
 async def twilio_status_webhook(request: Request):
     """Twilio delivery-status callback — validates signature then updates the log."""
@@ -26107,7 +26117,7 @@ async def twilio_status_webhook(request: Request):
     from twilio.request_validator import RequestValidator
     validator = RequestValidator(os.environ.get("TWILIO_AUTH_TOKEN") or "")
     try:
-        valid = validator.validate(str(request.url), params, signature)
+        valid = _twilio_signature_ok(validator, request, params, signature)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Twilio signature validator raised: %s", exc)
         raise HTTPException(status_code=403, detail="Invalid Twilio signature")
@@ -26184,7 +26194,7 @@ async def twilio_inbound_webhook(request: Request):
     from twilio.request_validator import RequestValidator
     validator = RequestValidator(os.environ.get("TWILIO_AUTH_TOKEN") or "")
     try:
-        valid = validator.validate(str(request.url), params, signature)
+        valid = _twilio_signature_ok(validator, request, params, signature)
     except Exception:  # noqa: BLE001
         valid = False
     if not valid:
