@@ -3170,3 +3170,19 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - Production needs approved Twilio WhatsApp utility templates; preview uses Twilio Sandbox (recipients must join).
 - Open findings: cron returns 200 not 202; no log row when Twilio not configured/invalid sender; N+1 badge calls on Pending Approvals; per-event switches not dimmed when master OFF.
 - Backlog (Phase 2/3): delivery/read retries, editable/Hindi templates, escalation, number verification, action links, SMS/email fallback, digests, analytics.
+
+
+## External Portal Synchronization — Phase 1 (Done + Tested, Nov 2026)
+- **Scope**: SIDH / Sankalp / JSDMS sync through the organisation's own portal logins. Background browser (Playwright, one at a time), human completes CAPTCHA/OTP in a live portal window. Portals read-only. Nothing changes in Mashara until an Admin approves in Review. No auto-creation of batches/candidates. Aadhaar/biometric columns dropped before storage. No dummy data.
+- **Backend** `/app/backend/portal_sync/` (`router.py`, `store.py`, `ingest.py`, `worker.py`, `alerts.py`, `common.py`), mounted at end of `server.py`. Routes under `/api/portal-sync/*` (admin, company_admin only; `batch-status` for batch roles, center-scoped). Cron tick `POST /api/cron/portal-sync` (bearer `WEBHOOK_CRON_SECRET`), scheduled every 15 min in `.emergent/crons.yml`.
+- **Security**: login id, password, session and replay trail encrypted with Fernet (`PORTAL_SYNC_KEY` in backend/.env). Accounts/recipes soft-deleted. Temp report files removed after reading + swept by worker; stored import rows expire in 24h (TTL).
+- **Frontend**: `/portal-sync` (`pages/PortalSync.jsx`, `pages/portalsync/*`): portal cards, account dialog, live portal window, report upload + column matching, Review, Pending Mapping, Sync History (Excel report), Audit Log. Nav item under Batch Management. Batch Management batches table: SIDH/Sankalp/JSDMS Status + Last Synced (`components/PortalBatchStatus.jsx`).
+- **Alerts**: session expiry -> in-app + WhatsApp to Admins with a saved mobile, respecting opt-outs.
+- **Known environment fact**: Sankalp and JSDMS do not accept connections from the preview server (outside India) -> shown as "Not reachable", report upload is the path. SIDH is reachable.
+- **Testing**: iteration_96 — backend 26/26, frontend in-scope flows pass. Regression file `/app/backend/tests/test_portal_sync.py`.
+- **Not yet verified with a real portal login**: live SIDH login -> report screen setup -> unattended sync (needs the organisation's real portal account). Review approve / link dialogs verified via API, not clicked through in the UI by the testing agent.
+
+### Backlog
+- P1: Verify end-to-end with a real SIDH account; confirm Sankalp/JSDMS reachability from production.
+- P2: Phase 2/3 of the approved plan (attendance/assessment comparisons, placement sync, discrepancy reports).
+- P2: Split `worker.py` (browser driving vs job queue).

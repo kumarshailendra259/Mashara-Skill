@@ -1,0 +1,33 @@
+{
+  "summary": "Full backend + frontend testing of the External Portal Synchronization module (SIDH/Sankalp/JSDMS). Backend pytest suite with 26 tests covers RBAC (admin vs center_manager 403), account CRUD + secret non-leak, auto-sync interval validation, sync-now gating, sync-all skip reporting, test/disconnect, cron auth (401 without bearer, 202 with correct WEBHOOK_CRON_SECRET), file upload with duplicate detection, Aadhaar column drop, unknown-header -> needs mapping, records listing + counts, and runs listing. All 26 tests pass. Frontend exercised with Playwright on the preview URL: admin sees sidebar 'External Portal Sync', /portal-sync renders 3 portal cards (SIDH reachable, Sankalp & JSDMS honestly flagged 'Not reachable from the server' as expected), all tabs (Dashboard/Review/Pending Mapping/Sync History/Audit Log) with ps-* data-testids load; Add Portal Account dialog opens with required fields + authorisation checkbox; center_manager is blocked both via sidebar hiding and by the 'Only Admins can manage portal synchronization.' message on /portal-sync, and GET /api/portal-sync/overview returns 403 for that role. Batch Management > Batch Creation batches table shows the four new columns (SIDH Status, Sankalp Status, JSDMS Status, Last Synced) with 'Not linked' badges for unlinked rows. Notifications/Approvals regression pages still load.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Global (recharts containers across dashboard)", "issues": ["Many 'width(-1) and height(-1) of chart should be greater than 0' warnings from recharts on dashboard — cosmetic, pre-existing, unrelated to portal-sync"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_portal_sync.py",
+    "/app/test_reports/pytest/portal_sync.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "router.py enqueue_sync passes 'scheduler' as user_id when triggered by cron (string sentinel); this is fine but ensure audit log consumers don't treat it as a userId elsewhere",
+    "/api/cron/portal-sync correctly returns 202 synchronously and runs the tick in a background task — good pattern for platform cron SLAs",
+    "Secret hygiene verified end-to-end: no password/password_enc/login_id_enc/session_enc/trail_enc fields leak through /accounts, /overview, /records, or /runs payloads; login id is masked via hint() and only 'has_password' boolean is exposed",
+    "Aadhaar scrubbing on upload confirmed: both header column drop and cell blanking work; stored records payload never contained the 12-digit value or any 'aadha*' key",
+    "worker.py is large (~979 lines); consider splitting browser-driving code from job queue + heartbeat concerns in a future refactor (not blocking)"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_portal_sync.py"
+  ],
+  "success_rate": {"backend": "100% (26/26)", "frontend": "100% of in-scope flows (admin UI, RBAC, batches table columns, tab navigation, add account dialog, mapping/history tabs)"},
+  "test_credentials": "Super Admin admin@finance.app/Admin@123; Center Manager cmtest_salary@x.com/Test@1234 (used to verify 403 + nav hiding).",
+  "seed_data_creation": "Created one TEST_PS_<TAG>_ok SIDH account via API (login_id TEST_LOGIN_abcdef, password Secret123!) and uploaded two CSVs (batches: TEST_B_<TAG>, candidates: TEST_C_<TAG>). All test-created portal_accounts are soft-deleted by the autouse cleanup fixture at end of pytest; any resulting portal_records/portal_runs/portal_imports remain tied to the deleted account and are not referenced by any Mashara batch/candidate (unlinked, pending mapping only — no live-data mutation).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Pytest file /app/backend/tests/test_portal_sync.py is reusable as regression. Sankalp & JSDMS unreachable from preview server is expected (no action). SIDH live-portal window was NOT exercised (no credentials for the real SIDH site and the task forbids attempting login/CAPTCHA bypass) — Connect/Disconnect dialog surface was verified only via UI dialog presence and backend /connect reach-check behaviour. The main agent's existing TEST_PS_* leftover accounts remain untouched.",
+  "rca of the issue": "No defects found."
+}

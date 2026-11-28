@@ -386,6 +386,9 @@ def build_routers(deps: dict):
         await db.portal_accounts.update_one({"id": aid}, {"$set": {
             "deleted": True, "deleted_at": now_iso(), "deleted_by": user["id"], "session_enc": None,
             "password_enc": None, "login_id_enc": None, "auto_sync": False, "session_status": "none"}})
+        await db.portal_records.update_many(
+            {"account_id": aid, "review.status": {"$in": ["pending", "mapping", "waiting"]}},
+            {"$set": {"review.status": "account_removed"}})
         return {"ok": True}
 
     @r.post("/accounts/{aid}/disconnect")
