@@ -28,6 +28,7 @@ import AttendanceStage from "@/pages/bm/AttendanceStage";
 import AssessmentStage from "@/pages/bm/AssessmentStage";
 import PlacementStage from "@/pages/bm/PlacementStage";
 import ClosureStage from "@/pages/bm/ClosureStage";
+import { usePortalBatchStatus, PortalStatusHeaders, PortalStatusCells } from "@/components/PortalBatchStatus";
 
 /**
  * Batch Management — centralised module for the full batch lifecycle
@@ -275,6 +276,7 @@ export default function BatchManagement() {
 
   // ---- Batches (Stage 2 — target-gated creation) ----
   const [batches, setBatches] = useState([]);
+  const portalStatus = usePortalBatchStatus();
   const [bLoading, setBLoading] = useState(false);
   const [bSearch, setBSearch] = useState("");
   const [bStatusF, setBStatusF] = useState("all");
@@ -841,13 +843,14 @@ export default function BatchManagement() {
                   <th>Batch</th><th>Project</th><th>Center</th>
                   <th className="text-right">Capacity</th><th className="text-right">Enrolled</th>
                   <th>Start</th><th>End</th><th>Status</th><th>Work Order</th><th>Target</th>
+                  <PortalStatusHeaders />
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {bLoading && <tr><td colSpan={11} className="p-4 text-center text-[var(--muted)]">Loading…</td></tr>}
+                {bLoading && <tr><td colSpan={15} className="p-4 text-center text-[var(--muted)]">Loading…</td></tr>}
                 {!bLoading && filteredBatches.length === 0 && (
-                  <tr><td colSpan={11} className="p-8 text-center text-[var(--muted)]">No batches match your filters.</td></tr>
+                  <tr><td colSpan={15} className="p-8 text-center text-[var(--muted)]">No batches match your filters.</td></tr>
                 )}
                 {filteredBatches.map((b) => {
                   const proj = entProjects.find((p) => p.id === b.project_id);
@@ -884,6 +887,7 @@ export default function BatchManagement() {
                           </span>
                         )}
                       </td>
+                      <PortalStatusCells status={portalStatus[b.id]} batchId={b.id} />
                       <td className="text-right">
                         {canManageBatches && (
                           <div className="inline-flex items-center gap-1 justify-end">

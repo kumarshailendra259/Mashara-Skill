@@ -29516,3 +29516,16 @@ async def csrf_middleware(request: Request, call_next):
                     status_code=403,
                 )
     return await call_next(request)
+
+
+# ---------- External Portal Synchronization (SIDH / Sankalp / JSDMS) ----------
+from portal_sync.router import build_routers as _build_portal_routers  # noqa: E402
+
+_portal_router, _portal_cron_router, _portal_startup = _build_portal_routers({
+    "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
+    "update_batch": update_batch, "create_batch": create_batch, "add_batch_candidate": add_batch_candidate,
+    "BatchIn": BatchIn, "BulkCandidateRow": BulkCandidateRow, "check_cron_auth": _check_cron_auth,
+})
+app.include_router(_portal_router)
+app.include_router(_portal_cron_router)
+app.add_event_handler("startup", _portal_startup)

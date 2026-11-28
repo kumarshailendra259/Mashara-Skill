@@ -24,6 +24,7 @@ const ApprovalWorkflows = lazy(() => import("@/pages/ApprovalWorkflows"));
 const HrSettings = lazy(() => import("@/pages/HrSettings"));
 const Programs = lazy(() => import("@/pages/Programs"));
 const BatchManagement = lazy(() => import("@/pages/BatchManagement"));
+const PortalSync = lazy(() => import("@/pages/PortalSync"));
 const CheckIn = lazy(() => import("@/pages/CheckIn"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const PartnerAssociations = lazy(() => import("@/pages/PartnerAssociations"));
@@ -125,6 +126,7 @@ function App() {
             <Route path="/entity-mappings" element={<ProtectedRoute><Shell><EntityMappings /></Shell></ProtectedRoute>} />
             <Route path="/programs" element={<ProtectedRoute><Shell><Programs /></Shell></ProtectedRoute>} />
             <Route path="/batch-management" element={<ProtectedRoute><Shell><BatchManagement /></Shell></ProtectedRoute>} />
+            <Route path="/portal-sync" element={<ProtectedRoute><Shell><PortalSync /></Shell></ProtectedRoute>} />
             <Route path="/partner-associations" element={<ProtectedRoute><Shell><PartnerAssociations /></Shell></ProtectedRoute>} />
             <Route path="/partner-settlement" element={<ProtectedRoute requireFinance><Shell><PartnerSettlement /></Shell></ProtectedRoute>} />
             <Route path="/tds-register" element={<ProtectedRoute requireFinance><Shell><TdsRegister /></Shell></ProtectedRoute>} />

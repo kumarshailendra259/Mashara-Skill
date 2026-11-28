@@ -50,6 +50,7 @@ const navGroups = [
     key: "grp_batch", icon: Layers, color: "#a78bfa", menu: "batch",
     items: [
       { to: "/batch-management", key: "batch_management", icon: Target, batchMgmtAccess: true },
+      { to: "/portal-sync", key: "portal_sync", icon: Network, adminOnly: true },
       { to: "/rate-config", key: "rate_config", icon: Percent, adminOnly: true },
     ],
   },
