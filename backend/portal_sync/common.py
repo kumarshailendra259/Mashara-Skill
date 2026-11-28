@@ -4,7 +4,7 @@ import socket
 import ipaddress
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from cryptography.fernet import Fernet
 
@@ -29,17 +29,24 @@ WORKER_STALE_SECONDS = 25
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/126.0.0.0 Safari/537.36")
 VIEWPORT = {"width": 1280, "height": 800}
-NOT_SERVED_MSG = ("This portal screen did not load. The portal only sends its pages to internet connections in India, "
-                  "and this server is outside India. Turn on the India connection, or download the report on the "
-                  "portal yourself and use 'Upload report'.")
-NOT_SERVED_PROXY_MSG = ("This portal screen did not load, even through the India connection. Check that the India "
-                        "connection is working, or download the report on the portal yourself and use 'Upload report'.")
+NOT_SERVED_MSG = ("This portal screen did not load. The portal does not send its pages to server (cloud) internet "
+                  "connections, and Mashara's browser runs on a server. Turn on an India home/mobile-type connection "
+                  "(residential proxy), or download the report on the portal yourself and use 'Upload report'.")
+NOT_SERVED_PROXY_MSG = ("This portal screen did not load through the current India connection. The portal blocks server "
+                        "(cloud) connections, so the India connection must be a home/mobile-type (residential) one. "
+                        "Or download the report on the portal yourself and use 'Upload report'.")
 
 
 def proxy_url() -> str:
-    """India connection (proxy) the background browser goes through, e.g. http://user:pass@host:port."""
+    """India connection (proxy) for the background browser: http://user:pass@host:port or host:port:user:pass."""
     u = (os.environ.get("PORTAL_SYNC_PROXY_URL") or "").strip()
-    return u if not u or "://" in u else f"http://{u}"
+    if not u or "://" in u:
+        return u
+    parts = u.split(":")
+    if len(parts) >= 4 and parts[1].isdigit():
+        user, pw = quote(parts[2], safe=""), quote(":".join(parts[3:]), safe="")
+        return f"http://{user}:{pw}@{parts[0]}:{parts[1]}"
+    return f"http://{u}"
 
 
 def browser_proxy():

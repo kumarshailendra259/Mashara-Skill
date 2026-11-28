@@ -293,18 +293,33 @@ def build_routers(deps: dict):
     @r.get("/india-connection")
     async def india_connection(_: dict = Depends(admin_user)):
         configured = bool(proxy_url())
-        out = {"configured": configured, "working": False, "country": "", "city": "", "sidh_admin_ok": False,
-               "detail": ""}
-        try:
-            async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT},
-                                         **({"proxy": proxy_url()} if configured else {})) as c:
-                info = (await c.get("https://ipinfo.io/json")).json()
-                out.update(working=True, country=info.get("country") or "", city=info.get("city") or "")
-                pr = await c.get(SIDH_ADMIN_PROBE)
-                out["sidh_admin_ok"] = pr.status_code < 400 and "text/html" not in pr.headers.get("content-type", "")
-        except Exception as e:  # noqa: BLE001
+        out = {"configured": configured, "working": False, "unstable": False, "country": "", "city": "", "org": "",
+               "sidh_admin_ok": False, "detail": ""}
+        failures = 0
+
+        async def fetch(c, url):
+            nonlocal failures
+            for _ in range(3):
+                try:
+                    return await c.get(url)
+                except Exception:  # noqa: BLE001
+                    failures += 1
+            return None
+
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT},
+                                     **({"proxy": proxy_url()} if configured else {})) as c:
+            info = await fetch(c, "https://ipinfo.io/json")
+            if info is not None:
+                j = info.json()
+                out.update(working=True, country=j.get("country") or "", city=j.get("city") or "",
+                           org=re.sub(r"^AS\d+\s*", "", j.get("org") or ""))
+                pr = await fetch(c, SIDH_ADMIN_PROBE)
+                out["sidh_admin_ok"] = bool(pr is not None and pr.status_code < 400
+                                            and "text/html" not in pr.headers.get("content-type", ""))
+        out["unstable"] = out["working"] and failures > 0
+        if not out["working"]:
             out["detail"] = ("The India connection did not respond. Check the address, user name and password given "
-                             "by the proxy service." if configured else friendly_error(f"{type(e).__name__} {e}"))
+                             "by the proxy service." if configured else "This server could not reach the internet.")
         return out
 
     @r.put("/portals/{portal}")

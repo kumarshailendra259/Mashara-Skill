@@ -21,16 +21,16 @@ export function IndiaConnection({ on }) {
       <Globe2 size={14} className={on ? "text-emerald-700" : "text-amber-700"} />
       <span className="flex-1 min-w-[240px]" data-testid="ps-india-connection-text">
         <b>India connection: {on ? "On" : "Off"}.</b>{" "}
-        {on ? "The background browser opens portals through an internet connection in India."
-          : "The SIDH admin portal, Sankalp and JSDMS only open from internet connections in India, and this server is outside India. Until the India connection is turned on, their screens stay empty here — use 'Upload report' instead."}
+        {on ? "The background browser opens portals through the India connection. The SIDH admin portal only opens through a home/mobile-type (residential) Indian connection."
+          : "The SIDH admin portal, Sankalp and JSDMS do not open from server (cloud) internet connections, and Mashara's browser runs on a server. Until a home/mobile-type India connection is turned on, their screens stay empty here — use 'Upload report' instead."}
       </span>
       <Button size="sm" variant="outline" className="rounded-none h-7 gap-1 bg-white" onClick={check} disabled={busy} data-testid="ps-india-connection-check">
         {busy && <Loader2 size={12} className="animate-spin" />} Check connection
       </Button>
       {res && (
-        <div className={`basis-full ${ok ? "text-emerald-800" : "text-red-700"}`} data-testid="ps-india-connection-result">
+        <div className={`basis-full ${ok && !res.unstable ? "text-emerald-800" : "text-red-700"}`} data-testid="ps-india-connection-result">
           {res.working
-            ? `Portals see this server as ${[res.city, res.country].filter(Boolean).join(", ") || "an unknown place"}. SIDH admin portal ${res.sidh_admin_ok ? "opens" : "does not open"} from here.`
+            ? `Portals see this server as ${[res.city, res.country].filter(Boolean).join(", ") || "an unknown place"}${res.org ? ` (${res.org})` : ""}. SIDH admin portal ${res.sidh_admin_ok ? "opens" : "does not open"} from here.${res.unstable ? " The connection is unstable — it refused some requests." : ""}`
             : res.detail}
         </div>
       )}
