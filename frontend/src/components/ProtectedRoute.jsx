@@ -43,9 +43,9 @@ export default function ProtectedRoute({ children, requireFinance = false, requi
     return <Navigate to="/" replace />;
   }
   if (requireFinance && !FINANCE_VISIBLE_ROLES.includes(user.role)) {
-    // Operational roles (center_manager) get to stay ONLY on `/` — App.js will render the ops dashboard.
+    // Operational roles (center_manager) get to stay ONLY on `/dashboard` — App.js will render the ops dashboard.
     // Any other requireFinance route (e.g. /payment-dashboard, /transactions, /reports) redirects to LANDING.
-    if (OPS_DASHBOARD_ROLES.includes(user.role) && location.pathname === "/") return children;
+    if (OPS_DASHBOARD_ROLES.includes(user.role) && location.pathname === "/dashboard") return children;
     return <Navigate to={LANDING_FOR_ROLE[user.role] || "/hrms"} replace />;
   }
   return children;

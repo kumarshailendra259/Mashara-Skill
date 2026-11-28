@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useTabParam } from "@/hooks/useTabParam";
 import { api, formatError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
@@ -109,7 +110,7 @@ export default function BatchManagement() {
   const canManageTargets = ["admin", "manager", "senior_manager"].includes(user?.role);
   const canManageBatches = ["admin", "manager", "senior_manager", "center_manager"].includes(user?.role);
 
-  const [tab, setTab] = useState("targets");
+  const [tab, setTab] = useTabParam("targets");
 
   // ---- Reference data (loaded once) ----
   const [entProjects, setEntProjects] = useState([]);

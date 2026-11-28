@@ -1,0 +1,252 @@
+{
+ "taken_at": "2026-11-28T18:34:18.939009+00:00",
+ "counts": {
+  "advance_requests": 161,
+  "announcements": 0,
+  "approval_chains": 59,
+  "asset_purchase_requests": 12,
+  "asset_transfers": 9,
+  "assets": 12,
+  "attendance": 149,
+  "attendance_locks": 1,
+  "audit_corrections": 0,
+  "audit_log": 0,
+  "bank_accounts": 1,
+  "bank_guarantees": 3,
+  "bank_transactions": 5,
+  "batch_extension_requests": 10,
+  "batch_payments": 182,
+  "batch_targets": 1,
+  "batches": 353,
+  "bg_alert_log": 1,
+  "candidates": 103,
+  "centers": 213,
+  "companies": 73,
+  "company_licenses": 4,
+  "company_trials": 0,
+  "counters": 1,
+  "coupons": 1,
+  "employee_transfers": 9,
+  "entitlements": 19,
+  "entity_mapping_audit": 25,
+  "files": 57,
+  "finance_settings": 1,
+  "fooding_entries": 3,
+  "geofences": 1,
+  "holidays": 1,
+  "hr_policy": 1,
+  "idempotency_keys": 0,
+  "invoice_audit": 29,
+  "invoices": 8,
+  "job_role_master": 43,
+  "leave_balances": 22,
+  "leave_types": 23,
+  "leaves": 67,
+  "login_logs": 2167,
+  "mess_bill_templates": 3,
+  "mess_bills": 1,
+  "mess_closings": 1,
+  "mess_consumption": 8,
+  "mess_items": 25,
+  "mess_ledger": 30,
+  "mess_payments": 1,
+  "mess_receipts": 25,
+  "mess_stock": 7,
+  "mess_stock_counts": 1,
+  "mis_digest_log": 9,
+  "mis_jsdms": 0,
+  "mis_mobilization": 0,
+  "mis_project_summary": 1,
+  "mis_sip_centers": 0,
+  "notification_logs": 851,
+  "notification_settings": 2,
+  "notifications": 14918,
+  "offer_letter_templates": 1,
+  "offer_letters": 17,
+  "orders": 4,
+  "partner_associations": 6,
+  "partner_settlements": 0,
+  "partners": 229,
+  "password_reset_otps": 0,
+  "payment_vouchers": 16,
+  "payments": 32,
+  "payroll": 3419,
+  "payroll_batches": 34,
+  "payroll_deletions": 1,
+  "permission_audit": 0,
+  "portal_accounts": 9,
+  "portal_attendance": 3,
+  "portal_column_maps": 1,
+  "portal_cron_runs": 15,
+  "portal_import_rows": 3,
+  "portal_imports": 24,
+  "portal_jobs": 17,
+  "portal_live": 10,
+  "portal_live_actions": 0,
+  "portal_live_frames": 0,
+  "portal_reach": 5,
+  "portal_recipes": 3,
+  "portal_records": 37,
+  "portal_runs": 28,
+  "portal_sync_audit": 6,
+  "portal_worker": 1,
+  "project_types": 8,
+  "projects": 112,
+  "qrn_counters": 15,
+  "quotations": 57,
+  "rate_config": 2,
+  "razorpay_events": 1,
+  "regularisations": 20,
+  "reimbursement_templates": 0,
+  "reimbursements": 78,
+  "role_menu_permissions": 0,
+  "roles": 8,
+  "salary_slip_templates": 6,
+  "shifts": 1,
+  "staff": 257,
+  "staff_documents": 0,
+  "staff_payments": 4,
+  "subscription_addons": 6,
+  "subscription_audit": 48,
+  "subscription_catalog": 9,
+  "subscription_features": 8,
+  "subscription_license_pricing": 2,
+  "subscription_plans": 8,
+  "transactions": 1163,
+  "trial_reminder_log": 0,
+  "user_centers": 138,
+  "user_companies": 795,
+  "users": 791,
+  "vendors": 1,
+  "wa_cron_runs": 0,
+  "wa_optouts": 0,
+  "wa_reminders": 127,
+  "work_orders": 5
+ },
+ "balances": {
+  "transactions_by_type": {
+   "income": [
+    17879191.0,
+    527
+   ],
+   "expense": [
+    3278506.41,
+    521
+   ],
+   "investment": [
+    2871945.0,
+    115
+   ]
+  },
+  "transactions_by_status": {
+   "approved": [
+    22117041.41,
+    1006
+   ],
+   "pending": [
+    1911519.0,
+    125
+   ],
+   "rejected": [
+    1082.0,
+    32
+   ]
+  },
+  "batch_payments": {
+   "None": [
+    15234884.0,
+    182
+   ]
+  },
+  "payments_by_status": {
+   "paid": [
+    0,
+    20
+   ],
+   "sent_back": [
+    0,
+    4
+   ],
+   "pending": [
+    0,
+    8
+   ]
+  },
+  "invoices": {
+   "None": [
+    0,
+    8
+   ]
+  },
+  "payroll_net": {
+   "None": [
+    0,
+    3419
+   ]
+  },
+  "payroll_batches_by_status": {
+   "pending_payment": [
+    0,
+    33
+   ],
+   "reopened": [
+    0,
+    1
+   ]
+  },
+  "advances_by_status": {
+   "cancelled": [
+    18634.56,
+    36
+   ],
+   "released": [
+    6420.0,
+    2
+   ],
+   "settled": [
+    81354.0,
+    32
+   ],
+   "approved": [
+    54271.0,
+    18
+   ],
+   "pending": [
+    148501.0,
+    67
+   ],
+   "adjusting": [
+    18000.0,
+    5
+   ],
+   "rejected": [
+    3210.0,
+    1
+   ]
+  },
+  "reimbursements_by_status": {
+   "paid": [
+    10600.0,
+    17
+   ],
+   "rejected": [
+    3899.0,
+    15
+   ],
+   "submitted": [
+    6001.0,
+    39
+   ],
+   "accountant_approved": [
+    840.0,
+    7
+   ]
+  },
+  "bank_accounts_balance": {
+   "None": [
+    128804.09,
+    1
+   ]
+  }
+ }
+}

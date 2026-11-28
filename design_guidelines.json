@@ -1,291 +1,466 @@
 {
-  "project_title": "Mashara Finance - Mess Management Module Redesign Blueprint",
-  "app_context": {
-    "type": "Dashboard module inside existing ERP/Finance SaaS",
-    "shell_constraint": "Embeds inside existing Navy/White sidebar and top header app shell - content area redesign only",
-    "theme_preference": "Light & professional theme with Navy Blue header band, White background, subtle border cards, Royal Blue & Emerald Green accents"
+  "project_title": "Mashara Finance – Modular ERP Interface Restructuring",
+  "design_system": "Anti-AI Enterprise Modular ERP",
+  "theme_strategy": {
+    "base": "Light & Professional Enterprise with High-Contrast Per-Module Themed Nav & Dashboards",
+    "background": "#F4F7FC",
+    "surface": "#FFFFFF",
+    "border": "#E2E8F0",
+    "border_strong": "#CBD5E1",
+    "text_primary": "#0F172A",
+    "text_secondary": "#475569",
+    "text_muted": "#64748B"
   },
-  "archetype_and_theme": {
-    "archetype": "Swiss & High-Contrast (Archetype 4) merged with Organic Precision",
-    "vibe": "Clean, trustworthy, high-density financial clarity for institutional kitchen & mess inventory management",
-    "color_mode": "Light mode",
-    "header_band": "Navy Dark Blue (#0F172A / #1E293B) with white/ice-blue micro accents",
-    "surface": "Crisp White (#FFFFFF) cards on Light Cool Neutral (#F8FAFC) background",
-    "accent_palette": {
-      "primary_blue": "#2563EB",
-      "primary_blue_hover": "#1D4ED8",
-      "secondary_green": "#059669",
-      "secondary_green_hover": "#047857",
-      "warning_amber": "#D97706",
-      "danger_red": "#DC2626"
+  "modules_palette": {
+    "center": {
+      "id": "center",
+      "name": "Center Management",
+      "theme_name": "Blue Theme",
+      "primary": "#2563EB",
+      "primary_hover": "#1D4ED8",
+      "primary_soft": "#EFF6FF",
+      "primary_border": "#BFDBFE",
+      "sidebar_bg": "#0B1F3A",
+      "sidebar_active": "#2563EB",
+      "sidebar_hover": "#15355E",
+      "sidebar_border": "#1E3A5F",
+      "topbar_accent": "#2563EB",
+      "badge_bg": "#DBEAFE",
+      "badge_text": "#1E40AF",
+      "chart_palette": ["#2563EB", "#38BDF8", "#60A5FA", "#93C5FD", "#1D4ED8"]
+    },
+    "finance": {
+      "id": "finance",
+      "name": "Finance Management",
+      "theme_name": "Green Theme",
+      "primary": "#059669",
+      "primary_hover": "#047857",
+      "primary_soft": "#ECFDF5",
+      "primary_border": "#A7F3D0",
+      "sidebar_bg": "#06281E",
+      "sidebar_active": "#059669",
+      "sidebar_hover": "#0A3D2E",
+      "sidebar_border": "#104E3C",
+      "topbar_accent": "#059669",
+      "badge_bg": "#D1FAE5",
+      "badge_text": "#065F46",
+      "chart_palette": ["#059669", "#10B981", "#34D399", "#6EE7B7", "#047857"]
+    },
+    "vendor": {
+      "id": "vendor",
+      "name": "Vendor Management",
+      "theme_name": "Orange Theme",
+      "primary": "#EA580C",
+      "primary_hover": "#C2410C",
+      "primary_soft": "#FFF7ED",
+      "primary_border": "#FED7AA",
+      "sidebar_bg": "#2A1807",
+      "sidebar_active": "#EA580C",
+      "sidebar_hover": "#3E240D",
+      "sidebar_border": "#553213",
+      "topbar_accent": "#EA580C",
+      "badge_bg": "#FFEDD5",
+      "badge_text": "#9A3412",
+      "chart_palette": ["#EA580C", "#F97316", "#FB923C", "#FDBA74", "#C2410C"]
+    },
+    "hrms": {
+      "id": "hrms",
+      "name": "HRMS",
+      "theme_name": "Purple Theme",
+      "primary": "#7C3AED",
+      "primary_hover": "#6D28D9",
+      "primary_soft": "#F5F3FF",
+      "primary_border": "#DDD6FE",
+      "sidebar_bg": "#1E1138",
+      "sidebar_active": "#7C3AED",
+      "sidebar_hover": "#2E1B54",
+      "sidebar_border": "#3E256F",
+      "topbar_accent": "#7C3AED",
+      "badge_bg": "#EDE9FE",
+      "badge_text": "#5B21B6",
+      "chart_palette": ["#7C3AED", "#8B5CF6", "#A78BFA", "#C4B5FD", "#6D28D9"]
+    },
+    "admin": {
+      "id": "admin",
+      "name": "Common Administration Panel",
+      "theme_name": "Slate / Neutral Theme",
+      "primary": "#475569",
+      "primary_hover": "#334155",
+      "primary_soft": "#F1F5F9",
+      "primary_border": "#CBD5E1",
+      "sidebar_bg": "#0F172A",
+      "sidebar_active": "#3B82F6",
+      "sidebar_hover": "#1E293B",
+      "sidebar_border": "#334155",
+      "topbar_accent": "#475569",
+      "badge_bg": "#E2E8F0",
+      "badge_text": "#1E293B",
+      "chart_palette": ["#475569", "#64748B", "#94A3B8", "#CBD5E1", "#334155"]
     }
   },
   "typography": {
-    "heading_font": "Outfit, Manrope, or Satoshi, sans-serif",
-    "body_font": "Plus Jakarta Sans or Inter, sans-serif",
-    "numeric_font": "JetBrains Mono or Tabular Nums (tabular-nums)",
+    "font_family_base": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    "font_family_numbers": "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
     "scale": {
-      "module_title": "text-2xl sm:text-3xl font-bold tracking-tight text-slate-900",
-      "section_title": "text-lg sm:text-xl font-semibold text-slate-800",
-      "card_kpi_value": "text-2xl sm:text-3xl font-bold tracking-tight tabular-nums",
-      "card_kpi_label": "text-xs font-semibold uppercase tracking-wider text-slate-500",
-      "table_header": "text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-50",
-      "table_cell": "text-sm text-slate-700 font-medium",
-      "body_text": "text-sm text-slate-600",
-      "caption": "text-xs text-slate-500"
+      "hero_title": "text-2xl sm:text-3xl font-black tracking-tight",
+      "module_card_title": "text-xl font-bold tracking-tight",
+      "section_heading": "text-lg font-bold tracking-tight",
+      "kpi_value": "font-mono font-black text-2xl lg:text-3xl tracking-tight tabular-nums",
+      "kpi_label": "text-xs font-semibold uppercase tracking-wider text-muted-foreground",
+      "table_header": "text-[11px] font-bold uppercase tracking-wider text-muted-foreground",
+      "table_cell": "text-[13px] font-medium",
+      "table_cell_number": "font-mono text-[13px] tabular-nums font-semibold",
+      "caption": "text-xs text-muted-foreground",
+      "badge": "text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
     }
   },
-  "colors": {
-    "header_bg": "#0F172A",
-    "header_text": "#F8FAFC",
-    "header_border": "#1E293B",
-    "page_bg": "#F8FAFC",
-    "card_bg": "#FFFFFF",
-    "card_border": "#E2E8F0",
-    "card_border_hover": "#CBD5E1",
-    "text_primary": "#0F172A",
-    "text_secondary": "#475569",
-    "text_muted": "#64748B",
-    "brand_blue": {
-      "main": "#2563EB",
-      "light": "#EFF6FF",
-      "border": "#BFDBFE",
-      "dark": "#1D4ED8"
-    },
-    "brand_green": {
-      "main": "#059669",
-      "light": "#ECFDF5",
-      "border": "#A7F3D0",
-      "dark": "#047857"
-    },
-    "status_available": {
-      "bg": "#ECFDF5",
-      "text": "#047857",
-      "border": "#A7F3D0",
-      "icon_color": "#059669"
-    },
-    "status_low_stock": {
-      "bg": "#FEF3C7",
-      "text": "#92400E",
-      "border": "#FDE68A",
-      "icon_color": "#D97706"
-    },
-    "status_out_of_stock": {
-      "bg": "#FEF2F2",
-      "text": "#991B1B",
-      "border": "#FECACA",
-      "icon_color": "#DC2626"
-    }
-  },
-  "spacing_and_layout": {
-    "container_padding": "p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8",
-    "card_padding": "p-5 sm:p-6",
-    "kpi_grid": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6",
-    "secondary_kpi_grid": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4",
-    "radius": {
-      "card": "rounded-xl",
-      "input": "rounded-lg",
-      "button": "rounded-lg",
-      "badge": "rounded-full"
-    },
-    "shadows": {
-      "card_default": "shadow-sm border border-slate-200/80",
-      "card_hover": "shadow-md transition-shadow duration-200",
-      "modal": "shadow-2xl border border-slate-200"
-    }
-  },
-  "key_components": {
-    "header_band": {
-      "description": "Clean Navy-Blue Module Header Band providing context, center selection, and print/export shortcuts",
-      "tailwind_classes": "bg-slate-900 text-white rounded-xl p-5 sm:p-6 shadow-md border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4",
-      "elements": [
-        "Module Breadcrumb & Title ('Mashara Finance / Mess Management')",
-        "Center Location Switcher (Dropdown: Main Hostel Mess, Staff Canteen, Executive Dining)",
-        "Selected Period Indicator with quick date toggle",
-        "Primary PDF Export Action Button (High visibility green accent)"
+  "layout_architecture": {
+    "global_top_navigation": {
+      "height": "h-14",
+      "background": "#FFFFFF",
+      "border": "border-b border-slate-200",
+      "z_index": "z-40 sticky top-0",
+      "left_zone": [
+        "Brand Logo (Mashara Finance) with Home quick link",
+        "Home button (returns to central module cards)",
+        "Global Module Switcher dropdown (with color indicators for 4 modules + Admin)",
+        "Breadcrumbs: Home > [Module Name] > [Active Subpage]"
+      ],
+      "right_zone": [
+        "Financial Year (FY) Switcher dropdown",
+        "Company Switcher dropdown",
+        "Global Search (Ctrl+K Command Palette: jump to screen / record)",
+        "Pending Tasks / Approvals pill",
+        "Notifications bell with unread badge",
+        "Language toggle (EN / HI)",
+        "User profile menu with Role and Logout"
       ]
     },
-    "quick_action_toolbar": {
-      "description": "Prominent action triggers for frequent inventory workflows",
-      "layout": "flex flex-wrap items-center gap-3 py-2",
-      "actions": [
+    "module_selection_home": {
+      "path": "/",
+      "description": "Central role-based portal with 4 large interactive module cards + Common Admin card + Global Quick Actions row",
+      "grid_pattern": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6",
+      "card_anatomy": {
+        "border_left_accent": "4px solid colored indicator matching module",
+        "header": "Module Icon in glowing rounded container + Module Title + Status pill",
+        "kpi_preview": "2-3 live micro KPIs (e.g. Active Centers, Revenue, Total Staff, Vendors)",
+        "quick_links": "Top 3 frequently accessed sub-sections",
+        "footer_cta": "Open Module button with arrow interaction, plus 'Last Visited' badge"
+      },
+      "common_admin_card": "Full-width or span-4 horizontal banner for system settings (Company, Users, Permissions, Audit, Integrations)"
+    },
+    "per_module_workspace": {
+      "sidebar": {
+        "width_expanded": "w-64",
+        "width_collapsed": "w-18",
+        "surface": "Scoped module dark theme background (Deep Navy for Center, Dark Emerald for Finance, Dark Amber for Vendor, Deep Violet for HRMS)",
+        "features": [
+          "Collapsible category accordions with active child indicators",
+          "Planned items shown greyed out with 'Planned' tag (unclickable, tooltip explaining upcoming release)",
+          "Active link indicator with 3px accent bar + subtle gradient background",
+          "Icon rail mode for collapse-to-rail on desktop",
+          "Search filter within module navigation",
+          "Back to ERP Home button prominently placed at the top of the sidebar"
+        ]
+      },
+      "module_dashboard_header": {
+        "filter_bar": "Contextual filters: Financial Year (FY), Company, Center, Project, Work Order",
+        "live_summary_bar": "Key metrics strip specific to the selected module",
+        "quick_actions_bar": "Primary module CTAs (e.g. Add Center, New Payment Request, Run Payroll, Add Vendor)"
+      }
+    }
+  },
+  "modules_breakdown": {
+    "center_management": {
+      "theme": "Blue Theme (#2563EB / #0B1F3A)",
+      "dashboard_kpis": [
+        "Active Centers (Enabled vs Total)",
+        "Active Batches (In-Training, Mobilization, Placement)",
+        "Candidate Enrollment & Attendance rate",
+        "Center Revenue vs Operational Costs"
+      ],
+      "charts": [
+        "Training & Placement Funnel (Mobilized > Enrolled > Trained > Certified > Placed)",
+        "Milestone Readiness & Claim Status (1st, 2nd, 3rd Milestone)",
+        "Batch Status Donut (Running, Completed, Planned)",
+        "Center-wise Performance bar chart"
+      ],
+      "sidebar_categories": [
         {
-          "name": "Add Stock Received",
-          "variant": "Primary Blue Button",
-          "icon": "PlusCircle",
-          "testid": "quick-action-receive-stock"
+          "name": "Centers & Infrastructure",
+          "items": [
+            {"name": "Centers Directory", "to": "/centers", "status": "active"},
+            {"name": "Center Operations & Access", "to": "/center-management", "status": "active"},
+            {"name": "Asset & Equipment Tracking", "to": "/assets", "status": "active"},
+            {"name": "Mess & Hostel Management", "to": "/mess", "status": "active"}
+          ]
         },
         {
-          "name": "Issue / Consume Stock",
-          "variant": "Secondary Emerald Button",
-          "icon": "ArrowUpRight",
-          "testid": "quick-action-issue-stock"
+          "name": "Batches & Training",
+          "items": [
+            {"name": "Batch Management", "to": "/batch-management", "status": "active"},
+            {"name": "Course & Curriculum Master", "to": "/course-master", "status": "active"},
+            {"name": "Programs Master", "to": "/programs", "status": "active"},
+            {"name": "Portal Sync (SIP / Skill India)", "to": "/portal-sync", "status": "active"}
+          ]
         },
         {
-          "name": "View Stock History",
-          "variant": "Outline Slate Button",
-          "icon": "History",
-          "testid": "quick-action-stock-history"
+          "name": "Candidates & Mobilization",
+          "items": [
+            {"name": "Candidate Directory", "to": "/candidates", "status": "active"},
+            {"name": "Daily Punch & Biometric Sync", "to": "/check-in", "status": "active"},
+            {"name": "Placement & Job Fairs", "to": "/center/placements", "status": "planned", "badge": "Planned"}
+          ]
         },
         {
-          "name": "Generate PDF Report",
-          "variant": "Outline Slate/Navy Button",
-          "icon": "FileText",
-          "testid": "quick-action-generate-pdf"
+          "name": "Reports & Analytics",
+          "items": [
+            {"name": "Center Financial Reports", "to": "/centers?tab=reports", "status": "active"},
+            {"name": "MIS Dashboard", "to": "/mis", "status": "active"},
+            {"name": "Center Audit & Inspections", "to": "/center/audits", "status": "planned", "badge": "Planned"}
+          ]
         }
       ]
     },
-    "kpi_summary_cards": {
-      "description": "High-impact summary statistics showing real-time inventory metrics and consumption totals grouped by compatible units",
-      "cards": [
-        {
-          "title": "Total Distinct Items",
-          "key": "total_items",
-          "accent_color": "border-l-4 border-l-blue-600",
-          "icon": "Package"
-        },
-        {
-          "title": "Items Available",
-          "key": "available_items",
-          "accent_color": "border-l-4 border-l-emerald-500",
-          "icon": "CheckCircle2"
-        },
-        {
-          "title": "Low Stock Alerts",
-          "key": "low_stock_items",
-          "accent_color": "border-l-4 border-l-amber-500",
-          "icon": "AlertTriangle"
-        },
-        {
-          "title": "Out of Stock",
-          "key": "out_of_stock_items",
-          "accent_color": "border-l-4 border-l-rose-500",
-          "icon": "XCircle"
-        }
+    "finance_management": {
+      "theme": "Green Theme (#059669 / #06281E)",
+      "dashboard_kpis": [
+        "Total Cash & Bank Balance",
+        "Monthly Inflow vs Outflow",
+        "Pending Approvals & Payment Requests",
+        "Net Profit / Surplus (FY)"
       ],
-      "unit_grouped_quantities": {
-        "description": "Secondary KPI bar displaying Total Received & Issued by unit for the selected period",
-        "units": ["kg (Kilograms)", "L (Liters)", "Bags / Sacks", "Pcs / Units"]
-      }
-    },
-    "filter_bar": {
-      "description": "Comprehensive search and period filtering controls",
-      "layout": "bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between",
-      "controls": [
-        "Center Dropdown Selector (Center ID filter)",
-        "Period Picker Dropdown (This Month, Last Month, Custom Date Range)",
-        "Search Input with Search Icon (Search by item name or SKU)",
-        "Status Filter Pills (All [count], Available [count], Low Stock [count], Out of Stock [count])"
+      "charts": [
+        "Monthly Income vs Expense Trend line chart",
+        "Cashflow Breakdown by Category donut chart",
+        "Partner Investment & Return analysis",
+        "Outstanding Invoices & Receivables aging bar"
+      ],
+      "sidebar_categories": [
+        {
+          "name": "Accounting & Transactions",
+          "items": [
+            {"name": "Transactions Register", "to": "/transactions", "status": "active"},
+            {"name": "Payment Dashboard", "to": "/payment-dashboard", "status": "active"},
+            {"name": "Bank Reconciliation", "to": "/bank-reconciliation", "status": "active"},
+            {"name": "Advances & Petty Cash", "to": "/advances", "status": "active"}
+          ]
+        },
+        {
+          "name": "Billing & Invoicing",
+          "items": [
+            {"name": "Invoices Register", "to": "/invoices", "status": "active"},
+            {"name": "Payment Requests / Quotations", "to": "/quotations", "status": "active"},
+            {"name": "Bank Guarantees", "to": "/bank-guarantees", "status": "active"},
+            {"name": "TDS Register", "to": "/tds-register", "status": "active"}
+          ]
+        },
+        {
+          "name": "Partners & Settlements",
+          "items": [
+            {"name": "Partner Directory", "to": "/partners", "status": "active"},
+            {"name": "Partner Settlement Ledger", "to": "/partner-settlement", "status": "active"},
+            {"name": "Partner Ratings & SLAs", "to": "/partner-associations", "status": "active"}
+          ]
+        },
+        {
+          "name": "Reports & MIS",
+          "items": [
+            {"name": "Financial Reports & P&L", "to": "/reports", "status": "active"},
+            {"name": "MIS Executive Dashboard", "to": "/mis", "status": "active"},
+            {"name": "Statutory GST/TDS Filing", "to": "/finance/statutory", "status": "planned", "badge": "Planned"}
+          ]
+        }
       ]
     },
-    "interactive_inventory_table": {
-      "description": "Desktop multi-column data grid & Mobile expandable card views with accessibility compliance",
-      "columns": [
-        {"key": "sr_no", "label": "Sr No", "sortable": false},
-        {"key": "item_name", "label": "Item Name & Category", "sortable": true},
-        {"key": "unit", "label": "Unit", "sortable": true},
-        {"key": "opening_balance", "label": "Opening", "sortable": true, "numeric": true},
-        {"key": "received_qty", "label": "Received", "sortable": true, "numeric": true},
-        {"key": "issued_qty", "label": "Issued", "sortable": true, "numeric": true},
-        {"key": "remaining_balance", "label": "Remaining Balance", "sortable": true, "numeric": true},
-        {"key": "stock_status", "label": "Stock Status", "sortable": true},
-        {"key": "actions", "label": "Actions", "sortable": false}
+    "vendor_management": {
+      "theme": "Orange Theme (#EA580C / #2A1807)",
+      "dashboard_kpis": [
+        "Active Vendors Count (Verified / Unverified)",
+        "Total Spend & Open Quotations (PO)",
+        "Pending Vendor Payments",
+        "Average Vendor Turnaround Time"
       ],
-      "mobile_view": "Responsive cards with collapsed state showing Item Name, Remaining Balance & Accessible Badge; expandable state showing Opening, Received, Issued breakdown + inline 'Add Stock Entry' button",
-      "pagination": "Items per page selector, Page X of Y, Previous/Next navigation"
+      "charts": [
+        "Vendor Spend by Center & Category",
+        "Purchase Order Lifecycle (Requested > Approved > Billed > Paid)",
+        "Stock & Inventory Consumption curve",
+        "Top 5 Vendors by Volume"
+      ],
+      "sidebar_categories": [
+        {
+          "name": "Vendor Operations",
+          "items": [
+            {"name": "Vendors Directory", "to": "/vendors", "status": "active"},
+            {"name": "Purchase Quotations & POs", "to": "/quotations", "status": "active"},
+            {"name": "Vendor Bank Verifications", "to": "/vendors?tab=bank", "status": "active"},
+            {"name": "Vendor Contracts & SLAs", "to": "/vendors/contracts", "status": "planned", "badge": "Planned"}
+          ]
+        },
+        {
+          "name": "Procurement & Inventory",
+          "items": [
+            {"name": "Stock & Consumables", "to": "/stock", "status": "active"},
+            {"name": "Asset Procurement", "to": "/assets", "status": "active"},
+            {"name": "Goods Received Notes (GRN)", "to": "/procurement/grn", "status": "planned", "badge": "Planned"}
+          ]
+        },
+        {
+          "name": "Vendor Payments",
+          "items": [
+            {"name": "Pending Vendor Approvals", "to": "/pending-approvals", "status": "active"},
+            {"name": "Vendor Payout History", "to": "/transactions?category=vendor", "status": "active"},
+            {"name": "TDS Certificates for Vendors", "to": "/vendor/tds", "status": "planned", "badge": "Planned"}
+          ]
+        }
+      ]
     },
-    "accessible_status_badges": {
-      "rule": "MUST NEVER rely on color alone. Always combine explicit text + visual icon + background contrast ratio >= 4.5:1",
-      "variants": {
-        "Available": {"icon": "CheckCircle2", "text": "Available", "bg": "bg-emerald-50 text-emerald-800 border-emerald-200"},
-        "Low Stock": {"icon": "AlertTriangle", "text": "Low Stock", "bg": "bg-amber-50 text-amber-900 border-amber-300"},
-        "Out of Stock": {"icon": "XCircle", "text": "Out of Stock", "bg": "bg-rose-50 text-rose-900 border-rose-300"}
-      }
+    "hrms": {
+      "theme": "Purple Theme (#7C3AED / #1E1138)",
+      "dashboard_kpis": [
+        "Total Active Staff Headcount",
+        "Present Today vs Leave vs Absent",
+        "Monthly Payroll Disbursed vs Pending",
+        "Open Leave & Reimbursement Requests"
+      ],
+      "charts": [
+        "Staff Attendance Trend over Month (Present / Absent / Leave)",
+        "Payroll Cost Distribution by Department / Center",
+        "Leave Utilization breakdown",
+        "Staff Joinings vs Exits"
+      ],
+      "sidebar_categories": [
+        {
+          "name": "Staff Management",
+          "items": [
+            {"name": "Staff Directory & Profiles", "to": "/hrms?tab=staff", "status": "active"},
+            {"name": "Employee Transfers", "to": "/employee-transfers", "status": "active"},
+            {"name": "Offer Letters & Onboarding", "to": "/hr-settings?tab=offer_letters", "status": "active"},
+            {"name": "Staff Financial History", "to": "/hrms/financial-history", "status": "active"}
+          ]
+        },
+        {
+          "name": "Attendance & Leaves",
+          "items": [
+            {"name": "Daily Attendance Matrix", "to": "/hrms?tab=attendance", "status": "active"},
+            {"name": "Leave Applications & Approvals", "to": "/hrms?tab=leaves", "status": "active"},
+            {"name": "Biometric Check-In Logs", "to": "/check-in", "status": "active"},
+            {"name": "Shift Management", "to": "/hr-settings?tab=shifts", "status": "active"}
+          ]
+        },
+        {
+          "name": "Payroll & Claims",
+          "items": [
+            {"name": "Monthly Payroll Run", "to": "/hrms?tab=payroll", "status": "active"},
+            {"name": "Salary Slips Dispatch", "to": "/hrms?tab=slips", "status": "active"},
+            {"name": "Staff Reimbursements", "to": "/hrms?tab=reimb", "status": "active"},
+            {"name": "Advance Salary & Loans", "to": "/advances", "status": "active"}
+          ]
+        },
+        {
+          "name": "HR Settings & Masters",
+          "items": [
+            {"name": "HR Configuration", "to": "/hr-settings", "status": "active"},
+            {"name": "Performance Appraisals", "to": "/hrms/appraisals", "status": "planned", "badge": "Planned"}
+          ]
+        }
+      ]
     },
-    "modal_workflows": {
-      "receive_stock_modal": "Form to record incoming items: Select Item, Vendor/Supplier, Quantity Received, Batch/Invoice No, Date, Notes. With instant auto-calculation of new remaining balance.",
-      "issue_stock_modal": "Form to record mess kitchen usage: Select Item, Recipient/Meal (Breakfast/Lunch/Dinner), Quantity Issued, Issued By, Date, Reorder alert check.",
-      "history_drawer": "Slide-over drawer showing chronological transaction audit log (Received vs Issued, timestamp, user, reference ID)."
-    },
-    "branded_pdf_report": {
-      "description": "Print-ready, pixel-perfect downloadable/printable report for audit & record keeping",
-      "wordmark": "Styled 'Mashara Finance - Mess Inventory Report' text wordmark",
-      "sections": [
-        "Company & Mess Center Header Block",
-        "Selected Period & Generated Date timestamp",
-        "KPI Summary Table",
-        "Full Inventory Audit Ledger with Unit-wise Totals",
-        "Authorized Signature & Stamp Block"
+    "common_administration": {
+      "theme": "Slate Neutral Theme (#475569 / #0F172A)",
+      "description": "Shared master settings kept completely outside individual functional modules",
+      "sidebar_categories": [
+        {
+          "name": "Entity & Project Masters",
+          "items": [
+            {"name": "Companies Master", "to": "/companies", "status": "active"},
+            {"name": "Projects Master", "to": "/projects", "status": "active"},
+            {"name": "Entity Mappings & Associations", "to": "/entity-mappings", "status": "active"},
+            {"name": "Rate Configuration", "to": "/rate-config", "status": "active"}
+          ]
+        },
+        {
+          "name": "Security & Access Control",
+          "items": [
+            {"name": "User Management", "to": "/users", "status": "active"},
+            {"name": "Roles & Permissions (RBAC)", "to": "/menu-access-control", "status": "active"},
+            {"name": "Login History & Security Logs", "to": "/login-history", "status": "active"},
+            {"name": "Approval Workflows Config", "to": "/approval-workflows", "status": "active"}
+          ]
+        },
+        {
+          "name": "System & Integrations",
+          "items": [
+            {"name": "Subscription & Billing", "to": "/subscription", "status": "active"},
+            {"name": "Multi-Tenant Companies Admin", "to": "/companies-admin", "status": "active"},
+            {"name": "Notifications & Alerts Config", "to": "/notifications", "status": "active"},
+            {"name": "SMS / WhatsApp Settings", "to": "/admin/sms-whatsapp", "status": "planned", "badge": "Planned"},
+            {"name": "Audit Logs & Backup", "to": "/approvals", "status": "active"}
+          ]
+        }
       ]
     }
   },
-  "visual_enhancers": {
-    "glassmorphism": "Optional subtle backdrop-blur-md on fixed toolbar actions (backdrop-blur-md bg-white/90)",
-    "micro_animations": "Smooth hover lift on KPI cards (hover:-translate-y-0.5 transition-transform duration-200), smooth accordion expand/collapse on mobile cards",
-    "tabular_alignment": "Right-aligned numeric columns for Opening, Received, Issued, Remaining with tabular numbers font class"
+  "interactive_components_spec": {
+    "module_switcher_dropdown": {
+      "component": "ModuleSwitcher.jsx",
+      "placement": "Top navigation bar (left side, right next to Home button)",
+      "behavior": "Displays current active module with its colored badge; clicking opens a rich popover with all authorized modules + Administration, allowing 1-click jump without returning to home"
+    },
+    "global_search_command": {
+      "component": "GlobalCommandPalette.jsx",
+      "trigger": "Ctrl+K / Cmd+K or clicking search in top nav",
+      "behavior": "Searches screens across modules, recent pages, and record types with instant keyboard navigation"
+    },
+    "filter_bar_component": {
+      "component": "ModuleFilterBar.jsx",
+      "inputs": ["Financial Year", "Company", "Project", "Center", "Work Order"],
+      "synchronization": "Persisted in state and shared with query params across module pages"
+    },
+    "planned_feature_tooltip": {
+      "behavior": "Greyed-out links (`opacity-50 pointer-events-none`) with a small badge `Planned`. Tooltip displays 'Feature scheduled for upcoming release'"
+    }
+  },
+  "responsive_and_pwa_strategy": {
+    "desktop": "Full expanded sidebar (256px) or collapsed rail (72px) with floating tooltips",
+    "tablet": "Collapsible sidebar with overlay drawer on smaller viewports",
+    "mobile": "Slide-out drawer with dedicated module tabs, top bar with hamburger + logo, and bottom quick navigation bar (Home, Modules, Approvals, Profile)",
+    "safe_areas": "pb-[calc(64px+env(safe-area-inset-bottom))] on mobile viewports"
+  },
+  "testing_attributes": {
+    "home_module_cards": [
+      "data-testid='module-card-center'",
+      "data-testid='module-card-finance'",
+      "data-testid='module-card-vendor'",
+      "data-testid='module-card-hrms'",
+      "data-testid='module-card-admin'"
+    ],
+    "navigation_controls": [
+      "data-testid='global-home-btn'",
+      "data-testid='module-switcher-btn'",
+      "data-testid='global-search-trigger'",
+      "data-testid='sidebar-back-home'",
+      "data-testid='sidebar-planned-item-*'"
+    ]
   },
   "image_urls": [
     {
-      "category": "inventory_background",
-      "url": "https://images.unsplash.com/photo-1579150877125-53b49ce88315?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxmcmVzaCUyMHZlZ2V0YWJsZXMlMjByYXclMjBmb29kJTIwaW52ZW50b3J5JTIwa2l0Y2hlbiUyMGNsZWFufGVufDB8fHx8MTc5MjY4ODc5MXww&ixlib=rb-4.1.0&q=85",
-      "description": "Fresh vegetables raw food inventory kitchen clean background context"
+      "category": "ERP Dashboard Hero / Office Collaboration",
+      "description": "Collaborative enterprise operations image for home welcome banner or company profile card",
+      "image_url": "https://images.unsplash.com/photo-1522071820081-009f0129c71c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHw0fHx0ZWFtJTIwb2ZmaWNlfGVufDB8fHx8MTc5NTg5MTIxOXww&ixlib=rb-4.1.0&q=85"
     },
     {
-      "category": "mess_kitchen_prep",
-      "url": "https://images.unsplash.com/photo-1591189863430-ab87e120f312?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHw0fHxmcmVzaCUyMHZlZ2V0YWJsZXMlMjByYXclMjBmb29kJTIwaW52ZW50b3J5JTIwa2l0Y2hlbiUyMGNsZWFufGVufDB8fHx8MTc5MjY4ODc5MXww&ixlib=rb-4.1.0&q=85",
-      "description": "Green fresh inventory items"
+      "category": "Team Success",
+      "description": "Professional team celebrating milestone for HRMS dashboard",
+      "image_url": "https://images.unsplash.com/photo-1758691737138-7b9b1884b1db?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHwzfHx0ZWFtJTIwb2ZmaWNlfGVufDB8fHx8MTc5NTg5MTIxOXww&ixlib=rb-4.1.0&q=85"
     }
   ],
-  "testing_guidelines": {
-    "data_testid_convention": "kebab-case, role-based, unique identifier for all interactive and key data elements",
-    "required_test_ids": [
-      "mess-header-title",
-      "center-select-dropdown",
-      "period-select-dropdown",
-      "quick-action-receive-stock",
-      "quick-action-issue-stock",
-      "quick-action-stock-history",
-      "quick-action-generate-pdf",
-      "kpi-card-total-items",
-      "kpi-card-available",
-      "kpi-card-low-stock",
-      "kpi-card-out-of-stock",
-      "inventory-search-input",
-      "status-filter-all",
-      "status-filter-available",
-      "status-filter-low-stock",
-      "status-filter-out-of-stock",
-      "inventory-table",
-      "inventory-table-row",
-      "inventory-mobile-card",
-      "receive-stock-modal",
-      "issue-stock-modal",
-      "history-drawer",
-      "pdf-report-container",
-      "pdf-print-button"
-    ]
-  },
-  "instructions_to_main_agent": [
-    "1. Keep the existing navy/white ERP sidebar and header unchanged. Embed the Mess Management Redesign directly into the main content viewport.",
-    "2. Render the top Navy Blue Module Header Band (#0F172A) with clear breadcrumbs, center switcher, period indicator, and quick PDF export button.",
-    "3. Render the 4 primary KPI cards (Total Items, Available, Low Stock, Out of Stock) with left border color indicators and tabular numeric formatting.",
-    "4. Add a secondary unit summary bar displaying Total Received and Issued broken down by unit (kg, L, Bags, Pcs).",
-    "5. Provide quick action buttons ('Add Stock Received', 'Issue Stock', 'View Stock History', 'Generate PDF Report') with Shadcn dialog/modal overlays for user transactions.",
-    "6. Build the interactive filter bar with Center dropdown, Period picker, search input, and filter chips/pills for stock statuses.",
-    "7. Construct the inventory table for desktop (sortable headers, sticky table header, numeric alignment) and expandable card views for mobile screens.",
-    "8. Ensure all status badges include both visual icons (CheckCircle, AlertTriangle, XCircle) and text labels for full accessibility compliance.",
-    "9. Create a dedicated PDF printable template view containing the 'Mashara' wordmark header, key statistics summary, item audit table, and authorization signature section.",
-    "10. Attach explicit data-testid attributes to all buttons, inputs, modals, cards, table rows, and status badges as specified in testing_guidelines."
-  ],
-  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
-    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
-    "Do not make generic centered layouts, simplistic gradients, and uniform styling.",
-    "Create depth through layered design elements with subtle borders and card elevation.",
-    "You MUST NOT apply universal transition (e.g., transition: all). Add specific transitions like transition-colors or transition-transform.",
-    "You MUST NOT center align the app container. Maintain left-aligned tabular data and natural reading flow.",
-    "Always use modern button styles (pill or rounded-lg with crisp hover states).",
-    "NEVER use AI assistant emoji characters (🤖🧠💭💡) for status icons. Use Lucide React icons (CheckCircle2, AlertTriangle, XCircle, etc.).",
-    "Ensure generous padding inside cards (p-5 or p-6) to avoid text collision with borders.",
-    "All interactive elements MUST include data-testid attributes."
-  ]
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": {
+    "file_type_rule": "The frontend project uses JavaScript (.js / .jsx) files, not TypeScript (.tsx). Follow this strictly when authoring or modifying components.",
+    "state_persistence": "Remember user's last selected module in localStorage key `mashara_last_module` (defaulting to 'center' or last accessed). When user logs in, show Module Home first, with the last used card highlighted with a 'Quick Resume' pill.",
+    "role_based_filtering": "Filter the 4 module cards based on user's authorized permissions. E.g. center_manager sees Center Management, HR sees HRMS, finance team sees Finance Management, admins see all 4 + Common Administration.",
+    "no_unrelated_menus": "When a module is selected, the sidebar MUST strictly contain ONLY that module's categorised navigation. Never bleed menus across modules.",
+    "no_transparent_overlays": "Never use fully transparent backgrounds on dropdowns, modals, or sticky navigation bars.",
+    "data_testids": "Ensure every button, link, filter, and module card carries a kebab-case role-based data-testid attribute."
+  }
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useTabParam } from "@/hooks/useTabParam";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import MessBillTemplatesTab from "@/components/MessBillTemplatesTab";
 
 export default function HrSettings() {
   const { user } = useAuth();
+  const [tab, setTab] = useTabParam("holidays");
   const canEdit = ["admin", "hr"].includes(user?.role);
 
   if (!canEdit) {
@@ -38,7 +40,7 @@ export default function HrSettings() {
         <PrintButton title="HR Settings" />
       </div>
 
-      <Tabs defaultValue="holidays">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="rounded-none">
           <TabsTrigger value="holidays" data-testid="tab-holidays"><Calendar size={14} className="mr-2" /> Holidays</TabsTrigger>
           <TabsTrigger value="announcements" data-testid="tab-announcements"><Megaphone size={14} className="mr-2" /> Announcements</TabsTrigger>

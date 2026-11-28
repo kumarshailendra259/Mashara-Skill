@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,8 @@ export default function Vendors() {
   const [vendors, setVendors] = useState([]);
   const [centers, setCenters] = useState([]);
   const [q, setQ] = useState("");
+  const urlQ = useSearchParams()[0].get("q") || "";
+  useEffect(() => { if (urlQ) setQ(urlQ); }, [urlQ]);
   const [openForm, setOpenForm] = useState(false);
   const [form, setForm] = useState(emptyVendor);
   const [editingId, setEditingId] = useState(null);

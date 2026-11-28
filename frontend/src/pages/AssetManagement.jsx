@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useTabParam } from "@/hooks/useTabParam";
 import { inr } from "@/lib/i18n";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ export default function AssetManagement() {
   const [requests, setRequests] = useState([]);
   const [assets, setAssets] = useState([]);
   const [transfers, setTransfers] = useState([]);
-  const [tab, setTab] = useState("requests");
+  const [tab, setTab] = useTabParam("requests");
   const [loading, setLoading] = useState(true);
 
   const [reqDialog, setReqDialog] = useState(false);

@@ -277,9 +277,29 @@ MENU_REGISTRY = [
     {"id": "partnerships.settlement", "label": "Settlement", "parent": "partnerships", "prefixes": ["/api/dashboard/settlement"]},
     {"id": "partnerships.settlement_history", "label": "Settlement History", "parent": "partnerships", "prefixes": []},
     {"id": "partnerships.reports", "label": "Partner Reports", "parent": "partnerships", "prefixes": []},
+    {"id": "erp", "label": "ERP Modules (workspace access)", "parent": None, "prefixes": []},
+    {"id": "erp.center", "label": "Module · Center Management", "parent": "erp", "prefixes": []},
+    {"id": "erp.finance", "label": "Module · Finance Management", "parent": "erp", "prefixes": []},
+    {"id": "erp.vendor", "label": "Module · Vendor Management", "parent": "erp", "prefixes": []},
+    {"id": "erp.hrms", "label": "Module · HRMS", "parent": "erp", "prefixes": []},
+    {"id": "erp.admin", "label": "Module · Administration", "parent": "erp", "prefixes": []},
 ]
 MENU_IDS = [m["id"] for m in MENU_REGISTRY]
 MENU_BY_ID = {m["id"]: m for m in MENU_REGISTRY}
+# ERP module -> the menu families it owns. A module with no saved row inherits
+# from those menus (nothing is granted or removed); a module switched OFF
+# cascades OFF to every menu it owns, so the existing API enforcement applies.
+ERP_MODULE_FAMILIES = {
+    "erp.center": ("batch", "candidates"),
+    "erp.finance": ("finance", "partnerships"),
+    "erp.vendor": ("procurement",),
+    "erp.hrms": ("hr",),
+    "erp.admin": ("org", "subscription"),
+}
+ERP_MODULE_MENUS = {
+    mod: [m for m in MENU_IDS if any(m == f or m.startswith(f + ".") for f in fams)]
+    for mod, fams in ERP_MODULE_FAMILIES.items()
+}
 # Never enforce/lock these (self-service + auth + the RBAC config itself is admin-gated separately).
 _ENFORCE_EXEMPT_PREFIXES = ["/api/auth", "/api/rbac"]
 
@@ -296,7 +316,7 @@ def _default_perm(is_system: bool) -> dict:
     return {a: v for a in PERMISSION_ACTIONS}
 
 
-async def _role_perm_map(role_key: str) -> dict:
+async def _role_perm_map(role_key: str, cascade: bool = True) -> dict:
     """menu_id -> {action: bool} for a role, merging stored rows over defaults."""
     if role_key in ADMIN_ROLE_KEYS:
         return {mid: {a: True for a in PERMISSION_ACTIONS} for mid in MENU_IDS}
@@ -308,6 +328,14 @@ async def _role_perm_map(role_key: str) -> dict:
     out = {}
     for mid in MENU_IDS:
         out[mid] = stored.get(mid, _default_perm(is_system))
+    for mod, owned in ERP_MODULE_MENUS.items():
+        if mod not in stored:
+            out[mod] = {a: any(out[m]["view"] for m in owned) for a in PERMISSION_ACTIONS}
+        elif cascade and not stored[mod]["view"]:
+            for m in owned:
+                out[m] = {a: False for a in PERMISSION_ACTIONS}
+    if "erp" not in stored:
+        out["erp"] = {a: any(out[m]["view"] for m in ERP_MODULE_MENUS) for a in PERMISSION_ACTIONS}
     return out
 
 
@@ -535,7 +563,7 @@ async def rbac_get_permissions(role_key: str, _=Depends(require_role("admin"))):
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     if not role:
         raise HTTPException(404, "Role not found")
-    pm = await _role_perm_map(role_key)
+    pm = await _role_perm_map(role_key, cascade=False)
     rows = [{"menu_id": mid, **{("can_" + a): pm[mid][a] for a in PERMISSION_ACTIONS}} for mid in MENU_IDS]
     return {"role": role, "is_admin": role_key in ADMIN_ROLE_KEYS, "permissions": rows}
 
@@ -547,7 +575,7 @@ async def rbac_save_permissions(role_key: str, body: PermissionsSaveIn, user=Dep
         raise HTTPException(404, "Role not found")
     if role_key in ADMIN_ROLE_KEYS:
         raise HTTPException(400, "Admin always has full access and cannot be restricted")
-    before = await _role_perm_map(role_key)
+    before = await _role_perm_map(role_key, cascade=False)
     audit_changes = []
     now = datetime.now(timezone.utc).isoformat()
     for p in body.permissions:
@@ -29529,3 +29557,17 @@ _portal_router, _portal_cron_router, _portal_startup = _build_portal_routers({
 app.include_router(_portal_router)
 app.include_router(_portal_cron_router)
 app.add_event_handler("startup", _portal_startup)
+
+
+# ---------- ERP module workspaces (home, module dashboards, global search) ----------
+from erp_modules import build_router as _build_erp_router  # noqa: E402
+
+app.include_router(_build_erp_router({
+    "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
+    "scoped_center_ids": _scoped_center_ids, "role_perm_map": _role_perm_map, "fy_bounds": _fy_bounds,
+    "txn_scope_for_user": _txn_scope_for_user, "candidate_scope_filter": _candidate_scope_filter,
+    "vendor_scope_visible": _vendor_scope_visible, "visible_entity_ids": _visible_entity_ids,
+    "list_pending_approvals": list_pending_approvals, "ENTITY_COLLECTION": ENTITY_COLLECTION,
+    "CANDIDATE_ROLES": set(CANDIDATE_ROLES), "FINANCE_VISIBLE_ROLES": FINANCE_VISIBLE_ROLES,
+    "SALARY_VISIBLE_ROLES": SALARY_VISIBLE_ROLES,
+}))

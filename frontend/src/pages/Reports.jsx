@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useTabParam } from "@/hooks/useTabParam";
 import { useLang } from "@/context/LangContext";
 import { useFY } from "@/context/FYContext";
 import { inr } from "@/lib/i18n";
@@ -13,6 +14,7 @@ const DIMS = ["company", "partner", "center", "project", "work_order", "item"];
 
 export default function Reports() {
   const { t } = useLang();
+  const [tab, setTab] = useTabParam("company");
   const { fy } = useFY();
   const [summary, setSummary] = useState(null);
   const [woPnl, setWoPnl] = useState(null);
@@ -50,7 +52,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <Tabs defaultValue="company">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="rounded-none bg-transparent border-b border-[var(--border)] p-0 h-auto">
           {DIMS.map((d) => (
             <TabsTrigger key={d} value={d} data-testid={`report-tab-${d}`}

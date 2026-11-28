@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, formatError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
@@ -99,6 +99,8 @@ export default function Candidates() {
   const [fy, setFy] = useState("all");
   const [centerFilter, setCenterFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const urlQ = useSearchParams()[0].get("q") || "";
+  useEffect(() => { if (urlQ) setSearch(urlQ); }, [urlQ]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [includeDeleted, setIncludeDeleted] = useState(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useTabParam } from "@/hooks/useTabParam";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import {
@@ -56,7 +57,7 @@ const KPI = ({ label, value, icon: Icon, tone = "brand", suffix = "", drilldown,
 
 export default function MISDashboard() {
   const { user } = useAuth();
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTabParam("overview");
   const [overview, setOverview] = useState(null);
   const [live, setLive] = useState(null);
   const [loading, setLoading] = useState(true);

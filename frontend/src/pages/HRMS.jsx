@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTabParam } from "@/hooks/useTabParam";
 import { api, formatError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useLang } from "@/context/LangContext";
@@ -78,6 +79,7 @@ function StaffTodayChip({ status }) {
 
 export default function HRMS() {
   const { t } = useLang();
+  const [hrTab, setHrTab] = useTabParam("reimb");
   const { user } = useAuth();
   const nav = useNavigate();
   const isAdmin = user?.role === "admin";
@@ -1087,7 +1089,7 @@ export default function HRMS() {
         </div>
       </div>
 
-      <Tabs defaultValue="reimb">
+      <Tabs value={hrTab} onValueChange={setHrTab}>
         <TabsList className="rounded-none bg-white border border-[var(--border)] p-1 h-auto flex flex-wrap gap-1 justify-start" data-testid="hrms-tablist">
           {[
             { value: "reimb",      label: "Reimbursements", desc: "Claims + approvals",   icon: Receipt,        tone: "data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 data-[state=active]:border-blue-300" },

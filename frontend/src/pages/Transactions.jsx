@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useSearchParams } from "react-router-dom";
 import { useFY } from "@/context/FYContext";
 import { useLang } from "@/context/LangContext";
 import { inr } from "@/lib/i18n";
@@ -104,6 +105,8 @@ export default function Transactions() {
   // so the KPI counts stay accurate regardless of the active status card).
   const [filters, setFilters] = useState({ type: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", payment_status: "", start: "", end: "" });
   const [statusFilter, setStatusFilter] = useState(""); // "" | pending | approved | rejected
+  const urlType = useSearchParams()[0].get("type") || "";
+  useEffect(() => { setFilters((f) => (f.type === urlType ? f : { ...f, type: urlType })); }, [urlType]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState({ field: "date", dir: "desc" });
   const [view, setView] = useState("table"); // table | compact | grouped

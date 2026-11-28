@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { inr } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,8 @@ export default function Quotations() {
   const [openP, setOpenP] = useState(false);
   const [payQuotation, setPayQuotation] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [urlParams, setUrlParams] = useSearchParams();
+  const urlQ = (urlParams.get("q") || "").trim().toLowerCase();
   // Resubmit state — used when the raiser is fixing a sent-back quotation OR
   // sent-back payment. `resubmitMode` differentiates the two so the same dialog
   // reuses the correct field set and endpoint.
@@ -158,9 +161,9 @@ export default function Quotations() {
   useEffect(() => { load(); }, []);
 
   const filtered = useMemo(() => {
-    if (statusFilter === "all") return quotations;
-    return quotations.filter((q) => q.status === statusFilter);
-  }, [quotations, statusFilter]);
+    return quotations.filter((q) => (statusFilter === "all" || q.status === statusFilter)
+      && (!urlQ || `${q.qrn || ""} ${q.vendor_name || ""} ${q.description || ""}`.toLowerCase().includes(urlQ)));
+  }, [quotations, statusFilter, urlQ]);
 
   const submitQuotation = async () => {
     if (!qForm.center_id || !qForm.description || !qForm.vendor_name || !qForm.estimated_amount) {
@@ -391,6 +394,12 @@ export default function Quotations() {
 
       {/* Filter */}
       <div className="flex flex-wrap gap-2 items-center">
+{urlQ && (
+          <button type="button" onClick={() => setUrlParams({}, { replace: true })} data-testid="quotation-search-chip"
+            className="text-xs px-3 py-1 border border-[var(--brand)] text-[var(--brand)] bg-blue-50 hover:bg-blue-100 transition-colors">
+            Search: “{urlParams.get("q")}” ✕
+          </button>
+        )}
         <span className="overline">Filter by status:</span>
         {["all", "pending", "sent_back", "approved", "payment_pending", "paid", "rejected"].map((s) => (
           <button
