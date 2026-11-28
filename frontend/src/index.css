@@ -281,8 +281,11 @@ h1, h2, h3, h4, .font-heading {
 
 /* ---------- ERP modular shell (per-module theme via --mod-* / --sb-* variables) ---------- */
 .erp-bar { background: var(--mod-bar, #0B2F73); color: #fff; transition: background-color 250ms ease; }
+:where(.erp-bar-btn) { display: inline-flex; }
+:where(.erp-search-trigger) { display: flex; }
+@media (max-width: 767px) { .erp-bar .erp-bar-btn { padding: 0 0.5rem; } }
 .erp-bar-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  align-items: center; justify-content: center; gap: 0.4rem;
   height: 2.25rem; padding: 0 0.7rem; border-radius: 0.5rem;
   font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap;
   background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
@@ -292,7 +295,7 @@ h1, h2, h3, h4, .font-heading {
 .erp-mod-btn { background: var(--mod, #2563EB); border-color: rgba(255,255,255,0.28); }
 .erp-mod-btn:hover { background: var(--mod-hover, #1D4ED8); }
 .erp-search-trigger {
-  display: flex; align-items: center; gap: 0.5rem; height: 2.25rem; width: 100%;
+  align-items: center; gap: 0.5rem; height: 2.25rem; width: 100%;
   padding: 0 0.75rem; border-radius: 0.5rem; font-size: 13px; color: #475569;
   background: #fff; border: 1px solid rgba(255,255,255,0.4);
   transition: box-shadow 150ms ease;

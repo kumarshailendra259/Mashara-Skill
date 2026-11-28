@@ -1,0 +1,37 @@
+{
+  "summary": "READ-ONLY end-to-end review of the new Mashara modular ERP shell (/, /m/<key>, global search, breadcrumb, module sidebar, FY/filter bar, bookmark compatibility, center scoping). Backend pytest suite /app/backend/tests/test_erp_modular_shell.py — 28/28 passed (auth gates 401, /modules shape for admin + CM + no-center CM, /dashboard for all 5 modules, 404 for unknown module, 403 for unmapped center_id, scope.centers correctness, finance-KPI redaction for center_manager, /search empty for q<2, no cross-center data leak, FY filter, old bookmark APIs). Frontend Playwright: admin lands on '/' with erp-home + 4 module cards + Administration card + role chip 'Super Admin' + scope 'Organisation-wide access' + Quick Actions; NO desktop sidebar on home; top bar has global-home-btn / module-switcher-btn / global-search-trigger / pending-requests-pill / user-menu / logout-button. Clicking Finance opens /m/finance with module-dashboard-finance, module-filter-bar (company/project/center/work_order), green theme, sidebar with categories, breadcrumb Home > Finance Management > Dashboard. All 5 module dashboards (center/finance/vendor/hrms/admin) render. Global search dialog opens on click and Ctrl+K equivalent; typing 'payroll' returns search-screen result. Bookmark URLs /transactions, /hrms, /batch-management, /vendors, /quotations, /dashboard, /reports, /pending-approvals all render inside the new shell with breadcrumb+sidebar and NO error boundary. Deep-link /batch-management?tab=attendance preserves ?tab= in URL. Security: cmtest_salary@x.com (1 center) sees role chip 'center manager' + scope 'Data limited to the centers mapped to you'; Finance KPIs are only awaiting/my_requests/my_advances (no income/expense/profit — ✔ redaction works); direct access to /transactions, /reports, /payment-dashboard, /menu-access-control, /rate-config all redirect to '/'. test_center_manager_c6912430@x.com (0 centers) shows no-center-mapping-banner on home, all stats = 0, scope text correct. Both center_manager accounts go through /select-company first (expected multi-tenant behaviour). NO business data was created, edited, or deleted.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Reports page (/reports)", "issues": ["React warning: 'Each child in a list should have a unique key prop' in Reports render — pre-existing, unrelated to ERP shell, but visible in console"]},
+      {"screen": "HRMS dashboard /m/hrms", "issues": ["React warning: 'Encountered two children with the same key' fires 3× when rendering the module dashboard — likely duplicate id/key in an activities or panel list produced by widgets.jsx"]},
+      {"screen": "Multiple dashboards", "issues": ["Recurrent recharts warning 'width(-1) and height(-1) of chart should be greater than 0' — cosmetic, pre-existing on dashboards (same as iter 96)"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_erp_modular_shell.py",
+    "/app/test_reports/pytest/erp_modular_shell.xml"
+  ],
+  "action_items": [
+    "Investigate duplicate React keys emitted while rendering /m/hrms dashboard (ModuleDashboard / widgets.jsx) — pick a stable composite key (e.g. `${type}-${id}` or array index fallback)",
+    "Fix unique-key warning on /reports page list render (pre-existing but still open)"
+  ],
+  "critical_code_review_comments": [
+    "erp_modules.py: center_manager finance KPIs are correctly limited to awaiting/my_requests/my_advances (no org-wide money leak). Verified empirically.",
+    "erp_modules.py GET /dashboard/{module}: 403 is returned for an unmapped center_id — good defence-in-depth. Confirmed with live centres list.",
+    "erp_modules.py GET /search: scoping via _cq(ids) + _vendor_visible + _own_or_scope correctly limits candidate/batch/staff/vendor/payment groups. cm_salary total results ≤ admin total for same query.",
+    "Frontend ProtectedRoute: direct GETs to /transactions, /reports, /payment-dashboard, /menu-access-control, /rate-config correctly redirect to '/' for center_manager — bookmark compatibility rule respected.",
+    "ErpHome renders role chip + scope text + no-center banner cleanly when assigned_center_ids is empty — good UX.",
+    "Minor: duplicate React keys on /m/hrms indicate the HRMS dashboard panel rows may reuse the same id across sections (e.g. two rows sharing an employee_id). Non-blocking but fix to avoid silent dropped list items."
+  ],
+  "updated_files": ["/app/backend/tests/test_erp_modular_shell.py"],
+  "success_rate": {"backend": "100% (28/28 relevant ERP-shell tests)", "frontend": "100% of in-scope admin + center_manager + no-center flows (home, all 5 module dashboards, filter bar, breadcrumb, global search, bookmark URLs, deep-link tabs, logout, restricted-URL redirects, no-center banner)"},
+  "test_credentials": "Super Admin admin@finance.app/Admin@123; cmtest_salary@x.com/Test@1234 (1 center, routes via /select-company); test_center_manager_c6912430@x.com/Test@1234 (0 centers, routes via /select-company)",
+  "seed_data_creation": "None. Strictly read-only — no POST/PUT/DELETE issued against business endpoints. Only cookie-based GETs + login_logs entries (unavoidable).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Pytest file /app/backend/tests/test_erp_modular_shell.py is reusable. Both center_manager test accounts now land on /select-company before '/', so any Playwright login helper must click the 'Valeur Fabtex Pvt Ltd' card before asserting erp-home — this is working as designed (multi-company membership). Not tested in-depth: (a) module-switcher menu items beyond opening, (b) FY inline switcher reload behaviour (verified backend accepts fy= param, UI switch not clicked), (c) pin-to-favorites (pin-<id>) and collapsed sidebar rail (sidebar-collapse-btn), (d) mobile viewport 390×844 bottom-nav / drawer — not exercised in this iteration, (e) companyadmin1 + kumarshailendra259 role-gated nav visibility — not exercised. No defects blocking release.",
+  "rca of the issue": "No defects found. Two pre-existing React key warnings reported for follow-up only."
+}

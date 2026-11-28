@@ -1,0 +1,21 @@
+# Roadmap — Modular ERP (see PRD.md for older backlog)
+
+## P0
+- Administrator review of the modular ERP shell in preview, then production deploy (user approval required; nothing deployed yet).
+- Finish UI checks not covered in iteration_97: module switcher, FY switch on dashboards, favorites, collapsed rail, company_admin / manager views, Roles & Permissions module rows.
+
+## P1 — "Planned" screens requested by the user (currently greyed out)
+- Center: Accreditation & Inspection, Certification.
+- Finance: GST Register.
+- Vendor: Product & Item Master, Quotation Comparison, Purchase Order, Goods Receipt Note, Sales Order, Sales Invoice, Returns, Delivery Challan, Material Issue, Vendor Invoices, Vendor Ledger, Procurement & Inventory Reports.
+- HRMS: Onboarding, Department & Designation, Reporting Manager, Employee Documents, Salary Structure, PF/ESIC & Benefits, Appraisal, Exit, Full & Final, HR & Payroll Reports.
+- Admin: Financial Year Settings, Backup & System Settings.
+
+## P1 — Cross-module automation requested
+- Milestone readiness -> Finance billing; finalized payroll -> Finance approval request; verified vendor invoice -> Finance payment request; approved payment -> update originating module; GRN / material issue -> inventory.
+- Center + Work Order mapping mandatory on every financial transaction; duplicate prevention; unique reference IDs.
+
+## P2
+- Action-level permissions per module (Create / Edit / Delete / Approve / Pay / Export) surfaced in Roles & Permissions.
+- Portal sync: per-portal "use India connection" toggle; correct in-app wording about SIDH blocking.
+- Clean up React key warnings (module dashboard rows, /reports).

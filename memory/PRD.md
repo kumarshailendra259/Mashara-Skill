@@ -3213,3 +3213,10 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - SIDH (www + admin) and JSDMS: IPRoyal proxy itself answers CONNECT with 403 Forbidden (X-Response-Origin: proxy-server) for ALL .gov.in domains. IPRoyal policy: residential .gov needs identity verification + $500 total spend; ISP/Datacenter .gov unlocked after identity verification only.
 - SIDH admin CDN fault still present direct (ORD56 Error from cloudfront).
 - Side effect: with proxy ON, SIDH www (works direct) is now blocked. Proposed: per-portal "use India connection" toggle (Sankalp/JSDMS via proxy, SIDH direct). Not built yet.
+
+
+## Modular ERP Interface Restructuring (28 Nov 2026) — PREVIEW ONLY
+- Requirement: replace the long sidebar with a Module Home + 4 workspaces (Center Management blue, Finance Management green, Vendor Management orange, HRMS purple) + shared Administration; module dashboards, categorized sidebars, module switcher, Home button, breadcrumbs, global search (screens + records), responsive/PWA; same access as today; missing functions shown as "Planned"; login lands on Module Home; no data change; no production deploy until admin approves preview.
+- Status: shell, dashboards, search, planned items built and tested in preview (iteration_97). Details in `/app/memory/CHANGELOG.md`; remaining work in `/app/memory/ROADMAP.md`.
+- New entries from now on go to CHANGELOG.md / ROADMAP.md (this file is past 3,000 lines).
+

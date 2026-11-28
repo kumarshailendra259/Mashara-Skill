@@ -18,11 +18,11 @@ export default function TopBar({
   const initial = (user?.name || user?.email || "U").trim().charAt(0).toUpperCase();
 
   return (
-    <header className="erp-bar h-14 flex items-center gap-2 px-3 md:px-4 sticky top-0 z-40 shadow-sm" data-testid="erp-topbar">
+    <header className="erp-bar h-14 flex items-center gap-1.5 md:gap-2 px-3 md:px-4 sticky top-0 z-40 shadow-sm min-w-0" data-testid="erp-topbar">
       <button type="button" onClick={onOpenMenu} className="md:hidden erp-bar-btn px-2" aria-label="Open menu" data-testid="mobile-menu-toggle">
         <Menu size={19} />
       </button>
-      <Link to="/" className="flex items-center gap-2 shrink-0" data-testid="brand-link" title="Mashara Finance ERP">
+      <Link to="/" className="hidden sm:flex items-center gap-2 shrink-0" data-testid="brand-link" title="Mashara Finance ERP">
         <span className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center"><Landmark size={17} /></span>
         <span className="hidden xl:block font-bold text-[15px] tracking-tight leading-none">Mashara Finance ERP</span>
       </Link>
@@ -32,9 +32,9 @@ export default function TopBar({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="erp-bar-btn erp-mod-btn" data-testid="module-switcher-btn">
+          <button type="button" className="erp-bar-btn erp-mod-btn min-w-0" data-testid="module-switcher-btn">
             <MIcon size={15} />
-            <span className="max-w-[110px] sm:max-w-[180px] truncate">{module ? module.label : "Select Module"}</span>
+            <span className="max-w-[96px] sm:max-w-[180px] truncate">{module ? module.label : "Select Module"}</span>
             <ChevronDown size={14} />
           </button>
         </DropdownMenuTrigger>
