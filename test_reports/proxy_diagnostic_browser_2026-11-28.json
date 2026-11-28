@@ -1,0 +1,142 @@
+[
+ {
+  "proxy": "http://20.235.56.94:8080",
+  "exit": [
+   "20.235.56.94",
+   ""
+  ],
+  "jsdms_strict_chain": [
+   "200 2.9s login_text=True",
+   "200 2.4s login_text=True",
+   "200 2.3s login_text=True"
+  ],
+  "browser": {
+   "SIDH Admin": {
+    "verdict": "Access Denied (portal app files replaced by error page)",
+    "status": 200,
+    "secs": 10.2,
+    "password_fields": 0,
+    "title": "SIDH - Skill India Digital Hub | Admin Portal | MSDE",
+    "text": "",
+    "bad_scripts": 7,
+    "shot": "20-235-56-94_8080_SIDHAdmin"
+   },
+   "Sankalp": {
+    "verdict": "Passed (portal page, login button)",
+    "status": 200,
+    "secs": 8.2,
+    "password_fields": 0,
+    "title": "Sankalp Skillattendance | Dashboard",
+    "text": "Sankalp Skillattendance\nToggle navigation\n A- A \u00a0 A+ \n*** Nodal Officer of the Organization is responsible for attendanc",
+    "bad_scripts": 0,
+    "shot": "20-235-56-94_8080_Sankalp"
+   },
+   "JSDMS": {
+    "verdict": "Passed (portal page, login button)",
+    "status": 200,
+    "secs": 30.3,
+    "password_fields": 0,
+    "title": "Jharkhand Skill Development Mission Society \u2013 Jharkhand Skil",
+    "text": "Home\nAbout Us\nTraining Programs\nRegistration\nStakeholder\nInformation Centre\nSearch Course\nTenders\nLogin\nYouthHub\nContact",
+    "bad_scripts": 0,
+    "shot": "20-235-56-94_8080_JSDMS"
+   }
+  }
+ },
+ {
+  "proxy": "http://111.92.88.27:3128",
+  "exit": [
+   "111.92.88.27",
+   ""
+  ],
+  "jsdms_strict_chain": [
+   "200 12.6s login_text=True",
+   "200 15.7s login_text=True",
+   "200 12.4s login_text=True"
+  ],
+  "browser": {
+   "SIDH Admin": {
+    "verdict": "Failed (Page.goto: net::ERR_TIMED_OUT at https://admin.skillindiadigital.gov.in/admin-profile/logi)",
+    "secs": 8.3
+   },
+   "Sankalp": {
+    "verdict": "Passed (portal page, login button)",
+    "status": 200,
+    "secs": 21.1,
+    "password_fields": 0,
+    "title": "Sankalp Skillattendance | Dashboard",
+    "text": "Sankalp Skillattendance\nToggle navigation\n A- A \u00a0 A+ \n*** Nodal Officer of the Organization is responsible for attendanc",
+    "bad_scripts": 0,
+    "shot": "111-92-88-27_3128_Sankalp"
+   },
+   "JSDMS": {
+    "verdict": "Failed (Page.goto: net::ERR_TIMED_OUT at https://jsdm.jharkhand.gov.in/jsdm/cms/en/)",
+    "secs": 8.0
+   }
+  }
+ },
+ {
+  "proxy": "http://185.222.30.155:31623",
+  "exit": [
+   "185.222.30.155",
+   ""
+  ],
+  "jsdms_strict_chain": [
+   "ReadTimeout 32.3s",
+   "200 18.7s login_text=True",
+   "ReadTimeout 25.1s"
+  ],
+  "browser": {
+   "SIDH Admin": {
+    "verdict": "Passed (portal page, login button)",
+    "status": 200,
+    "secs": 32.5,
+    "password_fields": 0,
+    "title": "SIDH - Skill India Digital Hub | Admin Portal | MSDE",
+    "text": "This page is permanently moved to a new location.\nPlease click here to access: Login",
+    "bad_scripts": 0,
+    "shot": "185-222-30-155_31623_SIDHAdmin"
+   },
+   "Sankalp": {
+    "verdict": "Failed (Page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://sankalp.skillattendance.ac.in/)",
+    "secs": 21.3
+   },
+   "JSDMS": {
+    "verdict": "Failed (Page.goto: net::ERR_TIMED_OUT at https://jsdm.jharkhand.gov.in/jsdm/cms/en/)",
+    "secs": 8.0
+   }
+  }
+ },
+ {
+  "proxy": "DIRECT",
+  "exit": [
+   "34.170.12.145",
+   ""
+  ],
+  "jsdms_strict_chain": [
+   "ConnectTimeout 25.0s",
+   "ConnectTimeout 25.0s",
+   "ConnectTimeout 25.0s"
+  ],
+  "browser": {
+   "SIDH Admin": {
+    "verdict": "Access Denied (portal app files replaced by error page)",
+    "status": 200,
+    "secs": 4.4,
+    "password_fields": 0,
+    "title": "SIDH - Skill India Digital Hub | Admin Portal | MSDE",
+    "text": "",
+    "bad_scripts": 7,
+    "shot": "direct_SIDHAdmin"
+   },
+   "Sankalp": {
+    "verdict": "Timeout",
+    "secs": 45.0
+   },
+   "JSDMS": {
+    "verdict": "Timeout",
+    "secs": 45.0
+   }
+  }
+ }
+]
