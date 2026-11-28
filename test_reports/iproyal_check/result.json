@@ -1,0 +1,109 @@
+{
+ "exit": {
+  "country": "IN",
+  "city": "Patna",
+  "region": "Bihar",
+  "org": "AS55836 Reliance Jio Infocomm Limited"
+ },
+ "SIDH Admin": {
+  "http": [
+   {
+    "error": "ProxyError",
+    "secs": 0.3
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.6
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.5
+   }
+  ],
+  "browser": {
+   "verdict": "Failed (Page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://admin.skillindiadigital.)"
+  }
+ },
+ "SIDH Home": {
+  "http": [
+   {
+    "error": "ProxyError",
+    "secs": 0.4
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.8
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.5
+   }
+  ],
+  "browser": {
+   "verdict": "Failed (Page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://www.skillindiadigital.go)"
+  }
+ },
+ "Sankalp": {
+  "http": [
+   {
+    "status": 200,
+    "secs": 4.3,
+    "pop": null
+   },
+   {
+    "status": 200,
+    "secs": 2.6,
+    "pop": null
+   },
+   {
+    "status": 200,
+    "secs": 2.4,
+    "pop": null
+   }
+  ],
+  "browser": {
+   "verdict": "Passed",
+   "secs": 21.4,
+   "password_fields": 0,
+   "title": "Sankalp Skillattendance | Dashboard",
+   "text": "Sankalp Skillattendance\nToggle navigation\n A- A \u00a0 A+ \n*** Nodal Officer of the Organization is responsible for attendance data of their organization. Nodal Offi",
+   "links": [
+    "Sankalp Skillattendance",
+    "Toggle navigation",
+    "Dashboard",
+    "Organization Registration",
+    "Face Authentication",
+    "Nodal Face PPT",
+    "NodalSettings-Personal Device",
+    "Device Installation Guide",
+    "Attendance Reports",
+    "Registered Users",
+    "Present Today",
+    "Device",
+    "Login",
+    "Announcement",
+    "New Features (Software)"
+   ],
+   "bad_scripts": 0
+  }
+ },
+ "JSDMS": {
+  "http": [
+   {
+    "error": "ProxyError",
+    "secs": 0.2
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.4
+   },
+   {
+    "error": "ProxyError",
+    "secs": 0.2
+   }
+  ],
+  "browser": {
+   "verdict": "Failed (Page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://jsdm.jharkhand.gov.in/js)"
+  }
+ }
+}

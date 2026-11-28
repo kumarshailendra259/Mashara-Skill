@@ -3206,3 +3206,10 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - CORRECTED ROOT CAUSE for SIDH Admin blank: SIDH's own CloudFront serves "Error from cloudfront" (index.html) instead of app JS at ORD56/MAA52/BOM78 (cloud AND Indian ISP IPs); AMS58 serves the real file. Not geo/datacenter blocking. Old /admin-profile/login page itself now says "permanently moved" -> www.skillindiadigital.gov.in/home.
 - Sankalp + JSDMS block non-Indian IPs; Indian datacenter IPs are fine. JSDMS server omits its GlobalSign intermediate cert (Python strict verify fails; browsers fine).
 - TODO (not done, user said keep app unchanged): in-app wording (NOT_SERVED_MSG / IndiaConnection strip) still claims SIDH blocks cloud connections — needs correcting. Free Oracle proxy still set in PORTAL_SYNC_PROXY_URL (user to replace/remove via secret card).
+
+## IPRoyal residential proxy check (28 Nov 2026) — /app/test_reports/iproyal_check/
+- PORTAL_SYNC_PROXY_URL now = IPRoyal residential (host:port:user:pass, country-in, city-ranchi, sticky). Exit: Reliance Jio, Patna IN, sticky IP, ~2.7s.
+- Sankalp: PASSED (HTTP 3/3 2.4-4.3s, browser renders genuine portal).
+- SIDH (www + admin) and JSDMS: IPRoyal proxy itself answers CONNECT with 403 Forbidden (X-Response-Origin: proxy-server) for ALL .gov.in domains. IPRoyal policy: residential .gov needs identity verification + $500 total spend; ISP/Datacenter .gov unlocked after identity verification only.
+- SIDH admin CDN fault still present direct (ORD56 Error from cloudfront).
+- Side effect: with proxy ON, SIDH www (works direct) is now blocked. Proposed: per-portal "use India connection" toggle (Sankalp/JSDMS via proxy, SIDH direct). Not built yet.
