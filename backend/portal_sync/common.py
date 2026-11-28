@@ -4,7 +4,7 @@ import socket
 import ipaddress
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from cryptography.fernet import Fernet
 
@@ -29,6 +29,28 @@ WORKER_STALE_SECONDS = 25
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/126.0.0.0 Safari/537.36")
 VIEWPORT = {"width": 1280, "height": 800}
+NOT_SERVED_MSG = ("This portal screen did not load. The portal only sends its pages to internet connections in India, "
+                  "and this server is outside India. Turn on the India connection, or download the report on the "
+                  "portal yourself and use 'Upload report'.")
+NOT_SERVED_PROXY_MSG = ("This portal screen did not load, even through the India connection. Check that the India "
+                        "connection is working, or download the report on the portal yourself and use 'Upload report'.")
+
+
+def proxy_url() -> str:
+    """India connection (proxy) the background browser goes through, e.g. http://user:pass@host:port."""
+    u = (os.environ.get("PORTAL_SYNC_PROXY_URL") or "").strip()
+    return u if not u or "://" in u else f"http://{u}"
+
+
+def browser_proxy():
+    u = proxy_url()
+    if not u:
+        return None
+    p = urlparse(u)
+    out = {"server": f"{p.scheme}://{p.hostname}" + (f":{p.port}" if p.port else "")}
+    if p.username:
+        out.update(username=unquote(p.username), password=unquote(p.password or ""))
+    return out
 
 
 def utcnow() -> datetime:

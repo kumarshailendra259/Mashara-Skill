@@ -16,7 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import alerts, ingest, store
 from .common import (DATA_TYPE_LABELS, DATA_TYPES, PORTALS, USER_AGENT, WORKER_STALE_SECONDS, dec, enc,
-                     friendly_error, new_id, now_iso, origin_of, parse_iso, utcnow, validate_portal_url)
+                     friendly_error, new_id, now_iso, origin_of, parse_iso, proxy_url, utcnow, validate_portal_url)
+
+SIDH_ADMIN_PROBE = "https://admin.skillindiadigital.gov.in/favicon.ico"
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 WORKER_LOG = "/var/log/supervisor/portal_worker.log" if os.access("/var/log/supervisor", os.W_OK) \
@@ -179,10 +181,11 @@ def build_routers(deps: dict):
             res = {"reachable": False, "detail": str(e)}
         else:
             res = None
+            proxy = {"proxy": proxy_url()} if proxy_url() else {}
             for verify in (True, False):
                 try:
                     async with httpx.AsyncClient(timeout=20, follow_redirects=True, verify=verify,
-                                                 headers={"User-Agent": USER_AGENT}) as c:
+                                                 headers={"User-Agent": USER_AGENT}, **proxy) as c:
                         resp = await c.get(url)
                     res = {"reachable": resp.status_code < 500,
                            "detail": "" if resp.status_code < 500 else "The portal returned an error page."}
@@ -285,7 +288,24 @@ def build_routers(deps: dict):
         if await db.portal_jobs.find_one({"status": "queued"}, {"_id": 0, "id": 1}):
             await ensure_worker()
         return {"portals": portals, "worker": await worker_state(), "counts": counts,
-                "can_edit_portal_urls": is_super(user)}
+                "can_edit_portal_urls": is_super(user), "india_connection": bool(proxy_url())}
+
+    @r.get("/india-connection")
+    async def india_connection(_: dict = Depends(admin_user)):
+        configured = bool(proxy_url())
+        out = {"configured": configured, "working": False, "country": "", "city": "", "sidh_admin_ok": False,
+               "detail": ""}
+        try:
+            async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT},
+                                         **({"proxy": proxy_url()} if configured else {})) as c:
+                info = (await c.get("https://ipinfo.io/json")).json()
+                out.update(working=True, country=info.get("country") or "", city=info.get("city") or "")
+                pr = await c.get(SIDH_ADMIN_PROBE)
+                out["sidh_admin_ok"] = pr.status_code < 400 and "text/html" not in pr.headers.get("content-type", "")
+        except Exception as e:  # noqa: BLE001
+            out["detail"] = ("The India connection did not respond. Check the address, user name and password given "
+                             "by the proxy service." if configured else friendly_error(f"{type(e).__name__} {e}"))
+        return out
 
     @r.put("/portals/{portal}")
     async def set_portal_url(portal: str, body: PortalUrlIn, user: dict = Depends(admin_user)):

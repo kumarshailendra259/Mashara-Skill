@@ -9,6 +9,7 @@ import { PortalCard } from "./portalsync/PortalCard";
 import { AccountDialog } from "./portalsync/AccountDialog";
 import { LiveWindow } from "./portalsync/LiveWindow";
 import { ColumnMapDialog } from "./portalsync/ColumnMapDialog";
+import { IndiaConnection } from "./portalsync/IndiaConnection";
 import { ReviewTab } from "./portalsync/ReviewTab";
 import { MappingTab } from "./portalsync/MappingTab";
 import { HistoryTab, AuditTab } from "./portalsync/HistoryTab";
@@ -91,6 +92,8 @@ function PortalSyncInner() {
           <span><b>The background browser could not be started on this server.</b> Connecting and automatic sync are unavailable until this is fixed. Report upload still works.</span>
         </div>
       )}
+
+      {data && <IndiaConnection on={!!data.india_connection} />}
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="rounded-none">

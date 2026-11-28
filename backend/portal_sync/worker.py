@@ -29,9 +29,9 @@ from playwright.async_api import async_playwright  # noqa: E402
 from pymongo.errors import DuplicateKeyError  # noqa: E402
 
 from . import alerts, ingest, store  # noqa: E402
-from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, PACE_SECONDS, PORTALS, USER_AGENT,  # noqa: E402
-                     VIEWPORT, WORKER_STALE_SECONDS, dec, enc, friendly_error, host_is_public, new_id, now_iso,
-                     parse_iso, path_of, utcnow)
+from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, NOT_SERVED_MSG, NOT_SERVED_PROXY_MSG,  # noqa: E402
+                     PACE_SECONDS, PORTALS, USER_AGENT, VIEWPORT, WORKER_STALE_SECONDS, browser_proxy, dec, enc,
+                     friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, proxy_url, utcnow)
 
 log = logging.getLogger("portal_worker")
 OWNER = new_id()
@@ -211,16 +211,17 @@ class Worker:
             return
         self.pw = await async_playwright().start()
         args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+        proxy = browser_proxy()
         try:
             try:
-                self.browser = await self.pw.chromium.launch(headless=True, args=args)
+                self.browser = await self.pw.chromium.launch(headless=True, args=args, proxy=proxy)
             except Exception as e:  # noqa: BLE001
                 if "Executable doesn't exist" not in str(e):
                     raise
                 log.info("browser missing; installing")
                 await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "playwright", "install",
                                                          "chromium-headless-shell"], timeout=600, check=False)
-                self.browser = await self.pw.chromium.launch(headless=True, args=args)
+                self.browser = await self.pw.chromium.launch(headless=True, args=args, proxy=proxy)
             self.browser_ok, self.browser_detail = True, ""
         except Exception as e:  # noqa: BLE001
             self.browser_ok = False
@@ -378,7 +379,7 @@ class Worker:
             ctx = await self.new_context(session)
             state = {"page": None, "trail": [], "trail_start": account.get("home_url") if session else "",
                      "saved": False, "remember": False, "closed": False, "tmp": tempfile.mkdtemp(prefix="psync_"),
-                     "busy": None, "sid": sid}
+                     "busy": None, "sid": sid, "bad_scripts": 0, "nav_at": utcnow(), "blocked": False}
 
             async def on_dialog(d):
                 try:
@@ -390,10 +391,21 @@ class Worker:
             async def on_download(dl):
                 state["busy"] = asyncio.ensure_future(self._live_download(account, dl, state, event))
 
+            def on_response(r):
+                # a page whose program files come back as web pages cannot draw itself (portal refusing this server)
+                if r.request.resource_type == "script" and "text/html" in (r.headers.get("content-type") or ""):
+                    state["bad_scripts"] += 1
+
+            def on_nav(p, f):
+                if f == p.main_frame:
+                    state.update(bad_scripts=0, nav_at=utcnow())
+
             def wire(p):
                 state["page"] = p
                 p.on("dialog", lambda d: asyncio.ensure_future(on_dialog(d)))
                 p.on("download", lambda d: asyncio.ensure_future(on_download(d)))
+                p.on("response", on_response)
+                p.on("framenavigated", lambda f: on_nav(p, f))
                 p.on("close", lambda _: state.update(page=ctx.pages[-1] if ctx.pages else None))
 
             ctx.on("page", wire)
@@ -451,6 +463,7 @@ class Worker:
                         await db.portal_live.update_one({"id": sid}, {"$set": {"seq": seq, "url": page.url, "title": title}})
                 except Exception:  # noqa: BLE001
                     pass
+                await self._check_not_served(page, state, event, hint)
                 await asyncio.sleep(0.3)
             if state.get("busy"):
                 try:
@@ -470,6 +483,25 @@ class Worker:
                 "status": "closed", "message": "The portal window is closed."}})
             await db.portal_live_frames.update_one({"_id": sid}, {"$set": {"expire_at": utcnow()}})
             shutil.rmtree(locals().get("state", {}).get("tmp", "") or "/nonexistent", ignore_errors=True)
+
+    async def _check_not_served(self, page, state: dict, event, hint: str) -> None:
+        """Tell the person when the portal sends only an empty page to this server, instead of a silent white screen."""
+        if (utcnow() - state["nav_at"]).total_seconds() < 5:
+            return
+        sid = state["sid"]
+        if state["bad_scripts"] and not state["blocked"]:
+            try:
+                empty = await page.evaluate("() => !(document.body && document.body.innerText.trim())")
+            except Exception:  # noqa: BLE001
+                return
+            if empty:
+                state["blocked"] = True
+                msg = NOT_SERVED_PROXY_MSG if proxy_url() else NOT_SERVED_MSG
+                await event("not_served", msg, "error")
+                await self.db.portal_live.update_one({"id": sid}, {"$set": {"message": msg, "blocked": True}})
+        elif state["blocked"] and not state["bad_scripts"]:
+            state["blocked"] = False
+            await self.db.portal_live.update_one({"id": sid}, {"$set": {"message": hint, "blocked": False}})
 
     async def _live_action(self, account: dict, a: dict, state: dict, event, sid: str) -> None:
         page, p, t = state["page"], a.get("payload") or {}, a["type"]

@@ -134,7 +134,12 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
         </div>
 
         <div className="grid lg:grid-cols-[1fr_300px] max-h-[82vh]">
-          <div className="bg-slate-800 overflow-auto outline-none" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} data-testid="ps-live-screen-wrap">
+          <div className="relative bg-slate-800 overflow-auto outline-none" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} data-testid="ps-live-screen-wrap">
+            {live?.blocked && !ended && (
+              <div className="sticky top-0 z-10 border-l-4 border-red-500 bg-red-50 text-red-800 text-xs p-3" data-testid="ps-live-not-served">
+                {live.message}
+              </div>
+            )}
             {img && !ended ? (
               <img src={img} alt="Portal screen" draggable={false} onClick={onClick} onWheel={onWheel}
                 className="w-full h-auto cursor-pointer select-none block" data-testid="ps-live-screen" />
@@ -147,7 +152,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
           </div>
 
           <div className="border-l border-[var(--border)] p-3 space-y-3 overflow-y-auto text-xs bg-white">
-            <div className={`border p-2 ${ended ? LEVEL_CLS.warn : LEVEL_CLS.info}`} data-testid="ps-live-message">{live?.message || "Starting…"}</div>
+            <div className={`border p-2 ${live?.blocked ? LEVEL_CLS.error : ended ? LEVEL_CLS.warn : LEVEL_CLS.info}`} data-testid="ps-live-message">{live?.message || "Starting…"}</div>
 
             {!saved && (
               <div className="space-y-2" data-testid="ps-live-login-tools">

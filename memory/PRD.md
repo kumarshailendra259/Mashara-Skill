@@ -3186,3 +3186,13 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - P1: Verify end-to-end with a real SIDH account; confirm Sankalp/JSDMS reachability from production.
 - P2: Phase 2/3 of the approved plan (attendance/assessment comparisons, placement sync, discrepancy reports).
 - P2: Split `worker.py` (browser driving vs job queue).
+
+
+## Fix — SIDH portal window blank after login (Nov 2026)
+- User report (PRODUCTION): after SIDH Partner/PMU login the portal window showed a white screen at `admin.skillindiadigital.gov.in/admin-profile/login?uc=...`.
+- ROOT CAUSE (reproduced in preview, no credentials needed): the SIDH admin portal's CloudFront returns its HTML error page for EVERY file (JS bundles, favicon) to our server (Google Cloud, Iowa, US) - `x-cache: Error from cloudfront`. Angular never boots -> blank page. www.skillindiadigital.gov.in works; admin.* does not. Same reason Sankalp/JSDMS are unreachable. Not a Mashara code bug; fix is an India internet connection.
+- Built: India connection (proxy) support. Secret `PORTAL_SYNC_PROXY_URL` (backend, e.g. `http://user:pass@host:port`; scheme optional). `common.proxy_url()/browser_proxy()`; worker Chromium launches with the proxy (live window + unattended sync); router `check_reach` uses it; new `GET /api/portal-sync/india-connection` (country via ipinfo + SIDH admin favicon probe); overview returns `india_connection`.
+- Built: blank-screen detection in live window - script responses with text/html + empty body after 5s -> `not_served` event, `blocked: true`, clear message (red banner `ps-live-not-served` over the screen). Clears when a later page loads. No false positive on www.skillindiadigital.gov.in.
+- UI: `pages/portalsync/IndiaConnection.jsx` strip on /portal-sync (`ps-india-connection`, `ps-india-connection-check`, `ps-india-connection-result`).
+- Verified: e2e via API (blocked detected in ~6s), local auth proxy test (httpx + Chromium routed through proxy with user/pass), UI screenshot, regression 26/26.
+- PENDING: user to buy an India proxy (suggested Webshare / IPRoyal, India location, HTTP user:pass) and add it in the secure secret card; then restart backend + verify SIDH admin opens. Needs DEPLOY for production.
