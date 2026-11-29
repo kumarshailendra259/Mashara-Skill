@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Globe2, Loader2 } from "lucide-react";
 
 const portalLine = (p) => {
-  if (p.reachable) return `opens ${p.via === "india" ? "through the India connection" : "directly from this server"}${p.refused ? " (the India connection service does not allow this site)" : ""}`;
+  if (p.reachable) return `opens ${p.via === "india" ? `through India connection ${p.connection || 1}` : "directly from this server"}${p.refused ? " (the India connection service does not allow this site)" : ""}`;
   if (p.refused) return "does not open — the India connection service refuses this government (.gov.in) site, and the portal accepts Indian connections only";
   return `does not open${p.detail ? ` — ${p.detail}` : ""}`;
 };
@@ -27,7 +27,7 @@ export function IndiaConnection({ on }) {
       <Globe2 size={14} className={on ? "text-emerald-700" : "text-amber-700"} />
       <span className="flex-1 min-w-[240px]" data-testid="ps-india-connection-text">
         <b>India connection: {on ? "On" : "Off"}.</b>{" "}
-        {on ? "The background browser uses the India connection for portals that need it. A site the connection service refuses is opened directly from this server instead."
+        {on ? "The background browser opens each portal through the first India connection that allows it. A site that no connection allows is opened directly from this server instead."
           : "Sankalp and JSDMS accept Indian connections only, and Mashara's browser runs on a server outside India. Until an India connection is turned on they do not open here — use 'Upload report' instead."}
       </span>
       <Button size="sm" variant="outline" className="rounded-none h-7 gap-1 bg-white" onClick={check} disabled={busy} data-testid="ps-india-connection-check">
@@ -35,13 +35,13 @@ export function IndiaConnection({ on }) {
       </Button>
       {res && (
         <div className="basis-full space-y-1" data-testid="ps-india-connection-result">
-          {res.configured && (
-            <div className={res.working && !res.unstable ? "text-emerald-800" : "text-red-700"} data-testid="ps-india-connection-exit">
-              {res.working
-                ? `India connection exits at ${[res.city, res.country].filter(Boolean).join(", ") || "an unknown place"}${res.org ? ` (${res.org})` : ""}.${res.unstable ? " It is unstable — it refused some requests." : ""}`
-                : res.detail}
+          {(res.connections || []).map((c) => (
+            <div key={c.n} className={c.working && !c.unstable ? "text-emerald-800" : "text-red-700"} data-testid={`ps-india-connection-exit-${c.n}`}>
+              {c.working
+                ? `India connection ${c.n} exits at ${[c.city, c.country].filter(Boolean).join(", ") || "an unknown place"}${c.org ? ` (${c.org})` : ""}.${c.unstable ? " It is unstable — it refused some requests." : ""}`
+                : `India connection ${c.n} did not respond. Check the address, user name and password given by the proxy service.`}
             </div>
-          )}
+          ))}
           {portals.map((p) => (
             <div key={p.portal} className={p.reachable ? "text-emerald-800" : "text-red-700"} data-testid={`ps-india-connection-portal-${p.portal}`}>
               <b>{p.label}</b> {portalLine(p)}.

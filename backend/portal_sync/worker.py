@@ -29,9 +29,10 @@ from playwright.async_api import async_playwright  # noqa: E402
 from pymongo.errors import DuplicateKeyError  # noqa: E402
 
 from . import alerts, ingest, store  # noqa: E402
+from .relay import Relay  # noqa: E402
 from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, NOT_SERVED_MSG,  # noqa: E402
                      PACE_SECONDS, PORTALS, USER_AGENT, VIEWPORT, WORKER_STALE_SECONDS, browser_proxy, dec, enc,
-                     friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, use_proxy_for, utcnow)
+                     friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, proxy_for, utcnow)
 
 log = logging.getLogger("portal_worker")
 OWNER = new_id()
@@ -167,6 +168,7 @@ class Worker:
         self.browser = None
         self.browser_ok = None
         self.browser_detail = ""
+        self.relays = {}
 
     # ------------------------------------------------------------ process plumbing
     async def acquire(self) -> bool:
@@ -243,7 +245,13 @@ class Worker:
         self.browser = self.pw = None
 
     async def new_context(self, session: dict = None, url: str = ""):
-        proxy = browser_proxy() if await use_proxy_for(url) else None
+        px = await proxy_for(url)
+        proxy = browser_proxy(px)
+        if px.startswith("http://"):
+            if px not in self.relays:
+                self.relays[px] = Relay(px)
+                await self.relays[px].start()
+            proxy = {"server": f"http://127.0.0.1:{self.relays[px].local_port}"}
         ctx = await self.browser.new_context(
             user_agent=USER_AGENT, viewport=VIEWPORT, locale="en-IN", timezone_id="Asia/Kolkata", proxy=proxy,
             accept_downloads=True, storage_state=(session or {}).get("storage_state") or None)
@@ -264,6 +272,17 @@ class Worker:
         if (session or {}).get("session_storage"):
             await ctx.add_init_script(f"({SESSION_RESTORE_JS})({json.dumps(session['session_storage'])})")
         return ctx
+
+    @staticmethod
+    async def goto(page, url: str) -> None:
+        """Open a page; one more try when the portal or the India connection was slow to answer."""
+        try:
+            await page.goto(url, wait_until="domcontentloaded")
+        except Exception as e:  # noqa: BLE001
+            if not _temporary(e):
+                raise
+            await asyncio.sleep(2)
+            await page.goto(url, wait_until="domcontentloaded")
 
     async def settle(self, page, extra: float = 1.2) -> None:
         try:
@@ -412,7 +431,7 @@ class Worker:
             page = await ctx.new_page()
             start = (account.get("home_url") if session else "") or await self.account_url(account)
             try:
-                await page.goto(start, wait_until="domcontentloaded")
+                await self.goto(page, start)
             except Exception as e:  # noqa: BLE001
                 await db.portal_live.update_one({"id": sid}, {"$set": {"status": "failed", "message": friendly_error(e)}})
                 return
@@ -562,7 +581,7 @@ class Worker:
         ctx = await self.new_context(session, url)
         try:
             pg = await ctx.new_page()
-            await pg.goto(url, wait_until="domcontentloaded")
+            await self.goto(pg, url)
             await self.settle(pg, 1.5)
             return await self.page_state(pg)
         finally:
@@ -673,7 +692,7 @@ class Worker:
                 try:
                     chk = await page.context.new_page()
                     try:
-                        await chk.goto(screen_url, wait_until="domcontentloaded")
+                        await self.goto(chk, screen_url)
                         await self.settle(chk, 1.5)
                         deep = any(self._same_headers(x["headers"], data["headers"]) for x in await self.read_tables(chk))
                     finally:
@@ -718,7 +737,7 @@ class Worker:
     # ------------------------------------------------------------ unattended sync
     async def check_session(self, ctx, account: dict):
         page = await ctx.new_page()
-        await page.goto(account["home_url"], wait_until="domcontentloaded")
+        await self.goto(page, account["home_url"])
         await self.settle(page, 1.5)
         st, sig = await self.page_state(page), account.get("valid_sig") or {}
         ok = (not st["challenge"] and st["path"] == sig.get("path")
@@ -733,7 +752,7 @@ class Worker:
 
     async def _replay(self, page, recipe: dict, trail: list, home_url: str):
         """Repeat the admin's recorded steps to reach the report. Returns a Download for download recipes."""
-        await page.goto(recipe.get("start_url") or home_url, wait_until="domcontentloaded")
+        await self.goto(page, recipe.get("start_url") or home_url)
         await self.settle(page)
         if await page.evaluate(CHALLENGE_JS):
             raise SessionExpired("challenge")

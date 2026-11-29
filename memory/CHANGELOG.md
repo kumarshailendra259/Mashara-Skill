@@ -1,5 +1,30 @@
 # Changelog (newest first). Older history lives in PRD.md.
 
+## 29 Nov 2026 (later) — Second India connection + retry relay (PREVIEW; needs redeploy for production)
+User bought an IPRoyal **Datacenter** proxy (216.97.238.172:12323, Mumbai IN, AS200017 Elisteka UAB) and saved it in the secret `PORTAL_SYNC_GOV_PROXY_URL` (format ip:port:user:pass; live + test slots). `PORTAL_SYNC_PROXY_URL` (IPRoyal residential) left unchanged.
+
+Findings
+- Through the datacenter proxy: SIDH www 200, SIDH admin `main.*.js` served as real JavaScript (BOM78, Hit from cloudfront), Sankalp 200, JSDMS 200 (cert chain needs AIA fetch), india.gov.in 200.
+- The datacenter proxy answers `403 Forbidden, X-Response-Origin: proxy-server` sporadically for ANY host (~5% at 1 req/s, up to 60% in bursts). In Chromium this was `ERR_TUNNEL_CONNECTION_FAILED`: 2 of 3 SIDH page loads failed, many sub-resources failed.
+- JSDMS's own server is slow/irregular: 1 of 6 loads timed out at 30s, 1 load failed once with ERR_CERT_AUTHORITY_INVALID.
+
+Built
+- `common.py`: `proxy_urls()` (PORTAL_SYNC_PROXY_URL, then PORTAL_SYNC_GOV_PROXY_URL); `proxy_for(url)` returns the first connection that carries the site (3 probe tries per connection, 10-min cache per host, localhost always direct), '' = direct. `browser_proxy(url)`. `friendly_error` message for tunnel/proxy errors. Replaces `proxy_url()` / `use_proxy_for()`.
+- `portal_sync/relay.py` (new): local 127.0.0.1 relay per HTTP upstream proxy; retries the handshake up to 6 times with backoff on 403/429/5xx, max 4 handshakes at once; injects proxy credentials. Worker points each browser context at the relay.
+- `worker.py`: `Worker.goto()` retries a navigation once on temporary network errors; `self.relays`.
+- `router.py`: `check_reach` retries proxy refusals (3 tries), returns `connection` (1/2); `/india-connection` returns `connections[]` (exit city/country/org per connection) and `portals[].connection`.
+- `IndiaConnection.jsx`: one line per connection (`ps-india-connection-exit-<n>`), "opens through India connection N".
+
+Verified (self-test, no testing agent)
+- Background browser with relay: SIDH 3/3, JSDMS 3/3, SIDH admin 3/3 loads, 0 tunnel failures (before relay: 7-14 per load). Sankalp via connection 1 through relay OK.
+- SIDH: LOGIN -> Partner -> Training Partner shows the mobile-number / OTP login form. `/admin-profile/login` Angular app boots (shows SIDH's "permanently moved" notice without `uc`).
+- API: all three portals reachable 3/3 rounds; UI screenshot; `tests/test_portal_sync.py` 26/26.
+- NOT verified: a real portal login (needs the operator's OTP/CAPTCHA), so post-login SIDH admin screens are untested.
+
+Notes
+- Sankalp also answers 200 through connection 2, so the residential plan is no longer required; user to decide.
+- BOM78 serving SIDH admin JS is a cache hit; SIDH's CDN fault may return for other edge locations.
+
 ## 29 Nov 2026 — Portal sync: per-site routing (PREVIEW; needs redeploy for production)
 User report: IPRoyal ID verification done, .gov sites still not opening; wants SIDH + JSDMS to open.
 

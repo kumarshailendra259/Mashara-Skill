@@ -1,4 +1,5 @@
 """Shared constants + helpers for External Portal Synchronization (API process and worker)."""
+import asyncio
 import os
 import socket
 import ipaddress
@@ -35,15 +36,15 @@ NOT_SERVED_MSG = ("This portal screen did not load: the portal's own servers sen
                   "This is a fault on the portal's side (seen on the SIDH admin site). Try again later, or download the "
                   "report on the portal yourself and use 'Upload report'.")
 NOT_SERVED_PROXY_MSG = NOT_SERVED_MSG
-REFUSED_MSG = ("The India connection service does not allow this government (.gov.in) website, and the portal did not "
-               "answer a direct connection from this server because it accepts Indian connections only. Use an India "
-               "connection that allows government sites, or upload the report file instead.")
+REFUSED_MSG = ("No India connection could carry this website (the connection service does not allow it), and the portal "
+               "did not answer a direct connection from this server because it accepts Indian connections only. Use an "
+               "India connection that allows government sites, or upload the report file instead.")
 ROUTE_TTL_SECONDS = 600
+PROXY_TRIES = 3
 
 
-def proxy_url() -> str:
-    """India connection (proxy) for the background browser: http://user:pass@host:port or host:port:user:pass."""
-    u = (os.environ.get("PORTAL_SYNC_PROXY_URL") or "").strip()
+def _parse_proxy(raw: str) -> str:
+    u = (raw or "").strip()
     if not u or "://" in u:
         return u
     parts = u.split(":")
@@ -53,8 +54,13 @@ def proxy_url() -> str:
     return f"http://{u}"
 
 
-def browser_proxy():
-    u = proxy_url()
+def proxy_urls() -> list:
+    """India connections (proxies) in order of use: http://user:pass@host:port or host:port:user:pass."""
+    found = [_parse_proxy(os.environ.get(k)) for k in ("PORTAL_SYNC_PROXY_URL", "PORTAL_SYNC_GOV_PROXY_URL")]
+    return [u for u in found if u]
+
+
+def browser_proxy(u: str):
     if not u:
         return None
     p = urlparse(u)
@@ -67,27 +73,38 @@ def browser_proxy():
 _ROUTE_CACHE: dict = {}
 
 
-async def use_proxy_for(url: str) -> bool:
-    """False when no India connection is set, or when the proxy service itself refuses this site (then go direct)."""
-    proxy = proxy_url()
+async def proxy_for(url: str) -> str:
+    """The first India connection that carries this site; '' = open it directly (none set, or all refuse it)."""
     host = urlparse(url or "").hostname
-    if not proxy or not host:
-        return False
+    proxies = proxy_urls()
+    if not proxies or not host or host in ("localhost", "127.0.0.1"):
+        return ""
     hit = _ROUTE_CACHE.get(host)
-    if hit and time.monotonic() - hit[0] < ROUTE_TTL_SECONDS:
+    if hit and time.monotonic() - hit[0] < ROUTE_TTL_SECONDS and hit[1] in ("", *proxies):
         return hit[1]
-    via = True
-    try:
-        async with httpx.AsyncClient(timeout=15, verify=False, proxy=proxy, headers={"User-Agent": USER_AGENT}) as c:
-            async with c.stream("GET", f"https://{host}/"):
-                pass
-    except httpx.ProxyError as e:
-        low = str(e).lower()
-        via = not ("403" in low or "not allowed" in low)
-    except Exception:  # noqa: BLE001
-        pass
-    _ROUTE_CACHE[host] = (time.monotonic(), via)
-    return via
+    chosen, fallback = "", ""
+    for px in proxies:
+        verdict = "refused"
+        for attempt in range(PROXY_TRIES):  # a busy proxy service turns some requests away; a blocked site always
+            try:
+                async with httpx.AsyncClient(timeout=15, verify=False, proxy=px, headers={"User-Agent": USER_AGENT}) as c:
+                    async with c.stream("GET", f"https://{host}/"):
+                        pass
+                verdict = "ok"
+                break
+            except httpx.ProxyError:
+                await asyncio.sleep(0.4 * (attempt + 1))
+            except Exception:  # noqa: BLE001
+                verdict = "slow"
+                break
+        if verdict == "ok":
+            chosen = px
+            break
+        if verdict == "slow":
+            fallback = fallback or px
+    chosen = chosen or fallback
+    _ROUTE_CACHE[host] = (time.monotonic(), chosen)
+    return chosen
 
 
 def utcnow() -> datetime:
@@ -181,6 +198,8 @@ def friendly_error(exc) -> str:
             or "connecterror" in low or "err_address_unreachable" in low):
         return ("The portal did not respond from this server. It may be down, or it may not accept "
                 "connections from outside India. You can upload the report file instead.")
+    if "err_tunnel" in low or "err_proxy" in low or "proxyerror" in low:
+        return "The India connection did not let this page through just now. Please try again in a moment."
     if "err_cert" in low or "ssl" in low:
         return "The portal's security certificate could not be verified, so the page was not opened."
     if "executable doesn't exist" in low or "browser_unavailable" in low:
