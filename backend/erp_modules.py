@@ -128,7 +128,7 @@ def build_router(d: dict) -> APIRouter:
 
     # ------------------------------------------------------------------ center
     async def _center(c: dict) -> dict:
-        user, ids, pm, fy = c["user"], c["ids"], c["pm"], c["fy"]
+        user, ids, pm = c["user"], c["ids"], c["pm"]
         centers_q = _cq(ids, "id")
         total_centers = await db.centers.count_documents(centers_q)
         active_centers = await db.centers.count_documents({**centers_q, "center_status": {"$ne": "inactive"}})
@@ -137,64 +137,10 @@ def build_router(d: dict) -> APIRouter:
         if not (_in(user, BATCH_ROLES) and _view(pm, "batch")):
             return {"kpis": kpis, "charts": charts, "panels": panels, "activities": acts}
 
-        bq = _cq(ids)
-        if c["project_id"]:
-            bq["project_id"] = c["project_id"]
-        if c["work_order_id"]:
-            bq["work_order_id"] = c["work_order_id"]
-        if fy:
-            bq["fy_year"] = fy["label"]
-        fields = {"_id": 0, "id": 1, "name": 1, "closed": 1, "lifecycle_status": 1, "total_beneficiaries": 1,
-                  "passed_candidates": 1, "placed_candidates": 1, "total_certified": 1, "pass_count": 1,
-                  "fail_count": 1, "num_placement": 1, "updated_at": 1, "created_at": 1}
-        batches = await db.batches.find(bq, fields).to_list(50000)
-        bids = [b["id"] for b in batches]
-        certified = sum(max(_n(b.get("passed_candidates")), _n(b.get("total_certified")), _n(b.get("pass_count"))) for b in batches)
-        placed = sum(max(_n(b.get("placed_candidates")), _n(b.get("num_placement"))) for b in batches)
-        assessed = max(sum(_n(b.get("pass_count")) + _n(b.get("fail_count")) for b in batches), certified)
-        capacity = sum(_n(b.get("total_beneficiaries")) for b in batches)
-        active_batches = sum(1 for b in batches if not b.get("closed"))
-        kpis.append(_kpi("active_batches", "Active Batches", active_batches, sub=f"{len(batches)} total", link="/batch-management?tab=batches"))
-
-        enrolled = None
-        if _in(user, d["CANDIDATE_ROLES"]) and _view(pm, "candidates"):
-            ands = [{"is_deleted": {"$ne": True}}]
-            if ids is not None:
-                ands.append({"$or": [_cq(ids), _cq(ids, "center_ref_id")]})
-            if c["project_id"] or c["work_order_id"] or fy:
-                linked = [{"batch_id": {"$in": bids}}, {"batch_ref_id": {"$in": bids}}]
-                if fy and not (c["project_id"] or c["work_order_id"]):
-                    linked.append({"fy": fy["label"]})
-                ands.append({"$or": linked})
-            enrolled = await db.candidates.count_documents({"$and": ands})
-            kpis.append(_kpi("enrolled", "Enrolled Candidates", enrolled, link="/candidates"))
-        kpis.append(_kpi("certified", "Certified", int(certified), link="/batch-management?tab=assessment"))
-        kpis.append(_kpi("placed", "Placed", int(placed), sub=f"{round(placed / certified * 100, 1)}% of certified" if certified else None,
-                         link="/batch-management?tab=placement"))
-
-        target = 0.0
-        if not c["work_order_id"]:
-            tq = _cq(ids)
-            if c["project_id"]:
-                tq["project_id"] = c["project_id"]
-            if fy:
-                tq["$or"] = [{"fy": fy["label"]}, {"target_year": fy["label"]}]
-            async for t in db.batch_targets.find(tq, {"_id": 0, "total_target": 1}):
-                target += _n(t.get("total_target"))
-        steps = [("Target" if target else "Batch Capacity", target or capacity)]
-        if enrolled is not None:
-            steps.append(("Enrolled", enrolled))
-        steps += [("Assessed", assessed), ("Certified", certified), ("Placed", placed)]
-        top = max(v for _, v in steps)
-        charts.append({"key": "funnel", "title": "Training Funnel", "type": "funnel",
-                       "data": [{"label": s, "value": int(v), "pct": round(v / top * 100, 1) if top else None} for s, v in steps]})
-
-        status = {}
-        for b in batches:
-            name = "Closed" if b.get("closed") else (b.get("lifecycle_status") or "Draft")
-            status[name] = status.get(name, 0) + 1
-        charts.append({"key": "batch_status", "title": "Batch Status", "type": "donut", "center_label": "Batches",
-                       "data": [{"name": k, "value": v} for k, v in sorted(status.items(), key=lambda x: -x[1])]})
+        # The lifecycle figures, pending actions and links come from the Center Management pages themselves.
+        ov = await d["center_overview"](c)
+        kpis += ov["kpis"]
+        charts, panels, acts, bids = ov["charts"], ov["panels"], ov["activities"], ov["batch_ids"]
 
         if _in(user, MILESTONE_ROLES):
             ms = {"1st": [0, 0], "2nd": [0, 0], "3rd": [0, 0]}
@@ -208,9 +154,6 @@ def build_router(d: dict) -> APIRouter:
             panels.append({"key": "milestones", "title": "Milestone Billing Status", "type": "milestones", "link": "/programs",
                            "rows": [{"label": f"{m} Milestone", "pending": v[0], "received": v[1]} for m, v in ms.items()]})
 
-        recent = sorted(batches, key=lambda b: b.get("updated_at") or b.get("created_at") or "", reverse=True)[:6]
-        acts = [{"text": f"Batch {b.get('name') or '—'}", "sub": "Closed" if b.get("closed") else (b.get("lifecycle_status") or "Draft"),
-                 "at": b.get("updated_at") or b.get("created_at"), "link": f"/batch-management?batch={b['id']}"} for b in recent]
         return {"kpis": kpis, "charts": charts, "panels": panels, "activities": acts}
 
     # ----------------------------------------------------------------- finance
@@ -531,7 +474,7 @@ def build_router(d: dict) -> APIRouter:
             add("batch", "Batches", [{
                 "id": r["id"], "title": r.get("name") or "—",
                 "sub": " · ".join(x for x in (r.get("sdms_batch_id"), r.get("fy_year"), "Closed" if r.get("closed") else r.get("lifecycle_status")) if x),
-                "link": f"/batch-management?batch={r['id']}"} for r in rows])
+                "link": f"/center/batches?batch={r['id']}"} for r in rows])
 
         if _view(pm, "erp.hrms") and _view(pm, "hr.employees"):
             rows = await db.staff.find({**_cq(ids), "$or": [{"name": rx}, {"employee_code": rx}, {"designation": rx}]},

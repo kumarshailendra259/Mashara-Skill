@@ -166,7 +166,7 @@ export default function Dashboard() {
     { label: "Create Transaction", icon: ArrowLeftRight, to: "/transactions", tone: "bg-emerald-50 text-emerald-700" },
     { label: "View Approvals", icon: ClipboardCheck, to: "/pending-approvals", tone: "bg-violet-50 text-violet-700" },
     ["admin", "company_admin", "manager", "senior_manager"].includes(user?.role) && { label: "Manage Centers", icon: MapPin, to: "/centers", tone: "bg-orange-50 text-orange-700" },
-    { label: "Manage Batches", icon: Boxes, to: "/batch-management", tone: "bg-cyan-50 text-cyan-700" },
+    { label: "Manage Batches", icon: Boxes, to: "/center/batches", tone: "bg-cyan-50 text-cyan-700" },
     { label: "View Reports", icon: FileBarChart2, to: "/reports", tone: "bg-indigo-50 text-indigo-700" },
   ].filter(Boolean);
 

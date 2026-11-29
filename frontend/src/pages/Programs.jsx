@@ -741,7 +741,7 @@ export default function Programs() {
                 </div>
                 <div className="flex items-end gap-2 no-print">
                   {canCreateBatch && (
-                    <a href="/batch-management" className="rounded-xl gap-1 inline-flex items-center px-3 h-11 text-sm font-semibold bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white transition-colors" data-testid="btn-goto-batch-management" title="Batch creation is centralised in the new Batch Management module.">
+                    <a href="/center/batches" className="rounded-xl gap-1 inline-flex items-center px-3 h-11 text-sm font-semibold bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white transition-colors" data-testid="btn-goto-batch-management" title="Batch creation is centralised in the new Batch Management module.">
                       <Plus size={14} /> New Batch →
                     </a>
                   )}
@@ -1039,7 +1039,7 @@ export default function Programs() {
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-slate-600 flex items-start gap-2">
               <Database size={14} className="text-[var(--brand)] mt-0.5 shrink-0" />
-              <span>Ye numbers (job role, candidates, hours, passed, placed) <b>Batch Management</b> se automatic aate hain. Inhe badalne ke liye <a href="/batch-management" className="text-[var(--brand)] underline">Batch Management</a> me batch edit karein.</span>
+              <span>Ye numbers (job role, candidates, hours, passed, placed) <b>Batch Management</b> se automatic aate hain. Inhe badalne ke liye <a href="/center/batches" className="text-[var(--brand)] underline">Batch Management</a> me batch edit karein.</span>
             </div>
             <div className="col-span-2">
               <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Batch</div>

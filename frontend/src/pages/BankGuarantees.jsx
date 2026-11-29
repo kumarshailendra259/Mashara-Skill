@@ -575,7 +575,7 @@ export default function BankGuarantees() {
                 <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Work Order Summary</h4>
-                    <a href="/batch-management" className="text-[11px] text-blue-700 hover:underline flex items-center gap-1">View Work Order <ChevronRight size={12} /></a>
+                    <a href="/center/work-orders" className="text-[11px] text-blue-700 hover:underline flex items-center gap-1">View Work Order <ChevronRight size={12} /></a>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-2 text-xs">
                     <ReadField label="WO No." value={viewCtx.work_order.wo_number} sm />

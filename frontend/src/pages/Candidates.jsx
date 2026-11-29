@@ -550,7 +550,7 @@ export default function Candidates() {
                       : (f.key === "batch_id"
                           ? (r.batch_id
                               ? (r.batch_ref_id
-                                  ? <button type="button" onClick={() => navigate(`/batch-management?batch=${r.batch_ref_id}`)} className="text-[var(--brand)] underline underline-offset-2 hover:opacity-80 font-medium inline-flex items-center gap-1" title="Linked to Batch Management — click to open" data-testid={`cand-batch-${r.id}`}>{r.batch_id}<span className="text-[9px]">↗</span></button>
+                                  ? <button type="button" onClick={() => navigate(`/center/batches?batch=${r.batch_ref_id}`)} className="text-[var(--brand)] underline underline-offset-2 hover:opacity-80 font-medium inline-flex items-center gap-1" title="Linked to Batch Management — click to open" data-testid={`cand-batch-${r.id}`}>{r.batch_id}<span className="text-[9px]">↗</span></button>
                                   : <span className="inline-flex items-center gap-1" data-testid={`cand-batch-${r.id}`}>{r.batch_id}<span className="text-[9px] font-bold uppercase bg-amber-100 text-amber-700 border border-amber-300 px-1" title="No matching batch in Batch Management yet">Unlinked</span></span>)
                               : "—")
                           : (r[f.key] || "—"))}

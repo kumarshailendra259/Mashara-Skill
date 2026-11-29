@@ -282,7 +282,7 @@ export default function InvoiceDetail() {
               </div>
               <div className="flex justify-between gap-2"><span className="text-[var(--muted)]">Batch No.</span>
                 {inv.batch_id
-                  ? <button type="button" onClick={() => nav(`/batch-management`)} className="text-right text-[var(--brand)] hover:underline">{inv.batch_no || "—"}</button>
+                  ? <button type="button" onClick={() => nav("/center/batches")} className="text-right text-[var(--brand)] hover:underline">{inv.batch_no || "—"}</button>
                   : <span className="text-right">{inv.batch_no || "—"}</span>}
               </div>
               <div className="flex justify-between gap-2"><span className="text-[var(--muted)]">Candidates</span><span className="text-right num">{inv.total_candidates}</span></div>

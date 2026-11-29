@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
 import { LangProvider } from "@/context/LangContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { PermissionProvider } from "@/context/PermissionContext";
@@ -23,7 +23,14 @@ const ApprovalLog = lazy(() => import("@/pages/ApprovalLog"));
 const ApprovalWorkflows = lazy(() => import("@/pages/ApprovalWorkflows"));
 const HrSettings = lazy(() => import("@/pages/HrSettings"));
 const Programs = lazy(() => import("@/pages/Programs"));
-const BatchManagement = lazy(() => import("@/pages/BatchManagement"));
+const WorkOrdersPage = lazy(() => import("@/pages/center/WorkOrdersPage"));
+const BatchesPage = lazy(() => import("@/pages/center/BatchesPage"));
+const EnrollmentPage = lazy(() => import("@/pages/center/EnrollmentPage"));
+const AttendancePage = lazy(() => import("@/pages/center/AttendancePage"));
+const AssessmentPage = lazy(() => import("@/pages/center/AssessmentPage"));
+const CertificationPage = lazy(() => import("@/pages/center/CertificationPage"));
+const PlacementPage = lazy(() => import("@/pages/center/PlacementPage"));
+const ClosurePage = lazy(() => import("@/pages/center/ClosurePage"));
 const PortalSync = lazy(() => import("@/pages/PortalSync"));
 const CheckIn = lazy(() => import("@/pages/CheckIn"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
@@ -89,6 +96,20 @@ function RoleHome() {
   return <Dashboard />;
 }
 
+// Old Batch Management bookmarks (/batch-management?tab=…&batch=…) open the matching Center Management page.
+const LEGACY_TABS = { targets: "work-orders", batches: "batches", enroll: "enrollment", attendance: "attendance", assessment: "assessment",
+  placement: "placement", closure: "closure" };
+function LegacyBatchManagement() {
+  const { user } = useAuth();
+  const [params] = useSearchParams();
+  const batch = params.get("batch");
+  const page = LEGACY_TABS[params.get("tab")] || (batch || user?.role === "partner" ? "batches" : "work-orders");
+  return <Navigate to={`/center/${page}${batch ? `?batch=${encodeURIComponent(batch)}` : ""}`} replace />;
+}
+
+const CENTER_PAGES = [["work-orders", WorkOrdersPage], ["batches", BatchesPage], ["enrollment", EnrollmentPage], ["attendance", AttendancePage],
+  ["assessment", AssessmentPage], ["certification", CertificationPage], ["placement", PlacementPage], ["closure", ClosurePage]];
+
 function App() {
   return (
     <LangProvider>
@@ -129,7 +150,10 @@ function App() {
             <Route path="/rate-config" element={<ProtectedRoute requireAdmin><Shell><RateConfig /></Shell></ProtectedRoute>} />
             <Route path="/entity-mappings" element={<ProtectedRoute><Shell><EntityMappings /></Shell></ProtectedRoute>} />
             <Route path="/programs" element={<ProtectedRoute><Shell><Programs /></Shell></ProtectedRoute>} />
-            <Route path="/batch-management" element={<ProtectedRoute><Shell><BatchManagement /></Shell></ProtectedRoute>} />
+            <Route path="/batch-management" element={<ProtectedRoute><LegacyBatchManagement /></ProtectedRoute>} />
+            {CENTER_PAGES.map(([path, Page]) => (
+              <Route key={path} path={`/center/${path}`} element={<ProtectedRoute><Shell><Page /></Shell></ProtectedRoute>} />
+            ))}
             <Route path="/portal-sync" element={<ProtectedRoute><Shell><PortalSync /></Shell></ProtectedRoute>} />
             <Route path="/partner-associations" element={<ProtectedRoute><Shell><PartnerAssociations /></Shell></ProtectedRoute>} />
             <Route path="/partner-settlement" element={<ProtectedRoute requireFinance><Shell><PartnerSettlement /></Shell></ProtectedRoute>} />

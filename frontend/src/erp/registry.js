@@ -29,14 +29,17 @@ const R = {
   programs: [...FINANCE, "center_manager"],
   invoice: ["admin", "company_admin", "accountant", "hr", "senior_manager", "manager", "partner", "center_manager", "reporting_authority"],
   batchMgmt: ["admin", "company_admin", "manager", "senior_manager", "accountant", "hr", "center_manager", "partner"],
+  batchStage: ["admin", "manager", "senior_manager", "accountant", "hr", "center_manager"],
+  batchList: ["admin", "manager", "senior_manager", "accountant", "hr", "center_manager", "partner"],
   mess: ["admin", "senior_manager", "manager", "center_manager", "accountant", "mess_staff", "partner", "viewer"],
 };
 
 const theme = (primary, hover, soft, border, bar, sb, sbHover, sbDivider, sbText2, chart) =>
   ({ primary, hover, soft, border, bar, sb, sbHover, sbDivider, sbText2, chart });
 
-const bm = (id, label, tab, icon, sm, extra = {}) =>
-  ({ id, label, to: `/batch-management?tab=${tab}`, icon, roles: R.batchMgmt, gm: "batch", sm, ...extra });
+// Center Management workflow: one page per function (same role lists as the server).
+const co = (id, label, page, icon, sm, roles = R.batchStage) =>
+  ({ id, label, to: `/center/${page}`, icon, roles, gm: "batch", sm });
 const planned = (id, label, icon, note) => ({ id, label, icon, planned: true, note });
 const approvals = (id, label) =>
   ({ id, label, to: "/pending-approvals", icon: Inbox, gm: "approvals", sm: "approvals.pending", badge: "pending_approvals" });
@@ -66,16 +69,16 @@ export const MODULES = [
       ] },
       { key: "c-projects", label: "Project & Work Order", icon: Briefcase, items: [
         { id: "c-projects", label: "Projects", to: "/projects", icon: Briefcase, gm: "org", sm: "org.projects" },
-        bm("c-targets", "Work Orders & Target Allocation", "targets", Target, "batch.targets", { def: true }),
+        co("c-targets", "Work Orders & Target Allocation", "work-orders", Target, "batch.targets"),
       ] },
       { key: "c-batch", label: "Batch Management", icon: Layers, items: [
-        bm("c-batches", "Batch Creation & Tracking", "batches", Layers, "batch.creation"),
-        bm("c-enroll", "Enrollment & Bulk Import", "enroll", UserPlus, "batch.enrollment"),
-        bm("c-attendance", "Candidate Attendance", "attendance", CalendarCheck, "batch.attendance"),
-        bm("c-assessment", "Assessment & Results", "assessment", ClipboardCheck, "batch.assessment"),
-        planned("c-certification", "Certification", Award, "Certified counts are recorded in Assessment & Results today"),
-        bm("c-placement", "Placement & Retention", "placement", BadgeCheck, "batch.placement"),
-        bm("c-closure", "Batch Closure", "closure", Flag, "batch.closure"),
+        co("c-batches", "Batch Creation & Tracking", "batches", Layers, "batch.creation", R.batchList),
+        co("c-enroll", "Enrollment & Bulk Import", "enrollment", UserPlus, "batch.enrollment"),
+        co("c-attendance", "Candidate Attendance", "attendance", CalendarCheck, "batch.attendance"),
+        co("c-assessment", "Assessment & Results", "assessment", ClipboardCheck, "batch.assessment"),
+        co("c-certification", "Certification", "certification", Award, "batch.certification"),
+        co("c-placement", "Placement & Retention", "placement", BadgeCheck, "batch.placement"),
+        co("c-closure", "Batch Closure", "closure", Flag, "batch.closure"),
       ] },
       { key: "c-candidates", flat: true, items: [
         { id: "c-candidates", label: "Candidate Management", to: "/candidates", icon: GraduationCap, roles: R.candidate, gm: "candidates", sm: "candidates.list" },

@@ -233,6 +233,7 @@ MENU_REGISTRY = [
     {"id": "batch.enrollment", "label": "Candidate Enrollment", "parent": "batch", "prefixes": []},
     {"id": "batch.attendance", "label": "Attendance", "parent": "batch", "prefixes": []},
     {"id": "batch.assessment", "label": "Assessment", "parent": "batch", "prefixes": []},
+    {"id": "batch.certification", "label": "Certification", "parent": "batch", "prefixes": []},
     {"id": "batch.placement", "label": "Placement", "parent": "batch", "prefixes": []},
     {"id": "batch.closure", "label": "Batch Closure", "parent": "batch", "prefixes": []},
     {"id": "finance", "label": "Finance & Accounting", "parent": None, "prefixes": []},
@@ -481,6 +482,35 @@ async def rbac_view_enforcement(request: Request, call_next):
         from starlette.responses import JSONResponse
         return JSONResponse(status_code=403, content={
             "detail": f"Access denied: you do not have '{action}' permission for this section"})
+    return await call_next(request)
+
+
+_BATCH_STAGE_PATH = re.compile(r"^/api/batches/([^/]+)/(candidates|attendance|assessment|placement)(/|$)")
+
+
+@app.middleware("http")
+async def batch_center_scope(request: Request, call_next):
+    """Enrollment, attendance, assessment and placement of a batch are open only to users mapped to its center."""
+    m = _BATCH_STAGE_PATH.match(request.url.path)
+    token = request.cookies.get("access_token") or request.headers.get("Authorization", "")[7:]
+    if not m or not token:
+        return await call_next(request)
+    try:
+        payload = jwt.decode(token, jwt_secret(), algorithms=[JWT_ALG])
+        u = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+    except Exception:
+        return await call_next(request)
+    b = await db.batches.find_one({"id": m.group(1)}, {"_id": 0, "center_id": 1, "closed": 1, "lifecycle_status": 1, "closure_approval.status": 1})
+    if u and b:
+        from starlette.responses import JSONResponse
+        await _enrich_user_with_associations(u)
+        ids = _scoped_center_ids(u)
+        if ids is not None and b.get("center_id") not in ids:
+            return JSONResponse(status_code=403, content={"detail": "This batch belongs to a center that is not mapped to you"})
+        from center_ops import is_locked
+        # Placement (letters, verification, retention) continues after closure; everything else is frozen.
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and "/placement" not in request.url.path and is_locked(b):
+            return JSONResponse(status_code=400, content={"detail": "This batch is closed. Reopen it from Batch Closure to change its records."})
     return await call_next(request)
 
 
@@ -14275,6 +14305,8 @@ async def create_batch(body: BatchIn, user=Depends(require_role("admin", "manage
         raise HTTPException(400, "project_id does not exist")
     if body.center_id and not await db.centers.find_one({"id": body.center_id}, {"_id": 0, "id": 1}):
         raise HTTPException(400, "center_id does not exist")
+    if body.closed or body.lifecycle_status == "Closed":
+        raise HTTPException(400, "A new batch cannot be created as Closed")
     # Center manager can only create batches at their assigned centers.
     if user.get("role") == "center_manager":
         assigned = set(user.get("assigned_center_ids") or [])
@@ -14341,6 +14373,9 @@ async def update_batch(bid: str, body: BatchIn, user=Depends(require_role("admin
     existing = await db.batches.find_one({"id": bid}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "Not found")
+    was_closed = bool(existing.get("closed")) or existing.get("lifecycle_status") == "Closed"
+    if not was_closed and (body.closed or body.lifecycle_status == "Closed"):
+        raise HTTPException(400, "A batch is closed from Batch Closure, once its closure checklist is complete")
     if not await db.projects.find_one({"id": body.project_id}, {"_id": 0, "id": 1}):
         raise HTTPException(400, "project_id does not exist")
     if body.center_id and not await db.centers.find_one({"id": body.center_id}, {"_id": 0, "id": 1}):
@@ -14388,6 +14423,8 @@ async def update_batch(bid: str, body: BatchIn, user=Depends(require_role("admin
             raise HTTPException(400, "Placement fields are locked (batch is Closed). Ask admin to reopen.")
 
     upd = body.model_dump()
+    if was_closed:  # an edit never reopens a closed batch — that is done from Batch Closure
+        upd["closed"], upd["lifecycle_status"] = bool(existing.get("closed")), existing.get("lifecycle_status")
     # Phase 38: recompute WO rate/value authoritatively on every PUT if FY+Category present.
     if upd.get("fy_year") and upd.get("category"):
         is_lwe = upd.get("is_lwe")
@@ -15159,22 +15196,16 @@ async def delete_batch_payment(pid: str, _=Depends(require_role("admin"))):
 
 # ---------- Batch Close / Reopen ----------
 @api.patch("/batches/{bid}/close")
-async def close_batch(bid: str, _=Depends(require_role("admin", "manager", "senior_manager", "accountant"))):
-    """Mark a batch as closed. Closed batches reject new fooding entry creation."""
-    r = await db.batches.find_one_and_update({"id": bid}, {"$set": {"closed": True}}, return_document=True)
-    if not r:
-        raise HTTPException(404, "Batch not found")
-    r.pop("_id", None)
-    return BatchOut(**r)
+async def close_batch(bid: str, user=Depends(require_role("admin", "manager", "senior_manager", "accountant"))):
+    """Close a batch once its closure checklist is complete. Closed batches reject new fooding entry creation."""
+    await _center_ops["close"](bid, user)
+    return BatchOut(**await db.batches.find_one({"id": bid}, {"_id": 0}))
 
 
 @api.patch("/batches/{bid}/reopen")
-async def reopen_batch(bid: str, _=Depends(require_role("admin"))):
-    r = await db.batches.find_one_and_update({"id": bid}, {"$set": {"closed": False}}, return_document=True)
-    if not r:
-        raise HTTPException(404, "Batch not found")
-    r.pop("_id", None)
-    return BatchOut(**r)
+async def reopen_batch(bid: str, user=Depends(require_role("admin"))):
+    await _center_ops["reopen"](bid, user, "Reopened by administrator")
+    return BatchOut(**await db.batches.find_one({"id": bid}, {"_id": 0}))
 
 
 # ---------- Batch Lifecycle Status (10-state machine) ----------
@@ -15245,6 +15276,9 @@ async def advance_batch_lifecycle(
 
     if role != "admin" and new_idx < cur_idx:
         raise HTTPException(400, f"Only admin can roll back from '{current}' to '{to}'")
+    if to == "Closed" and current != "Closed":  # closing always goes through the closure checklist
+        await _center_ops["close"](bid, user, remarks or "")
+        return BatchOut(**await db.batches.find_one({"id": bid}, {"_id": 0}))
 
     locks = _lifecycle_locks(to)
     history_entry = {
@@ -16189,8 +16223,42 @@ async def bulk_upload_candidates(bid: str, file: UploadFile = File(...), user=De
             errors.append({"row": r["row"], "reason": f"Would exceed batch capacity ({state['capacity']}). Only {state['available']} seats available.", "data": r})
         valid = valid[:state["available"]]
 
-    return {"capacity_state": state, "valid": valid, "errors": errors,
+    # Same Aadhaar already enrolled in another batch that is still running — shown as a warning, not rejected.
+    warnings: List[dict] = []
+    elsewhere = await _aadhaar_in_running_batches([r["aadhaar"] for r in valid if r["aadhaar"]], bid)
+    for r in valid:
+        if r["aadhaar"] in elsewhere:
+            warnings.append({"row": r["row"], "name": r["name"], "aadhaar": r["aadhaar"],
+                             "reason": "Aadhaar is already enrolled in another running batch"})
+    b = state["batch"]
+    import_id = str(uuid.uuid4())
+    await db.candidate_import_logs.insert_one({
+        "id": import_id, "batch_id": bid, "center_id": b.get("center_id"), "project_id": b.get("project_id"),
+        "file_name": file.filename or "", "by": user["id"], "by_name": user.get("name") or user.get("email") or "",
+        "at": datetime.now(timezone.utc).isoformat(), "total": len(parsed_rows), "valid": len(valid),
+        "rejected": len(errors), "inserted": 0, "status": "checked", "warnings": warnings,
+        "errors": [{"row": e["row"], "reason": e["reason"], "name": (e.get("data") or {}).get("name") or "",
+                    "mobile": (e.get("data") or {}).get("mobile") or "", "aadhaar": (e.get("data") or {}).get("aadhaar") or ""}
+                   for e in errors[:5000]],
+    })
+    return {"capacity_state": state, "valid": valid, "errors": errors, "warnings": warnings, "import_id": import_id,
             "counts": {"total_parsed": len(parsed_rows), "valid": len(valid), "errors": len(errors)}}
+
+
+async def _aadhaar_in_running_batches(aadhaars: List[str], exclude_bid: str) -> set:
+    """Aadhaar numbers already enrolled in a different batch that has not ended or been closed."""
+    if not aadhaars:
+        return set()
+    held: dict = {}
+    async for c in db.candidates.find({"aadhaar": {"$in": aadhaars}, "is_deleted": {"$ne": True}, "batch_id": {"$nin": [exclude_bid, None, ""]}},
+                                      {"_id": 0, "aadhaar": 1, "batch_id": 1}):
+        held.setdefault(c["batch_id"], set()).add(c["aadhaar"])
+    today = datetime.now(timezone.utc).date().isoformat()
+    out: set = set()
+    async for b in db.batches.find({"id": {"$in": list(held)}, "closed": {"$ne": True},
+                                    "$or": [{"end_date": {"$in": [None, ""]}}, {"end_date": {"$gte": today}}]}, {"_id": 0, "id": 1}):
+        out |= held[b["id"]]
+    return out
 
 
 @api.post("/batches/{bid}/candidates/bulk-commit", status_code=201)
@@ -16229,6 +16297,13 @@ async def bulk_commit_candidates(bid: str, payload: dict = Body(...), user=Depen
         })
     if docs:
         await db.candidates.insert_many(docs)
+    done = {"status": "committed", "inserted": len(docs), "committed_at": now}
+    logged = await db.candidate_import_logs.update_one({"id": payload.get("import_id") or "", "batch_id": bid}, {"$set": done})
+    if not logged.matched_count:
+        await db.candidate_import_logs.insert_one({
+            "id": str(uuid.uuid4()), "batch_id": bid, "center_id": b.get("center_id"), "project_id": b.get("project_id"),
+            "file_name": "", "by": user["id"], "by_name": user.get("name") or user.get("email") or "", "at": now,
+            "total": len(docs), "valid": len(docs), "rejected": 0, "errors": [], "warnings": [], **done})
     return {"inserted": len(docs), "capacity_state": await _batch_capacity_state(bid)}
 
 
@@ -17573,39 +17648,37 @@ class ExtensionRequestIn(BaseModel):
 
 
 async def _auto_close_expired_batches() -> dict:
-    """Close any batch whose end_date is in the past and status is not Closed.
-    Called by scheduler + admin trigger endpoint."""
-    today = datetime.now(timezone.utc).date().isoformat()
+    """Move every batch whose end date has passed to 'Training Completed'.
+    Closing a batch needs its closure checklist (Batch Closure), so this job never closes one."""
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
+    now = datetime.now(timezone.utc).isoformat()
     cur = db.batches.find({
-        "end_date": {"$lt": today, "$ne": ""},
-        "closed": {"$ne": True},
-        "lifecycle_status": {"$ne": "Closed"},
-    }, {"_id": 0, "id": 1, "name": 1})
-    closed_ids: List[str] = []
+        "end_date": {"$lt": today, "$nin": ["", None]}, "closed": {"$ne": True},
+        "lifecycle_status": {"$in": [None, "", "Draft", "Upcoming", "Active"]},
+    }, {"_id": 0, "id": 1, "lifecycle_status": 1})
+    done: List[str] = []
     async for b in cur:
         await db.batches.update_one(
             {"id": b["id"]},
-            {"$set": {"closed": True, "lifecycle_status": "Closed",
-                      "basic_locked": True, "attendance_locked": True,
-                      "assessment_locked": True, "placement_locked": True,
-                      "auto_closed_at": datetime.now(timezone.utc).isoformat()},
+            {"$set": {"lifecycle_status": "Training Completed", **_lifecycle_locks("Training Completed"),
+                      "training_completed_at": now},
              "$push": {"lifecycle_history": {
-                "from": None, "to": "Closed", "at": datetime.now(timezone.utc).isoformat(),
-                "by_user_id": "system", "by_user_name": "Auto-Closure Job",
-                "remarks": f"Auto-closed on {today} (end_date < today)"}}}
+                "from": b.get("lifecycle_status"), "to": "Training Completed", "at": now,
+                "by_user_id": "system", "by_user_name": "End-date job",
+                "remarks": f"Training period ended before {today}; waiting for closure checklist"}}}
         )
-        closed_ids.append(b["id"])
-    return {"closed_count": len(closed_ids), "closed_ids": closed_ids}
+        done.append(b["id"])
+    return {"completed_count": len(done), "completed_ids": done, "closed_count": 0, "closed_ids": []}
 
 
 @api.post("/batches/auto-close/run", dependencies=[Depends(require_role("admin"))])
 async def batches_run_auto_close():
-    """Admin-triggered dry-run of the auto-close job (mostly for testing)."""
+    """Admin-triggered run of the end-date job (marks finished batches 'Training Completed')."""
     return await _auto_close_expired_batches()
 
 
 async def _batch_autoclose_scheduler():
-    """Runs once at 01:15 IST daily — closes any batch whose end_date has passed."""
+    """Runs once at 01:15 IST daily — marks batches whose end_date has passed as 'Training Completed'."""
     from datetime import datetime as _dt, time as _t, timedelta as _td, timezone as _tz
     IST = _tz(_td(hours=5, minutes=30))
     while True:
@@ -17617,8 +17690,8 @@ async def _batch_autoclose_scheduler():
             wait = (target - now).total_seconds()
             await asyncio.sleep(max(60, wait))
             r = await _auto_close_expired_batches()
-            if r["closed_count"]:
-                logger.info(f"[batch-autoclose] Closed {r['closed_count']} expired batches")
+            if r["completed_count"]:
+                logger.info(f"[batch-autoclose] {r['completed_count']} batches moved to Training Completed")
         except asyncio.CancelledError:
             break
         except Exception as e:
@@ -17635,10 +17708,11 @@ async def _startup_batch_autoclose():
 async def create_extension_request(body: ExtensionRequestIn, user=Depends(require_role(*ENROLL_ROLES))):
     b = await db.batches.find_one({"id": body.batch_id}, {"_id": 0})
     if not b: raise HTTPException(404, "Batch not found")
-    if user.get("role") == "center_manager":
-        assigned = set(user.get("assigned_center_ids") or [])
-        if b.get("center_id") not in assigned:
-            raise HTTPException(403, "Center manager can only request extensions for own batches")
+    await _assert_center_access(user, b.get("center_id"))
+    if b.get("closed") or b.get("lifecycle_status") == "Closed":
+        raise HTTPException(400, "This batch is closed. Reopen it from Batch Closure before extending its end date.")
+    if await db.batch_extension_requests.find_one({"batch_id": body.batch_id, "status": "pending"}, {"_id": 0, "id": 1}):
+        raise HTTPException(400, "An extension request for this batch is already waiting for a decision")
     if body.new_end_date <= (b.get("end_date") or ""):
         raise HTTPException(400, f"new_end_date must be after current end_date ({b.get('end_date')})")
     now = datetime.now(timezone.utc).isoformat()
@@ -17670,13 +17744,15 @@ async def list_extension_requests(
     q: dict = {}
     if status: q["status"] = status
     if batch_id: q["batch_id"] = batch_id
-    # Center manager only sees own centers' requests
-    if user.get("role") == "center_manager":
-        assigned = user.get("assigned_center_ids") or ["__none__"]
-        batch_ids = [b["id"] for b in await db.batches.find(
-            {"center_id": {"$in": assigned}}, {"_id": 0, "id": 1}
-        ).to_list(5000)]
-        q["batch_id"] = {"$in": batch_ids} if not batch_id else batch_id
+    # Only requests of batches at the caller's mapped centers.
+    await _enrich_user_with_associations(user)
+    scoped = _scoped_center_ids(user)
+    if scoped is not None:
+        own = {b["id"] for b in await db.batches.find({"center_id": {"$in": list(scoped)}}, {"_id": 0, "id": 1}).to_list(20000)}
+        if batch_id and batch_id not in own:
+            return []
+        if not batch_id:
+            q["batch_id"] = {"$in": sorted(own)}
     docs = await db.batch_extension_requests.find(q, {"_id": 0}).sort("requested_at", -1).to_list(2000)
     return docs
 
@@ -17700,6 +17776,9 @@ async def approve_extension_request(rid: str, user=Depends(get_current_user)):
         upd["attendance_locked"] = False
         upd["assessment_locked"] = False
         upd["placement_locked"] = False
+    elif b.get("lifecycle_status") == "Training Completed" and req["new_end_date"] >= datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat():
+        # Training was marked complete on the old end date; the extension puts the batch back in training.
+        upd.update({"lifecycle_status": "Active", **_lifecycle_locks("Active")})
     await db.batches.update_one({"id": req["batch_id"]},
         {"$set": upd, "$push": {"lifecycle_history": {
             "from": b.get("lifecycle_status"), "to": upd.get("lifecycle_status") or b.get("lifecycle_status"),
@@ -29561,6 +29640,31 @@ app.add_event_handler("startup", _portal_startup)
 
 # ---------- ERP module workspaces (home, module dashboards, global search) ----------
 from erp_modules import build_router as _build_erp_router  # noqa: E402
+from center_ops import build as _build_center_ops  # noqa: E402
+from center_ops_actions import build as _build_center_ops_actions  # noqa: E402
+
+_center_ops_deps = {
+    "db": db, "get_current_user": get_current_user, "role_perm_map": _role_perm_map,
+    "scoped_center_ids": _scoped_center_ids, "enrich_user": _enrich_user_with_associations,
+    "fy_bounds": _fy_bounds, "wo_effective_status": _wo_effective_status, "target_alloc_map": _target_alloc_map,
+    "put_object": _put_object, "get_object": _get_object, "storage_prefix": APP_STORAGE_PREFIX,
+    "resync_assessment": _resync_batch_assessment_counters,
+}
+_center_ops_router, _center_ops_core, _center_overview, _center_ops_indexes = _build_center_ops(_center_ops_deps)
+_center_ops = _build_center_ops_actions(_center_ops_deps, _center_ops_core, _center_ops_router)
+app.include_router(_center_ops_router)
+
+
+@app.on_event("startup")
+async def _startup_center_ops():
+    await _center_ops_indexes()
+    # Certification got its own menu: roles with a saved Assessment row keep the same rights on it.
+    async for row in db.role_menu_permissions.find({"menu_id": "batch.assessment"}, {"_id": 0}):
+        row.pop("id", None)
+        await db.role_menu_permissions.update_one(
+            {"role_key": row["role_key"], "menu_id": "batch.certification"},
+            {"$setOnInsert": {**row, "menu_id": "batch.certification", "id": str(uuid.uuid4())}}, upsert=True)
+
 
 app.include_router(_build_erp_router({
     "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
@@ -29569,5 +29673,5 @@ app.include_router(_build_erp_router({
     "vendor_scope_visible": _vendor_scope_visible, "visible_entity_ids": _visible_entity_ids,
     "list_pending_approvals": list_pending_approvals, "ENTITY_COLLECTION": ENTITY_COLLECTION,
     "CANDIDATE_ROLES": set(CANDIDATE_ROLES), "FINANCE_VISIBLE_ROLES": FINANCE_VISIBLE_ROLES,
-    "SALARY_VISIBLE_ROLES": SALARY_VISIBLE_ROLES,
+    "SALARY_VISIBLE_ROLES": SALARY_VISIBLE_ROLES, "center_overview": _center_overview,
 }))
