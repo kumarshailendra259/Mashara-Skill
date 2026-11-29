@@ -26,6 +26,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
   const [dataType, setDataType] = useState("auto");
   const [follow, setFollow] = useState(true);
   const [remember, setRemember] = useState(true);
+  const [auto, setAuto] = useState(true);
   const [picker, setPicker] = useState(null);
   const [working, setWorking] = useState("");
   const seqRef = useRef(-1);
@@ -52,7 +53,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
           seenRef.current.add(ev.id);
           if (ev.kind === "select") setPicker(ev.data);
           if (ev.kind === "needs_columns" && ev.data?.import_id) onNeedColumns(ev.data.import_id);
-          if (["saved", "imported", "remembered", "error", "needs_columns"].includes(ev.kind)) setWorking("");
+          if (["saved", "imported", "captured", "remembered", "error", "needs_columns"].includes(ev.kind)) setWorking("");
         });
         if (data.seq !== seqRef.current && data.seq > 0) {
           seqRef.current = data.seq;
@@ -189,8 +190,12 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
               </Button>
             ) : (
               <div className="space-y-2 border-t border-[var(--border)] pt-3" data-testid="ps-live-read-tools">
-                <div className="overline flex items-center gap-1"><TableProperties size={11} /> Read a report</div>
-                <p className="text-[11px] text-[var(--muted)]">Open the report on the portal. Then read the table on screen, or press the portal's own Excel / CSV download button.</p>
+                <div className="overline flex items-center gap-1"><TableProperties size={11} /> Read portal screens</div>
+                <label className="flex items-start gap-2 cursor-pointer border border-emerald-200 bg-emerald-50 p-2" data-testid="ps-live-auto-label">
+                  <Checkbox checked={auto} className="mt-0.5" onCheckedChange={(v) => { setAuto(!!v); send({ type: "set_auto", auto: !!v }); }} data-testid="ps-live-auto" />
+                  <span><b>Read every screen I open automatically.</b> Batch details, candidates, attendance and results go to Review. Any other table is kept as-is under “Other Pages”.</span>
+                </label>
+                <p className="text-[11px] text-[var(--muted)]">To read one screen yourself, open it and press the button below. The portal's own Excel / CSV download button also works.</p>
                 <div>
                   <Label className="overline">This screen shows</Label>
                   <Select value={dataType} onValueChange={setDataType}>
@@ -198,6 +203,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
                     <SelectContent>
                       <SelectItem value="auto">Detect automatically</SelectItem>
                       {(meta?.data_types || []).map((d) => <SelectItem key={d.key} value={d.key}>{d.label}</SelectItem>)}
+                      <SelectItem value="other" data-testid="ps-live-datatype-other">Any other page — keep it as-is</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

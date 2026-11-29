@@ -1,13 +1,16 @@
 """Staging, matching, review and apply for portal data. Used by the API and the worker."""
+import hashlib
+import json
 import re
 from datetime import timedelta
 
 from pymongo import InsertOne, UpdateOne
 
 from . import ingest
-from .common import PORTALS, new_id, now_iso, utcnow
+from .common import PORTALS, new_id, now_iso, path_of, utcnow
 
 CHUNK = 500
+CAPTURE_MAX_ROWS = 2000
 BATCH_DIFF = [("start_date", "start_date", "Start Date"), ("end_date", "end_date", "End Date"),
               ("batch_size", "total_beneficiaries", "Batch Size (capacity)"), ("job_role", "job_role", "Job Role")]
 CAND_DIFF = [("candidate_name", "name", "Name"), ("gender", "gender", "Gender"), ("dob", "dob", "Date of Birth"),
@@ -30,6 +33,34 @@ async def ensure_indexes(db) -> None:
     await db.portal_import_rows.create_index([("import_id", 1), ("table_idx", 1), ("chunk", 1)])
     await db.portal_live_frames.create_index("expire_at", expireAfterSeconds=0)
     await db.portal_live_actions.create_index("expire_at", expireAfterSeconds=0)
+    await db.portal_captures.create_index([("account_id", 1), ("key", 1)], unique=True)
+    await db.portal_captures.create_index([("company_id", 1), ("last_seen_at", -1)])
+
+
+# ------------------------------------------------------------------ pages saved as-is
+async def save_capture(db, account: dict, *, kind: str, title: str, name: str, url: str, headers: list,
+                       rows: list, ext_batch_id: str = "", text: str = "") -> str:
+    """Keep a portal screen exactly as read (for data Mashara has no module for). Returns new/updated/unchanged."""
+    rows = [[str(c)[:300] for c in r] for r in rows[:CAPTURE_MAX_ROWS]]
+    ident = [kind, ext_batch_id or path_of(url), name, [ingest.norm_header(h) for h in headers]]
+    key = hashlib.sha1(json.dumps(ident, sort_keys=True).encode()).hexdigest()
+    digest = hashlib.sha1(json.dumps([headers, rows, text], sort_keys=True).encode()).hexdigest()
+    now = now_iso()
+    ex = await db.portal_captures.find_one({"account_id": account["id"], "key": key}, {"_id": 0, "id": 1, "hash": 1})
+    if ex and ex["hash"] == digest:
+        await db.portal_captures.update_one({"id": ex["id"]}, {"$set": {"last_seen_at": now}})
+        return "unchanged"
+    doc = {"kind": kind, "title": title[:120], "name": name[:120], "url": url[:500], "ext_batch_id": ext_batch_id,
+           "headers": headers, "rows": rows, "n_rows": len(rows), "text": text, "hash": digest,
+           "last_seen_at": now, "changed_at": now}
+    if ex:
+        await db.portal_captures.update_one({"id": ex["id"]}, {"$set": doc})
+        return "updated"
+    await db.portal_captures.insert_one({
+        "id": new_id(), "account_id": account["id"], "portal": account["portal"], "key": key,
+        "company_id": account.get("company_id"), "center_id": account.get("center_id"),
+        "account_label": account.get("label") or "", "first_seen_at": now, **doc})
+    return "new"
 
 
 # ------------------------------------------------------------------ runs

@@ -67,6 +67,7 @@ class ActionIn(BaseModel):
     follow_pages: bool = True
     sel: Optional[str] = None
     value: Optional[str] = None
+    auto: Optional[bool] = None
 
 
 class IdsIn(BaseModel):
@@ -95,7 +96,7 @@ class PortalUrlIn(BaseModel):
 
 
 LIVE_ACTIONS = {"click", "type", "key", "scroll", "fill_login", "fill_password", "back", "reload", "save",
-                "close", "read_tables", "select", "set_remember"}
+                "close", "read_tables", "select", "set_remember", "set_auto"}
 
 
 def build_routers(deps: dict):
@@ -296,6 +297,7 @@ def build_routers(deps: dict):
         counts = {}
         for st in ("pending", "mapping"):
             counts[st] = await db.portal_records.count_documents({"review.status": st, **cq(user)})
+        counts["captures"] = await db.portal_captures.count_documents(cq(user))
         if await db.portal_jobs.find_one({"status": "queued"}, {"_id": 0, "id": 1}):
             await ensure_worker()
         return {"portals": portals, "worker": await worker_state(), "counts": counts,
@@ -797,6 +799,37 @@ def build_routers(deps: dict):
         except ValueError as e:
             raise HTTPException(400, str(e))
         return {"internal_id": new_internal}
+
+    # ------------------------------------------------------------ portal pages saved as-is
+    @r.get("/captures")
+    async def list_captures(portal: Optional[str] = None, q: Optional[str] = None, skip: int = 0, limit: int = 50,
+                            user: dict = Depends(admin_user)):
+        qry = dict(cq(user))
+        if portal:
+            qry["portal"] = portal
+        if q and q.strip():
+            rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+            qry["$or"] = [{"title": rx}, {"name": rx}, {"ext_batch_id": rx}, {"account_label": rx}]
+        total = await db.portal_captures.count_documents(qry)
+        rows = await db.portal_captures.find(qry, {"_id": 0, "rows": 0, "text": 0, "hash": 0, "key": 0}).sort(
+            "last_seen_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 200))).to_list(200)
+        return {"total": total, "rows": rows}
+
+    async def get_capture(cid: str, user: dict) -> dict:
+        c = await db.portal_captures.find_one({"id": cid, **cq(user)}, {"_id": 0, "hash": 0, "key": 0})
+        if not c:
+            raise HTTPException(404, "Saved page not found")
+        return c
+
+    @r.get("/captures/{cid}")
+    async def capture_detail(cid: str, user: dict = Depends(admin_user)):
+        return await get_capture(cid, user)
+
+    @r.delete("/captures/{cid}")
+    async def delete_capture(cid: str, user: dict = Depends(admin_user)):
+        c = await get_capture(cid, user)
+        await db.portal_captures.delete_one({"id": c["id"]})
+        return {"ok": True}
 
     @r.get("/audit")
     async def audit(limit: int = 200, portal: Optional[str] = None, user: dict = Depends(admin_user)):

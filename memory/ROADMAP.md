@@ -15,6 +15,11 @@
 - Milestone readiness -> Finance billing; finalized payroll -> Finance approval request; verified vendor invoice -> Finance payment request; approved payment -> update originating module; GRN / material issue -> inventory.
 - Center + Work Order mapping mandatory on every financial transaction; duplicate prevention; unique reference IDs.
 
+## P1 — Portal sync follow-ups
+- After the user's first real SIDH login: check which batch-page labels were not recognised (they show under Other Pages) and add them to `ingest.TYPE_FIELDS`.
+- Unattended sync of batch detail screens (visit every known batch page on each sync).
+- Mashara modules for data now kept as-is (training calendar, assessment & certification).
+
 ## P2
 - Action-level permissions per module (Create / Edit / Delete / Approve / Pay / Export) surfaced in Roles & Permissions.
 - Portal sync: redeploy so production gets the second India connection + retry relay; user to complete a real SIDH / JSDMS login (OTP) and confirm post-login screens. Optional: move Sankalp to connection 2 and drop the residential plan.

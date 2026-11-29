@@ -28,15 +28,17 @@ from motor.motor_asyncio import AsyncIOMotorClient  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 from pymongo.errors import DuplicateKeyError  # noqa: E402
 
-from . import alerts, ingest, store  # noqa: E402
+from . import alerts, ingest, screen, store  # noqa: E402
 from .relay import Relay  # noqa: E402
-from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, NOT_SERVED_MSG,  # noqa: E402
+from .common import (DATA_TYPE_LABELS, DATA_TYPES, LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES,  # noqa: E402
+                     NOT_SERVED_MSG,
                      PACE_SECONDS, PORTALS, USER_AGENT, VIEWPORT, WORKER_STALE_SECONDS, browser_proxy, dec, enc,
                      friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, proxy_for, utcnow)
 
 log = logging.getLogger("portal_worker")
 OWNER = new_id()
 IDLE_EXIT_SECONDS = 300
+AUTO_MAX_PAGES = 30         # pages followed when a screen is read automatically while browsing
 ALLOWED_KEYS = {"Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft",
                 "ArrowRight", "Home", "End", "PageUp", "PageDown", "Control+a", "Shift+Tab", "Space"}
 TYPE_ORDER = {"batches": 0, "enrollment": 1, "attendance": 2, "completion": 3}
@@ -331,7 +333,7 @@ class Worker:
         return bool(sa) and len(sa & sb) >= 0.8 * max(len(sa), len(sb))
 
     async def read_paged(self, page, headers_sig: list = None, follow: bool = True, start_page: int = 1,
-                         on_page=None) -> dict:
+                         on_page=None, max_pages: int = MAX_PAGES) -> dict:
         """Read the main table, then keep pressing the portal's own Next control."""
         tables = await self.read_tables(page)
         if headers_sig:
@@ -346,7 +348,7 @@ class Worker:
             rows = list(main["rows"])
         last_sig = hashlib.sha1(json.dumps(main["rows"][:5]).encode()).hexdigest()
         page_no = 1
-        while follow and page_no < MAX_PAGES:
+        while follow and page_no < max_pages:
             try:
                 state = await frame.evaluate(NEXT_JS)
             except Exception:  # noqa: BLE001
@@ -398,7 +400,8 @@ class Worker:
             ctx = await self.new_context(session, await self.account_url(account))
             state = {"page": None, "trail": [], "trail_start": account.get("home_url") if session else "",
                      "saved": False, "remember": False, "closed": False, "tmp": tempfile.mkdtemp(prefix="psync_"),
-                     "busy": None, "sid": sid, "bad_scripts": 0, "nav_at": utcnow(), "blocked": False}
+                     "busy": None, "sid": sid, "bad_scripts": 0, "nav_at": utcnow(), "blocked": False,
+                     "auto": True, "seen": set(), "dirty": False, "dirty_since": utcnow(), "changed_at": utcnow()}
 
             async def on_dialog(d):
                 try:
@@ -446,7 +449,8 @@ class Worker:
                     await self._expire(account, "")
             hint = ("Use the portal exactly as you normally would. Type the CAPTCHA and OTP yourself, then choose "
                     "'Save login' once you are inside." if not session else
-                    "You are using the saved login. Open a report screen and choose 'Read this screen'.")
+                    "You are using the saved login. Every screen you open is read automatically. "
+                    "Use 'Read this screen' to read or save one yourself.")
             await db.portal_live.update_one({"id": sid}, {"$set": {"status": "live", "message": hint}})
             started, last_hash, seq = utcnow(), "", 0
             while not state["closed"]:
@@ -473,6 +477,9 @@ class Worker:
                     h = hashlib.sha1(shot).hexdigest()
                     if h != last_hash:
                         last_hash, seq = h, seq + 1
+                        if not state["dirty"]:
+                            state["dirty_since"] = utcnow()
+                        state["dirty"], state["changed_at"] = True, utcnow()
                         try:
                             title = (await page.title())[:120]
                         except Exception:  # noqa: BLE001
@@ -483,6 +490,18 @@ class Worker:
                 except Exception:  # noqa: BLE001
                     pass
                 await self._check_not_served(page, state, event, hint)
+                if state["saved"] and state["auto"] and state["dirty"] and not acts and not state["blocked"]:
+                    now = utcnow()
+                    if (now - state["changed_at"]).total_seconds() >= 1.5 or \
+                            (now - state["dirty_since"]).total_seconds() >= 8:
+                        state["dirty"] = False
+                        try:
+                            await self._read_and_store(account, state, event, follow=True, as_is=False,
+                                                       max_pages=AUTO_MAX_PAGES, auto=True)
+                        except SessionExpired:
+                            await event("error", "The portal is asking for a login again.", "error")
+                        except Exception:  # noqa: BLE001
+                            log.exception("automatic read failed")
                 await asyncio.sleep(0.3)
             if state.get("busy"):
                 try:
@@ -530,6 +549,9 @@ class Worker:
             state["closed"] = True
         elif t == "set_remember":
             state["remember"] = bool(p.get("remember"))
+        elif t == "set_auto":
+            state.update(auto=bool(p.get("auto")), dirty=True, dirty_since=utcnow(),
+                         changed_at=utcnow() - timedelta(seconds=2))
         elif t == "click":
             x, y = float(p.get("x") or 0), float(p.get("y") or 0)
             probe = None
@@ -666,9 +688,148 @@ class Worker:
             "steps": 0 if deep_link else len(state["trail"]), "headers": headers, "page_title": "",
             "screen_url": page_url, "created_at": now_iso(), "deleted": False})
 
+    async def read_screen(self, page) -> dict:
+        """Everything readable on the screen now: tables (the page shown) and label/value fields."""
+        tables = await self.read_tables(page)
+        pairs, text = [], ""
+        try:
+            raw = await page.evaluate(screen.FIELDS_JS)
+            pairs, text = screen.pair_fields(raw["tokens"]), screen.scrub_text(raw["text"])
+        except Exception:  # noqa: BLE001
+            log.exception("reading the fields of a screen failed")
+        batch_id = screen.batch_id_of(page.url, pairs)
+        ft = screen.fields_table(pairs, batch_id)
+        fields = ingest.sanitize_table(ft["headers"], ft["rows"]) if ft["headers"] else None
+        try:
+            title = (await page.title())[:80]
+        except Exception:  # noqa: BLE001
+            title = ""
+        return {"tables": tables, "fields": fields if fields and fields["rows"] else None, "text": text,
+                "batch_id": batch_id, "title": title, "url": page.url}
+
+    @staticmethod
+    def _screen_sig(sc: dict) -> str:
+        parts = [[t["headers"], len(t["rows"]), t["rows"][:1], t["rows"][-1:]] for t in sc["tables"]]
+        if sc["fields"]:
+            parts.append([sc["fields"]["headers"], sc["fields"]["rows"]])
+        return hashlib.sha1(json.dumps(parts).encode()).hexdigest() if parts else ""
+
+    async def _classify(self, account: dict, headers: list) -> str:
+        """The report type a table can be read as without asking anyone, or ''."""
+        dt = ingest.detect_type(headers)
+        if not dt:
+            return ""
+        saved = (await self.db.portal_column_maps.find_one(
+            {"portal": account["portal"], "data_type": dt}, {"_id": 0}) or {}).get("map")
+        mapping = ingest.resolve_map(headers, dt, saved)
+        return "" if ingest.missing_required(mapping, dt, headers) else dt
+
+    async def _read_and_store(self, account: dict, state: dict, event, *, follow: bool, as_is: bool,
+                              max_pages: int, remember: bool = False, auto: bool = False) -> bool:
+        """Read the screen: known reports go to Review as records, anything else is kept as-is under Other Pages."""
+        page = state["page"]
+        sc = await self.read_screen(page)
+        if auto:
+            sig = self._screen_sig(sc)
+            if not sig or sig in state["seen"]:
+                return False
+            state["seen"].add(sig)
+        bid, title, url = sc["batch_id"], sc["title"] or "Screen", sc["url"]
+        typed, plain, notes, paged = [], [], [], False
+        for n, t in enumerate(sc["tables"]):
+            dt = "" if as_is else await self._classify(account, t["headers"])
+            data = {"pages": 1, **{k: t[k] for k in ("headers", "rows", "dropped_columns", "blanked_values")}}
+            if follow and n == 0 and (dt or not auto):
+                try:
+                    data = await self.read_paged(page, headers_sig=t["headers"], follow=True, max_pages=max_pages)
+                    paged = data["pages"] > 1
+                    if auto and data["pages"] >= max_pages:
+                        notes.append(f"only the first {max_pages} pages were read, use 'Read this screen' for all")
+                except RecipeBroken:
+                    pass
+            if dt:
+                if bid and dt != "batches" and "ext_batch_id" not in ingest.auto_map(data["headers"], dt):
+                    data = {**data, "headers": data["headers"] + ["Batch ID"],
+                            "rows": [r + [bid] for r in data["rows"]]}
+                typed.append({"name": title, "dt": dt, "main": n == 0, **data})
+            elif data["rows"]:
+                plain.append(data)
+        f = sc["fields"]
+        fdt = await self._classify(account, f["headers"]) if f and not as_is else ""
+        if fdt and len(ingest.auto_map(f["headers"], fdt)) < 3:   # an ID alone is not a detail screen
+            fdt = ""
+        if fdt:
+            typed.append({"name": f"{title} (details)", "dt": fdt, "main": False, "pages": 1, **f})
+        if typed:
+            result = await self._import_tables(account, [
+                {k: t[k] for k in ("name", "headers", "rows", "dropped_columns", "blanked_values")} for t in typed],
+                "live", None)
+            for t, res in zip(typed, result["tables"]):
+                if res["state"] != "processed":
+                    if t is not typed[-1] or not fdt:
+                        plain.append(t)
+                    continue
+                c = res["counters"]
+                notes.insert(0, f"{DATA_TYPE_LABELS[res['data_type']]}: {c['new']} new, {c['updated']} updated, "
+                                f"{c['duplicate']} unchanged")
+                if remember and t["main"] and state["saved"]:
+                    await self._remember(account, state, event, res["data_type"], url, t["headers"])
+        kept = []
+        for t in plain:
+            name = ", ".join(h for h in t["headers"][:4] if h)[:100] or "Table"
+            await store.save_capture(self.db, account, kind="table", title=title, name=name, url=url,
+                                     headers=t["headers"], rows=t["rows"], ext_batch_id=bid)
+            kept.append(f"{name} ({len(t['rows'])} row(s))")
+        if f and (as_is or fdt):
+            await store.save_capture(self.db, account, kind="details", title=title, name="Page details", url=url,
+                                     headers=f["headers"], rows=f["rows"], ext_batch_id=bid,
+                                     text=sc["text"] if as_is else "")
+            kept.append(f"Page details ({len(f['headers'])} field(s))")
+        elif as_is and sc["text"]:
+            await store.save_capture(self.db, account, kind="details", title=title, name="Page text", url=url,
+                                     headers=[], rows=[], ext_batch_id=bid, text=sc["text"])
+            kept.append("Page text")
+        if kept:
+            notes.append("Kept as-is under 'Other Pages': " + "; ".join(kept[:4]) + (" …" if len(kept) > 4 else ""))
+        if auto and paged:
+            try:
+                state["seen"].add(self._screen_sig(await self.read_screen(page)))
+            except Exception:  # noqa: BLE001
+                pass
+        if not typed and not kept:
+            return False
+        await event("imported" if typed else "captured",
+                    ("Read automatically. " if auto else "") + ". ".join(notes) + ".", "success")
+        return True
+
+    async def _remember(self, account: dict, state: dict, event, data_type: str, screen_url: str,
+                        headers: list) -> None:
+        page, deep = state["page"], False
+        if screen_url != state.get("trail_start"):
+            try:
+                chk = await page.context.new_page()
+                try:
+                    await self.goto(chk, screen_url)
+                    await self.settle(chk, 1.5)
+                    deep = any(self._same_headers(x["headers"], headers) for x in await self.read_tables(chk))
+                finally:
+                    await chk.close()
+                    state["page"] = page
+            except Exception:  # noqa: BLE001
+                deep = False
+        await self._save_recipe(account, data_type, "table", state, screen_url, headers, deep)
+        await event("remembered", f"This screen will be read automatically for {data_type} on every sync.", "success")
+
     async def _live_read(self, account: dict, p: dict, state: dict, event) -> None:
         page = state["page"]
         screen_url = page.url
+        if p.get("data_type") not in DATA_TYPES:
+            done = await self._read_and_store(account, state, event, follow=bool(p.get("follow_pages", True)),
+                                              as_is=p.get("data_type") == "other", max_pages=MAX_PAGES,
+                                              remember=bool(p.get("remember")))
+            if not done:
+                await event("error", "Nothing readable was found on this screen.", "error")
+            return
         try:
             data = await self.read_paged(page, follow=bool(p.get("follow_pages", True)))
         except RecipeBroken:
@@ -687,21 +848,7 @@ class Worker:
                                 f"{t['data_type']}: {c['new']} new, {c['updated']} updated, {c['duplicate']} unchanged{note}.",
                     "success", {"data_type": t["data_type"]})
         if p.get("remember") and state["saved"]:
-            deep = False
-            if screen_url != state.get("trail_start"):
-                try:
-                    chk = await page.context.new_page()
-                    try:
-                        await self.goto(chk, screen_url)
-                        await self.settle(chk, 1.5)
-                        deep = any(self._same_headers(x["headers"], data["headers"]) for x in await self.read_tables(chk))
-                    finally:
-                        await chk.close()
-                        state["page"] = page
-                except Exception:  # noqa: BLE001
-                    deep = False
-            await self._save_recipe(account, t["data_type"], "table", state, screen_url, data["headers"], deep)
-            await event("remembered", f"This screen will be read automatically for {t['data_type']} on every sync.", "success")
+            await self._remember(account, state, event, t["data_type"], screen_url, data["headers"])
 
     async def _live_download(self, account: dict, dl, state: dict, event) -> None:
         path = os.path.join(state["tmp"], new_id())

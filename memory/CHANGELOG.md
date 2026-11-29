@@ -1,5 +1,26 @@
 # Changelog (newest first). Older history lives in PRD.md.
 
+## 29 Nov 2026 (evening) — Portal sync: detail screens, auto-read while browsing, "Other Pages" (PREVIEW; needs redeploy)
+User report (production screenshot): on the SIDH admin batch page (`.../STT/batch-list?batchId=...`, tabs Batch Information / Training Calendar / Enrollment / Attendance / Assessment & Certification) "Read this screen" only found the timing table (Sl. No., Start Time, End Time) and opened "Match the report columns"; batch details are label/value fields, not a table.
+User choices: read every opened page automatically; unrecognised screens -> no popup (default); read all five batch sections; any page must be saveable even without a Mashara module, kept in Review.
+
+Built
+- `portal_sync/screen.py` (new): `FIELDS_JS` (visible text pieces + input/select values, position, 2-piece box groups), `pair_fields()` (order: "Label: value" in one piece -> two pieces alone in a box -> "Label:" + next piece -> known labels matched by screen position, stacked or side-by-side), `batch_id_of()` (URL `batchId=` first, else a Batch ID field), `fields_table()` (one-row table), `scrub_text()`.
+- `worker.py`: `read_screen()`, `_screen_sig()`, `_classify()`, `_read_and_store()`, `_remember()`; `read_paged(max_pages=)`; live loop auto-reads a screen once it is still for 1.5s (or 8s after it started changing), once per distinct content; `set_auto` action; `AUTO_MAX_PAGES = 30`. Candidate tables read on a batch page get that batch's ID attached. A fields screen counts as a batch/candidate record only with >= 3 recognised fields.
+- Manual "Read this screen": "Detect automatically" no longer opens the column popup — recognised data goes to Review, the rest is kept as-is. New choice "Any other page — keep it as-is" (`data_type: "other"`) saves all tables + fields + page text. Picking a specific report type keeps the old behaviour (popup when columns are missing).
+- `store.save_capture()` + collection `portal_captures` (unique per account + screen identity; re-reading updates). API: `GET /api/portal-sync/captures`, `GET/DELETE /api/portal-sync/captures/{id}`; `overview.counts.captures`. Company-scoped like the rest.
+- UI: `LiveWindow.jsx` auto-read checkbox (`ps-live-auto`, default on) + as-is option (`ps-live-datatype-other`); new tab "Other Pages" (`CapturesTab.jsx`: list, search, view, CSV download, remove).
+- Aadhaar/biometric fields are dropped from fields and page text the same way as from tables.
+
+Verified (self-test, no testing agent)
+- Fixture pages in the background browser: wrapped label/value blocks, flat label-row/value-row grid, inputs with label after the field, candidate table, unknown table -> correct fields, batch record with 11 mapped fields, 2 candidates linked to batch 4017092, timing table + all 13 fields kept as-is, Aadhaar field dropped.
+- Real UI + spawned worker on a public page (temporary account, removed afterwards): auto-read event on open, manual as-is read, no column popup, Other Pages list/view. `tests/test_portal_sync.py` 26/26. Business collection counts unchanged.
+- NOT verified: the real SIDH/JSDMS/Sankalp screens after login (need the operator's OTP). SIDH's actual page structure is unknown; if a label there is worded differently it lands in Other Pages instead of the batch record.
+
+Limits
+- "Repeat on every sync" still covers report tables only; detail screens and as-is pages are read while the portal window is open.
+- Auto-read follows "Next" up to 30 pages for recognised tables; unrecognised tables keep the page shown.
+
 ## 29 Nov 2026 (later) — Second India connection + retry relay (PREVIEW; needs redeploy for production)
 User bought an IPRoyal **Datacenter** proxy (216.97.238.172:12323, Mumbai IN, AS200017 Elisteka UAB) and saved it in the secret `PORTAL_SYNC_GOV_PROXY_URL` (format ip:port:user:pass; live + test slots). `PORTAL_SYNC_PROXY_URL` (IPRoyal residential) left unchanged.
 

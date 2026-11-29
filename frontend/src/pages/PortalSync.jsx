@@ -13,6 +13,7 @@ import { IndiaConnection } from "./portalsync/IndiaConnection";
 import { ReviewTab } from "./portalsync/ReviewTab";
 import { MappingTab } from "./portalsync/MappingTab";
 import { HistoryTab, AuditTab } from "./portalsync/HistoryTab";
+import { CapturesTab } from "./portalsync/CapturesTab";
 
 export default function PortalSync() {
   const { user } = useAuth();
@@ -100,6 +101,7 @@ function PortalSyncInner() {
           <TabsTrigger value="dashboard" className="rounded-none" data-testid="ps-tab-dashboard">Portals</TabsTrigger>
           <TabsTrigger value="review" className="rounded-none" data-testid="ps-tab-review">Review{counts.pending ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-review-count">{counts.pending}</span> : null}</TabsTrigger>
           <TabsTrigger value="mapping" className="rounded-none" data-testid="ps-tab-mapping">Pending Mapping{counts.mapping ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-mapping-count">{counts.mapping}</span> : null}</TabsTrigger>
+          <TabsTrigger value="captures" className="rounded-none" data-testid="ps-tab-captures">Other Pages{counts.captures ? <span className="ml-1.5 bg-slate-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-captures-count">{counts.captures}</span> : null}</TabsTrigger>
           <TabsTrigger value="history" className="rounded-none" data-testid="ps-tab-history">Sync History</TabsTrigger>
           <TabsTrigger value="audit" className="rounded-none" data-testid="ps-tab-audit">Audit Log</TabsTrigger>
         </TabsList>
@@ -122,6 +124,7 @@ function PortalSyncInner() {
         </TabsContent>
         <TabsContent value="review" className="pt-4">{tab === "review" && <ReviewTab onChanged={changed} />}</TabsContent>
         <TabsContent value="mapping" className="pt-4">{tab === "mapping" && <MappingTab onChanged={changed} />}</TabsContent>
+        <TabsContent value="captures" className="pt-4">{tab === "captures" && <CapturesTab onChanged={changed} refreshKey={refreshKey} />}</TabsContent>
         <TabsContent value="history" className="pt-4">{tab === "history" && <HistoryTab onNeedColumns={setImportId} refreshKey={refreshKey} />}</TabsContent>
         <TabsContent value="audit" className="pt-4">{tab === "audit" && <AuditTab />}</TabsContent>
       </Tabs>
