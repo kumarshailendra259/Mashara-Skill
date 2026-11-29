@@ -3220,3 +3220,7 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - Status: shell, dashboards, search, planned items built and tested in preview (iteration_97). Details in `/app/memory/CHANGELOG.md`; remaining work in `/app/memory/ROADMAP.md`.
 - New entries from now on go to CHANGELOG.md / ROADMAP.md (this file is past 3,000 lines).
 
+## Center Management — one page per function (29 Nov 2026) — PREVIEW ONLY
+- User decisions: Center Management first; every function its own route (no tab/sidebar-only split); real functions, no placeholders; closure only with a complete checklist, admin override must be explicit + audited; closure conditions per project; low attendance < 75%.
+- Status: 8 pages at `/center/*` + backend `center_ops.py` / `center_ops_actions.py` built. Read side, redirects and scoping tested (iteration_98). ALL WRITE ACTIONS STILL UNTESTED. Details in CHANGELOG.md, next steps in ROADMAP.md.
+

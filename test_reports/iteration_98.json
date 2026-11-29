@@ -1,0 +1,36 @@
+{
+  "summary": "Verified the 8-page Center Management restructure. All 8 /center/* pages render with distinct H1 titles and their own KPIs/registers (screenshots). All 8 GET /api/center-ops/page/{page} + export.csv return 200 for admin. All legacy /batch-management?tab=... redirects hit the matching new page, and bare /batch-management redirects to /center/work-orders. Center scoping is enforced for the no-centers center_manager (empty rows on every page, not org-wide, not 500) and cross-center batch detail is blocked. Closure-requirements RBAC works (admin GET returns can_edit=true; center_manager PUT is refused). The close endpoint refuses to close an incomplete batch without override (400 with 'checklist incomplete' message). Legacy PUT /api/batches/{id} with closed=true does NOT silently close a batch. POST /api/batches/auto-close/run reported closed_count=0 and closed_ids=[] as designed. /api/batch-extension-requests GET works.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_center_management_pages.py",
+    "/app/test_reports/pytest/center_mgmt_pages.xml"
+  ],
+  "action_items": [
+    "Not covered by this run (needs manual / main-agent verification because of customer-data safety): end-to-end write chain on a TEST_CO_ project — allocate target, create batch with atomic over-target rejection, enrol candidate (+ bulk import with rejected.csv), mark attendance (+ import), record results (+ CSV upload), reassessment schedule/result/cancel, certificate number save/generate/import + file up/down/remove, placement + offer/joining letter + verify/unverify, closure checklist + admin override + reopen + per-project closure-requirements edit + closure documents + extension request approve/reject. Reason: cm_with_center and the 'manager' test account both have 0 batches in their company scope, and we did not create full TEST_CO_ data to avoid touching customer records. Recommend main-agent seed a self-contained TEST_CO_ project + center + work-order + batch + candidates and re-run the write chain.",
+    "Role accounts not available in test_credentials.md: no accountant, no partner, no senior_manager, no hr single-company account tied to a company that has batches. These are needed to verify role visibility rules (partner read-only on Batch Creation only, accountant read-all-no-write-except-closure-approval, senior_manager edit on closure rules, hr write permission per PAGES). Please create TEST_CO_ users for these roles in a company that has batches and update /app/memory/test_credentials.md."
+  ],
+  "critical_code_review_comments": [
+    "center_ops_actions.py close() correctly gates: checklist must pass OR (admin + reason >=10 chars). Role check for approve is done via gate() c.can.approve BEFORE close(), which is consistent with PAGES['closure'].write = {admin, manager, senior_manager, accountant}. Note: center_manager is excluded from closure.write which matches the spec.",
+    "server.py _auto_close_expired_batches only moves batches to 'Training Completed' and always returns closed_count=0 — confirms the 'no closure bypass' requirement from the spec.",
+    "server.py 29677-line monolith — significantly exceeds the 700-line guidance; splitting into modules would help maintainability (already partly done with center_ops.py / center_ops_actions.py).",
+    "gate() returns 404 'Batch not found' BEFORE role check, so role-only tests against a fake batch id cannot distinguish 403 from 404. Not a bug but worth noting for testing."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_center_management_pages.py (new)"
+  ],
+  "success_rate": {"backend": "100% of attempted (32 passed / 2 skipped due to no in-scope batches for non-admin test users)", "frontend": "100% of attempted (all 8 /center/* pages render with correct H1; all 8 legacy redirects work)"},
+  "test_credentials": "Used only existing accounts from /app/memory/test_credentials.md. No new accounts created.",
+  "seed_data_creation": "None. No TEST_CO_ records created in this run (deliberate — would need a self-contained project+WO+target+center+batch+candidates to safely exercise the write chain).",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "Backend plumbing for the 8-page split is solid: all read endpoints, exports, redirects, scoping, closure-RBAC, legacy-close blocking and auto-close safety are green. The outstanding gap is the full write chain (target→batch→enrol→attendance→results→cert→placement→closure override→reopen→closure-conditions edit→documents→extension). To test it safely, first seed a TEST_CO_ project, center, work-order and batch (admin can POST /api/projects, /api/centers, /api/work-orders, /api/batches) — and create TEST_CO_ accountant/partner/senior_manager/hr accounts in that same company for role-visibility checks. Only operate on those TEST_CO_ records.",
+  "rca of the issue": "N/A — no issues found in the areas tested."
+}

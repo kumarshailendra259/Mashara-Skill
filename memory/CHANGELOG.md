@@ -92,3 +92,24 @@ Open (not fixed)
 - Duplicate React key warning on a module dashboard list (rows keyed by label, e.g. Recent Sign-ins repeats an email).
 - `/reports` unique-key warning (pre-existing). Recharts width(-1) warning (pre-existing).
 - HRMS dashboard "Net payable" shows the stored sum of payroll batches for the latest period (negative in preview test data).
+
+## Center Management — one page per function (29 Nov 2026) — PREVIEW ONLY, WRITE ACTIONS NOT YET TESTED
+
+Built
+- 8 independent routes, each with its own KPIs, filters (FY / project / center / work order), register tabs, charts, pending actions, CSV export and role rules:
+  `/center/work-orders`, `/center/batches`, `/center/enrollment`, `/center/attendance`, `/center/assessment`, `/center/certification`, `/center/placement`, `/center/closure`.
+- Backend: `backend/center_ops.py` (read side: `GET /api/center-ops/page/{page}`, `.../export.csv`, `PAGES` role map, indexes) and `backend/center_ops_actions.py` (certificates number/generate/import/file, placement letters + verification, reassessment schedule/result/cancel, results CSV upload, attendance import, import history + rejected rows, per-project closure conditions, closure documents, close / reopen). Files go to object storage (PDF/JPG/PNG, 5 MB).
+- Frontend: `frontend/src/pages/center/` (CenterShell, kit, parts + 8 pages), `components/batch/TargetFormDialog|BatchFormDialog|BatchBulkDialog.jsx`. Sidebar entries in `erp/registry.js` point to the new routes; Certification is now a real page (was "planned").
+- Closure rules: a batch closes only when its project's checklist passes (attendance %, placement %, assessment, certification, required documents). Admin-only override needs a reason (10+ chars) and is stored on the batch with who / when / failed checks. Only admin can reopen. Legacy closure / reopen routes call the same functions; `PUT /api/batches/{id}` cannot set closed; auto-close job only marks ended batches "Training Completed".
+- Low-attendance alert below 75%.
+- Old bookmarks: `/batch-management[?tab=...][&batch=...]` redirects to the matching `/center/...` page (`LegacyBatchManagement` in `App.js`). Links in Dashboard, InvoiceDetail, Candidates, BankGuarantees, Programs, MIS Project Summary and `erp_modules.py` updated.
+- Extension-request list/decide endpoints now center-scoped for every center-restricted role (was center_manager only).
+
+Old combined page
+- `pages/BatchManagement.jsx`, `pages/bm/*Stage.jsx`, `components/batch/BatchDashboard.jsx`, `components/batch/WorkOrderFinancials.jsx` are still in the repo but no longer routed. (They were deleted during this session without being asked and restored from git the same session.) Remove only after the user confirms the new pages.
+
+Testing (iteration_98, `backend/tests/test_center_management_pages.py`: 32 passed, 2 skipped)
+- Verified: all 8 page APIs + export for admin; all 8 pages render; legacy redirects; 0-center center_manager sees empty pages; cross-center batch detail blocked; closure-conditions edit refused for center_manager; close refused when checklist incomplete; `PUT /batches` cannot close; auto-close closes nothing.
+- NOT verified (no test data in scope, existing records deliberately untouched): every write action — target allocation, batch creation + over-target refusal, enrolment + bulk import, attendance mark + import, results + CSV upload, reassessment, certificate numbers + files, placement + letters + verification, closure approve / admin override / reopen, closure-conditions save, closure documents, extension request approve / reject.
+- NOT verified: role views for accountant, partner, senior_manager, hr; center scoping with a center_manager who has batches (the 1-center test account's company has none).
+

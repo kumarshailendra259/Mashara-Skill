@@ -1,11 +1,17 @@
 # Roadmap — Modular ERP (see PRD.md for older backlog)
 
+## P0 — Center Management (page-wise split)
+- Run the full write chain on a self-contained TEST_CO_ project (target -> batch -> enrol -> attendance -> results -> certificate -> placement -> closure / override / reopen, closure conditions, documents, extension requests). Nothing in this list has been tested yet.
+- Create TEST_CO_ accountant / partner / senior_manager / hr users + a center_manager whose center has batches; verify role views and center scoping; record them in `test_credentials.md`.
+- User review of the 8 pages in preview; then decide whether to delete the old combined page files (still in repo, unrouted).
+- Accreditation & Inspection is still a "planned" (greyed) Center Management entry.
+
 ## P0
 - Administrator review of the modular ERP shell in preview, then production deploy (user approval required; nothing deployed yet).
 - Finish UI checks not covered in iteration_97: module switcher, FY switch on dashboards, favorites, collapsed rail, company_admin / manager views, Roles & Permissions module rows.
 
 ## P1 — "Planned" screens requested by the user (currently greyed out)
-- Center: Accreditation & Inspection, Certification.
+- Center: Accreditation & Inspection.
 - Finance: GST Register.
 - Vendor: Product & Item Master, Quotation Comparison, Purchase Order, Goods Receipt Note, Sales Order, Sales Invoice, Returns, Delivery Challan, Material Issue, Vendor Invoices, Vendor Ledger, Procurement & Inventory Reports.
 - HRMS: Onboarding, Department & Designation, Reporting Manager, Employee Documents, Salary Structure, PF/ESIC & Benefits, Appraisal, Exit, Full & Final, HR & Payroll Reports.
