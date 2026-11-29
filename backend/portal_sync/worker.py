@@ -401,7 +401,8 @@ class Worker:
             state = {"page": None, "trail": [], "trail_start": account.get("home_url") if session else "",
                      "saved": False, "remember": False, "closed": False, "tmp": tempfile.mkdtemp(prefix="psync_"),
                      "busy": None, "sid": sid, "bad_scripts": 0, "nav_at": utcnow(), "blocked": False,
-                     "auto": True, "seen": set(), "dirty": False, "dirty_since": utcnow(), "changed_at": utcnow()}
+                     "auto": True, "seen": set(), "dirty": False, "dirty_since": utcnow(), "changed_at": utcnow(),
+                     "viewport": None}
 
             async def on_dialog(d):
                 try:
@@ -424,6 +425,8 @@ class Worker:
 
             def wire(p):
                 state["page"] = p
+                if state["viewport"]:  # a screen the portal opens itself gets the same size as the person's window
+                    asyncio.ensure_future(p.set_viewport_size(state["viewport"]))
                 p.on("dialog", lambda d: asyncio.ensure_future(on_dialog(d)))
                 p.on("download", lambda d: asyncio.ensure_future(on_download(d)))
                 p.on("response", on_response)
@@ -473,7 +476,7 @@ class Worker:
                 if page is None:
                     break
                 try:
-                    shot = await page.screenshot(type="jpeg", quality=55, timeout=5000)
+                    shot = await page.screenshot(type="jpeg", quality=50, timeout=5000)
                     h = hashlib.sha1(shot).hexdigest()
                     if h != last_hash:
                         last_hash, seq = h, seq + 1
@@ -502,7 +505,7 @@ class Worker:
                             await event("error", "The portal is asking for a login again.", "error")
                         except Exception:  # noqa: BLE001
                             log.exception("automatic read failed")
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.1)
             if state.get("busy"):
                 try:
                     await asyncio.wait_for(state["busy"], 60)
@@ -547,6 +550,11 @@ class Worker:
         record = state["saved"] and len(state["trail"]) < 80
         if t == "close":
             state["closed"] = True
+        elif t == "resize":
+            vp = {"width": max(800, min(1920, int(p.get("w") or 0))), "height": max(500, min(1200, int(p.get("h") or 0)))}
+            if vp != state["viewport"]:
+                state["viewport"] = vp
+                await page.set_viewport_size(vp)
         elif t == "set_remember":
             state["remember"] = bool(p.get("remember"))
         elif t == "set_auto":
@@ -565,20 +573,20 @@ class Worker:
             await page.mouse.click(x, y)
             if record:
                 state["trail"].append({"t": "click", "x": x, "y": y, **{k: (probe or {}).get(k) for k in ("sel", "text", "tag", "iframe")}})
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.15)
         elif t == "select":
             await page.locator(p.get("sel") or "").select_option(p.get("value") or "")
             if record:
                 state["trail"].append({"t": "select", "sel": p.get("sel"), "value": p.get("value")})
         elif t == "type" and text:
-            await page.keyboard.type(text, delay=15)
+            await page.keyboard.type(text, delay=8)
             if record:
                 state["trail"].append({"t": "type", "text": text})
         elif t == "key" and p.get("key") in ALLOWED_KEYS:
             await page.keyboard.press(p["key"])
             if record:
                 state["trail"].append({"t": "key", "key": p["key"]})
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(0.1)
         elif t == "scroll":
             await page.mouse.wheel(0, max(-2000, min(2000, float(p.get("dy") or 0))))
         elif t == "fill_login":

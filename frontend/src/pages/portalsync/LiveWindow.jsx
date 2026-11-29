@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, formatError } from "@/lib/api";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, RotateCw, KeyRound, UserRound, Save, X, TableProperties, CornerDownLeft, Loader2, Keyboard } from "lucide-react";
+import { ArrowLeft, RotateCw, KeyRound, UserRound, Save, X, TableProperties, CornerDownLeft, Loader2, Keyboard, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { ColumnMapDialog } from "./ColumnMapDialog";
 
-const VIEW_W = 1280;
-const VIEW_H = 800;
 const SPECIAL = ["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
 const LEVEL_CLS = {
   success: "border-emerald-300 bg-emerald-50 text-emerald-900", error: "border-red-300 bg-red-50 text-red-800",
@@ -19,7 +18,16 @@ const LEVEL_CLS = {
 
 // The portal's own screen, shown live. The admin clicks and types here exactly as on the portal:
 // CAPTCHA and OTP are always entered by the person, never by Mashara.
-export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta }) {
+// Opens in its own browser tab (/portal-sync/window?account=…) so the portal screen gets the whole window.
+export default function PortalWindow() {
+  const [params] = useSearchParams();
+  const accountId = params.get("account");
+  const label = params.get("label") || "Portal";
+  const [sessionId, setSessionId] = useState(null);
+  const [openError, setOpenError] = useState("");
+  const [meta, setMeta] = useState(null);
+  const [importId, setImportId] = useState(null);
+  const [panel, setPanel] = useState(true);
   const [live, setLive] = useState(null);
   const [img, setImg] = useState(null);
   const [text, setText] = useState("");
@@ -34,6 +42,15 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
   const bufRef = useRef("");
   const timerRef = useRef(null);
   const urlRef = useRef(null);
+  const wrapRef = useRef(null);
+  const onNeedColumns = setImportId;
+
+  useEffect(() => {
+    document.title = `${label} · Portal window`;
+    api.get("/portal-sync/meta").then((r) => setMeta(r.data)).catch(() => {});
+    if (!accountId) { setOpenError("No portal account was chosen. Open this window from the Portals page."); return; }
+    api.post(`/portal-sync/accounts/${accountId}/connect`).then((r) => setSessionId(r.data.session_id)).catch((e) => setOpenError(formatError(e)));
+  }, [accountId, label]);
 
   const send = useCallback(async (body) => {
     try { await api.post(`/portal-sync/sessions/${sessionId}/action`, body); }
@@ -66,9 +83,10 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
         }
       } catch { /* keep polling */ }
     };
-    tick();
-    const id = setInterval(tick, 700);
-    return () => { stop = true; clearInterval(id); if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
+    let id;
+    const loop = async () => { await tick(); if (!stop) id = setTimeout(loop, 250); };
+    loop();
+    return () => { stop = true; clearTimeout(id); if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const flush = useCallback(() => {
@@ -97,21 +115,36 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
   const onClick = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     flush();
-    send({ type: "click", x: Math.round(((e.clientX - r.left) / r.width) * VIEW_W), y: Math.round(((e.clientY - r.top) / r.height) * VIEW_H) });
+    const im = e.currentTarget;
+    send({ type: "click", x: Math.round(((e.clientX - r.left) / r.width) * im.naturalWidth), y: Math.round(((e.clientY - r.top) / r.height) * im.naturalHeight) });
     e.currentTarget.parentElement.focus();
   };
 
-  const wheelRef = useRef(0);
+  const wheelRef = useRef({ dy: 0, timer: null });
   const onWheel = (e) => {
-    const now = Date.now();
-    if (now - wheelRef.current < 250) return;
-    wheelRef.current = now;
-    send({ type: "scroll", dy: e.deltaY > 0 ? 400 : -400 });
+    const w = wheelRef.current;
+    w.dy += e.deltaY;
+    if (w.timer) return;
+    w.timer = setTimeout(() => { send({ type: "scroll", dy: Math.round(w.dy) }); w.dy = 0; w.timer = null; }, 120);
   };
+
+  // The portal is drawn at the size of this window, so nothing is cut off or shrunk.
+  const isLiveNow = live?.status === "live";
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !isLiveNow) return undefined;
+    let t;
+    const fit = () => { clearTimeout(t); t = setTimeout(() => send({ type: "resize", w: Math.floor(el.clientWidth), h: Math.floor(el.clientHeight) }), 300); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => { clearTimeout(t); ro.disconnect(); };
+  }, [isLiveNow, send]);
 
   const closeAll = async () => {
     if (live && ["starting", "live"].includes(live.status)) await send({ type: "close" });
-    onClose();
+    window.close();
+    window.location.assign("/portal-sync");
   };
 
   const isLive = live?.status === "live";
@@ -120,22 +153,22 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
   const events = (live?.events || []).filter((e) => e.kind !== "select").slice(-6).reverse();
 
   return (
-    <Dialog open={!!sessionId} onOpenChange={(o) => !o && closeAll()}>
-      <DialogContent className="max-w-[1400px] w-[97vw] p-0 gap-0 overflow-hidden" data-testid="ps-live-window"
-        onInteractOutside={(e) => e.preventDefault()}>
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border)] bg-slate-50">
-          <DialogTitle className="text-sm font-bold whitespace-nowrap">Portal window · {account?.label}</DialogTitle>
-          <DialogDescription className="sr-only">Live view of the portal for person-completed login and report reading</DialogDescription>
+    <div className="fixed inset-0 flex flex-col bg-white" data-testid="ps-live-window">
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border)] bg-slate-50 shrink-0">
+          <h1 className="text-sm font-bold whitespace-nowrap" data-testid="ps-live-title">Portal window · {label}</h1>
           <Button size="icon" variant="ghost" className="h-7 w-7" disabled={!isLive} onClick={() => send({ type: "back" })} title="Back" data-testid="ps-live-back"><ArrowLeft size={14} /></Button>
           <Button size="icon" variant="ghost" className="h-7 w-7" disabled={!isLive} onClick={() => send({ type: "reload" })} title="Reload" data-testid="ps-live-reload"><RotateCw size={14} /></Button>
           <div className="flex-1 min-w-0 text-[11px] font-mono text-[var(--muted)] truncate bg-white border border-[var(--border)] px-2 py-1" data-testid="ps-live-url">
             {live?.url || "…"}
           </div>
+          <Button size="sm" variant="outline" className="rounded-none h-7 gap-1" onClick={() => setPanel((v) => !v)} data-testid="ps-live-panel-toggle">
+            {panel ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />} {panel ? "Hide tools" : "Show tools"}
+          </Button>
           <Button size="sm" variant="outline" className="rounded-none h-7 gap-1" onClick={closeAll} data-testid="ps-live-close"><X size={13} /> Close window</Button>
         </div>
 
-        <div className="grid lg:grid-cols-[1fr_300px] max-h-[82vh]">
-          <div className="relative bg-slate-800 overflow-auto outline-none" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} data-testid="ps-live-screen-wrap">
+        <div className="flex flex-1 min-h-0">
+          <div ref={wrapRef} className="relative flex-1 min-w-0 bg-slate-800 overflow-auto outline-none" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} data-testid="ps-live-screen-wrap">
             {live?.blocked && !ended && (
               <div className="sticky top-0 z-10 border-l-4 border-red-500 bg-red-50 text-red-800 text-xs p-3" data-testid="ps-live-not-served">
                 {live.message}
@@ -145,15 +178,15 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
               <img src={img} alt="Portal screen" draggable={false} onClick={onClick} onWheel={onWheel}
                 className="w-full h-auto cursor-pointer select-none block" data-testid="ps-live-screen" />
             ) : (
-              <div className="aspect-[16/10] flex flex-col items-center justify-center text-slate-300 text-sm gap-2" data-testid="ps-live-placeholder">
-                {!ended && <Loader2 className="animate-spin" size={22} />}
-                <span className="px-6 text-center">{live?.message || "Opening the portal in the background…"}</span>
+              <div className="h-full flex flex-col items-center justify-center text-slate-300 text-sm gap-2" data-testid="ps-live-placeholder">
+                {!ended && !openError && <Loader2 className="animate-spin" size={22} />}
+                <span className="px-6 text-center">{openError || live?.message || "Opening the portal in the background…"}</span>
               </div>
             )}
           </div>
 
-          <div className="border-l border-[var(--border)] p-3 space-y-3 overflow-y-auto text-xs bg-white">
-            <div className={`border p-2 ${live?.blocked ? LEVEL_CLS.error : ended ? LEVEL_CLS.warn : LEVEL_CLS.info}`} data-testid="ps-live-message">{live?.message || "Starting…"}</div>
+          <div className={`${panel ? "" : "hidden"} w-[300px] shrink-0 border-l border-[var(--border)] p-3 space-y-3 overflow-y-auto text-xs bg-white`} data-testid="ps-live-tools">
+            <div className={`border p-2 ${live?.blocked ? LEVEL_CLS.error : ended ? LEVEL_CLS.warn : LEVEL_CLS.info}`} data-testid="ps-live-message">{openError || live?.message || "Starting…"}</div>
 
             {!saved && (
               <div className="space-y-2" data-testid="ps-live-login-tools">
@@ -228,7 +261,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
         </div>
 
         {picker && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center z-50" data-testid="ps-live-select-picker">
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" data-testid="ps-live-select-picker">
             <div className="bg-white border border-[var(--border)] w-80 max-h-[60vh] flex flex-col">
               <div className="px-3 py-2 border-b border-[var(--border)] text-sm font-bold flex items-center">Choose an option<button className="ml-auto" onClick={() => setPicker(null)} data-testid="ps-live-select-cancel"><X size={14} /></button></div>
               <div className="overflow-y-auto">
@@ -242,7 +275,7 @@ export function LiveWindow({ sessionId, account, onClose, onNeedColumns, meta })
             </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+        <ColumnMapDialog importId={importId} meta={meta} onClose={() => setImportId(null)} onDone={() => setImportId(null)} />
+    </div>
   );
 }

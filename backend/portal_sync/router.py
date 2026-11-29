@@ -62,6 +62,8 @@ class ActionIn(BaseModel):
     text: Optional[str] = None
     key: Optional[str] = None
     dy: Optional[float] = None
+    w: Optional[int] = None
+    h: Optional[int] = None
     data_type: Optional[str] = None
     remember: bool = False
     follow_pages: bool = True
@@ -96,7 +98,7 @@ class PortalUrlIn(BaseModel):
 
 
 LIVE_ACTIONS = {"click", "type", "key", "scroll", "fill_login", "fill_password", "back", "reload", "save",
-                "close", "read_tables", "select", "set_remember", "set_auto"}
+                "close", "read_tables", "select", "set_remember", "set_auto", "resize"}
 
 
 def build_routers(deps: dict):

@@ -7,7 +7,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RefreshCw, Plus, AlertTriangle, ShieldCheck } from "lucide-react";
 import { PortalCard } from "./portalsync/PortalCard";
 import { AccountDialog } from "./portalsync/AccountDialog";
-import { LiveWindow } from "./portalsync/LiveWindow";
 import { ColumnMapDialog } from "./portalsync/ColumnMapDialog";
 import { IndiaConnection } from "./portalsync/IndiaConnection";
 import { ReviewTab } from "./portalsync/ReviewTab";
@@ -29,7 +28,6 @@ function PortalSyncInner() {
   const [names, setNames] = useState({ company: {}, center: {}, project: {} });
   const [tab, setTab] = useState("dashboard");
   const [accDialog, setAccDialog] = useState(null);
-  const [live, setLive] = useState(null);
   const [importId, setImportId] = useState(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -54,9 +52,11 @@ function PortalSyncInner() {
     () => !!data?.portals.some((p) => p.accounts.some((a) => a.status === "syncing")),
     [data]);
   useEffect(() => {
-    const id = setInterval(load, anyActive || live ? 3000 : 20000);
-    return () => clearInterval(id);
-  }, [load, anyActive, live]);
+    const id = setInterval(load, anyActive ? 3000 : 20000);
+    const onFocus = () => { load(); setRefreshKey((k) => k + 1); };  // coming back from the portal window tab
+    window.addEventListener("focus", onFocus);
+    return () => { clearInterval(id); window.removeEventListener("focus", onFocus); };
+  }, [load, anyActive]);
 
   const syncAll = async () => {
     setSyncingAll(true);
@@ -112,7 +112,7 @@ function PortalSyncInner() {
               {data.portals.map((p) => (
                 <PortalCard key={p.key} portal={p} names={names} canEditUrl={data.can_edit_portal_urls} reload={load}
                   onAdd={(portal) => setAccDialog({ portal })} onEdit={(account) => setAccDialog({ account })}
-                  onOpenLive={(sessionId, account) => setLive({ sessionId, account })} onNeedColumns={setImportId} />
+                  onOpenLive={(a) => window.open(`/portal-sync/window?account=${a.id}&label=${encodeURIComponent(a.label)}`, "_blank")} onNeedColumns={setImportId} />
               ))}
             </div>
           )}
@@ -131,8 +131,6 @@ function PortalSyncInner() {
 
       <AccountDialog open={!!accDialog} account={accDialog?.account} defaultPortal={accDialog?.portal}
         portals={data?.portals || []} onClose={() => setAccDialog(null)} onSaved={load} />
-      {live && <LiveWindow sessionId={live.sessionId} account={live.account} meta={meta} onNeedColumns={setImportId}
-        onClose={() => { setLive(null); changed(); }} />}
       <ColumnMapDialog importId={importId} meta={meta} onClose={() => setImportId(null)} onDone={changed} />
     </div>
   );

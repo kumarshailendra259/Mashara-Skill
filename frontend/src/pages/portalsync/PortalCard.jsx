@@ -47,10 +47,7 @@ function AccountBlock({ a, names, reload, onEdit, onOpenLive, onNeedColumns }) {
     catch (e) { toast.error(formatError(e)); return null; } finally { setBusy(""); }
   };
 
-  const connect = () => call("connect", async () => {
-    const r = await api.post(`/portal-sync/accounts/${a.id}/connect`);
-    onOpenLive(r.data.session_id, a);
-  });
+  const connect = () => onOpenLive(a);
   const test = () => call("test", () => api.post(`/portal-sync/accounts/${a.id}/test`), (r) => r.data.message);
   const sync = () => call("sync", () => api.post(`/portal-sync/accounts/${a.id}/sync`), "Sync started");
   const setAuto = (enabled, hours) => call("auto", () => api.put(`/portal-sync/accounts/${a.id}/auto-sync`, { enabled, interval_hours: hours }));

@@ -32,6 +32,7 @@ const CertificationPage = lazy(() => import("@/pages/center/CertificationPage"))
 const PlacementPage = lazy(() => import("@/pages/center/PlacementPage"));
 const ClosurePage = lazy(() => import("@/pages/center/ClosurePage"));
 const PortalSync = lazy(() => import("@/pages/PortalSync"));
+const PortalWindow = lazy(() => import("@/pages/portalsync/LiveWindow"));
 const CheckIn = lazy(() => import("@/pages/CheckIn"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const PartnerAssociations = lazy(() => import("@/pages/PartnerAssociations"));
@@ -154,6 +155,7 @@ function App() {
             {CENTER_PAGES.map(([path, Page]) => (
               <Route key={path} path={`/center/${path}`} element={<ProtectedRoute><Shell><Page /></Shell></ProtectedRoute>} />
             ))}
+            <Route path="/portal-sync/window" element={<ProtectedRoute><PortalWindow /></ProtectedRoute>} />
             <Route path="/portal-sync" element={<ProtectedRoute><Shell><PortalSync /></Shell></ProtectedRoute>} />
             <Route path="/partner-associations" element={<ProtectedRoute><Shell><PartnerAssociations /></Shell></ProtectedRoute>} />
             <Route path="/partner-settlement" element={<ProtectedRoute requireFinance><Shell><PartnerSettlement /></Shell></ProtectedRoute>} />

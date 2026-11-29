@@ -146,3 +146,12 @@ Notes for the next agent
 - `backend/tests/test_center_management_pages.py` has tests that POST close / auto-close / PUT on existing preview batches. Run only the
   read-only ones: `-k "TestAllPages or TestCenterScoping or test_admin_get_closure_requirements or TestBatchExtensionRequestsRouteExists or TestFilters"` (28 passed).
 
+
+## Portal window opens in its own browser tab (29 Nov 2026) — IN PREVIEW, NEEDS REDEPLOY
+- User (production, JSDMS): portal window dialog cut the portal screen off and was slow.
+- `pages/portalsync/LiveWindow.jsx` is now a full-page route `/portal-sync/window?account=<id>&label=<name>` (no Shell); Connect / Reconnect / Open portal window call `window.open` and the new tab does the `connect` call itself. "Hide tools" (`ps-live-panel-toggle`) gives the portal the full width. Close sends `close`, then closes the tab.
+- New live action `resize` (router `ActionIn.w/h`, worker `set_viewport_size`, clamped 800-1920 x 500-1200): the background browser is drawn at the size of the tab's screen area. Clicks map by the picture's natural size.
+- Speed: UI poll 700 ms -> 250 ms after each answer; worker loop pause 0.3 -> 0.1 s, after click 0.4 -> 0.15 s, after key 0.3 -> 0.1 s, typing 15 -> 8 ms/char; wheel sends the real scroll distance every 120 ms.
+- Verified in preview with a temporary Sankalp account (removed after): new tab opens, picture = area size (1620x755 with tools, 1920x755 without), no sideways scroll, close works; `tests/test_portal_sync.py` 26 passed.
+- NOT verified: logged-in JSDMS screens, and how fast it feels on production (not measured). Still a picture stream from a server browser through the India connection, so slower than a normal browser tab.
+- Two temporary test accounts remain as soft-deleted rows in preview `portal_accounts` (label TEST_WINDOW).
