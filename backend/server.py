@@ -34,6 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId as _BsonObjectId
+from center_ops import iso_date as _iso_date
 
 logger = logging.getLogger(__name__)
 
@@ -14409,10 +14410,13 @@ async def update_batch(bid: str, body: BatchIn, user=Depends(require_role("admin
         PLACEMENT_FIELDS = {"num_placement", "offer_letter_status", "placement_month_1",
                             "placement_month_2", "placement_month_3", "placed_candidates"}
         new_data = body.model_dump()
+        def _val(src, f):  # the same day saved as DD-MM-YYYY or YYYY-MM-DD is not a change
+            v = src.get(f, "")
+            return (_iso_date(v) or v) if f in ("start_date", "end_date") else v
         def _changed(fset):
             return [f for f in fset
-                    if str(new_data.get(f, "") or "") != str(existing.get(f, "") or "")
-                    and new_data.get(f) != existing.get(f)]
+                    if str(_val(new_data, f) or "") != str(_val(existing, f) or "")
+                    and _val(new_data, f) != _val(existing, f)]
         if cur_locks["basic_locked"] and _changed(BASIC_FIELDS):
             raise HTTPException(400, f"Basic info is locked (lifecycle: {existing.get('lifecycle_status')}). Ask admin to unlock.")
         if cur_locks["attendance_locked"] and _changed(ATTENDANCE_FIELDS):
@@ -16476,6 +16480,11 @@ async def reconcile_batch_work_orders(
 ATT_ROLES = ("admin", "manager", "senior_manager", "hr", "center_manager")
 
 
+def _batch_window(b: dict) -> tuple:
+    """A batch's start and end as YYYY-MM-DD ('' when not set); older records hold them as DD-MM-YYYY."""
+    return _iso_date(b.get("start_date")) or "", _iso_date(b.get("end_date")) or ""
+
+
 def _iter_dates(start: str, end: str):
     """Yield ISO dates from start to end inclusive."""
     from datetime import date as _d, timedelta as _t
@@ -16490,8 +16499,9 @@ async def _build_attendance_grid(bid: str, from_date: Optional[str] = None, to_d
     """Internal grid builder — used by both the HTTP endpoint and CSV export."""
     b = await db.batches.find_one({"id": bid}, {"_id": 0})
     if not b: raise HTTPException(404, "Batch not found")
-    f = from_date or b.get("start_date") or datetime.now(timezone.utc).date().isoformat()
-    t = to_date or b.get("end_date") or f
+    start, end = _batch_window(b)
+    f = from_date or start or datetime.now(timezone.utc).date().isoformat()
+    t = to_date or end or f
     candidates = await db.candidates.find(
         {"batch_id": bid, "is_deleted": {"$ne": True}},
         {"_id": 0, "id": 1, "candidate_id": 1, "name": 1, "mobile": 1}
@@ -16505,8 +16515,8 @@ async def _build_attendance_grid(bid: str, from_date: Optional[str] = None, to_d
         matrix.setdefault(a["candidate_id"], {})[a["date"]] = a.get("status") or "A"
     dates = list(_iter_dates(f, t)) if f and t else []
     return {
-        "batch": {"id": bid, "name": b.get("name"), "start_date": b.get("start_date"),
-                  "end_date": b.get("end_date"),
+        "batch": {"id": bid, "name": b.get("name"), "start_date": start,
+                  "end_date": end,
                   "total_beneficiaries": b.get("total_beneficiaries")},
         "from_date": f, "to_date": t, "dates": dates,
         "candidates": candidates, "matrix": matrix, "training_days": len(dates),
@@ -16524,8 +16534,7 @@ async def get_batch_attendance(
 
 
 def _validate_att_window(batch: dict, dates: List[str]) -> None:
-    s = batch.get("start_date") or ""
-    e = batch.get("end_date") or ""
+    s, e = _batch_window(batch)
     for d in dates:
         if s and d < s:
             raise HTTPException(400, f"Attendance date {d} is before batch start ({s})")
@@ -16598,7 +16607,7 @@ async def batch_attendance_summary(bid: str, _=Depends(require_role(*ATT_ROLES, 
     """Overall + per-candidate attendance %s across the batch window."""
     b = await db.batches.find_one({"id": bid}, {"_id": 0})
     if not b: raise HTTPException(404, "Batch not found")
-    s = b.get("start_date") or ""; e = b.get("end_date") or ""
+    s, e = _batch_window(b)
     total_days = 0
     if s and e:
         from datetime import date as _d
@@ -17713,14 +17722,15 @@ async def create_extension_request(body: ExtensionRequestIn, user=Depends(requir
         raise HTTPException(400, "This batch is closed. Reopen it from Batch Closure before extending its end date.")
     if await db.batch_extension_requests.find_one({"batch_id": body.batch_id, "status": "pending"}, {"_id": 0, "id": 1}):
         raise HTTPException(400, "An extension request for this batch is already waiting for a decision")
-    if body.new_end_date <= (b.get("end_date") or ""):
-        raise HTTPException(400, f"new_end_date must be after current end_date ({b.get('end_date')})")
+    current_end = _iso_date(b.get("end_date")) or ""  # older records hold the end date as DD-MM-YYYY
+    if body.new_end_date <= current_end:
+        raise HTTPException(400, f"new_end_date must be after current end_date ({current_end})")
     now = datetime.now(timezone.utc).isoformat()
     doc = {
         "id": str(uuid.uuid4()),
         "batch_id": body.batch_id,
         "batch_name": b.get("name"),
-        "current_end_date": b.get("end_date") or "",
+        "current_end_date": current_end,
         "new_end_date": body.new_end_date,
         "reason": body.reason.strip(),
         "status": "pending",

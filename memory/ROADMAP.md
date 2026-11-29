@@ -1,6 +1,8 @@
 # Roadmap — Modular ERP (see PRD.md for older backlog)
 
 ## P0 — Center Management (page-wise split)
+- REDEPLOY needed for the production 500 fix (old-format batch dates) — then confirm on finance.masharaskills.com.
+- Ask user: convert the 18 old-format (DD-MM-YYYY) production batch dates + make batch bulk import save one format; that also corrects the nightly end-date job and the Aadhaar "already in a running batch" check for those batches. Needs an admin action in the app (no direct production writes).
 - Run the full write chain on a self-contained TEST_CO_ project (target -> batch -> enrol -> attendance -> results -> certificate -> placement -> closure / override / reopen, closure conditions, documents, extension requests). Nothing in this list has been tested yet.
 - Create TEST_CO_ accountant / partner / senior_manager / hr users + a center_manager whose center has batches; verify role views and center scoping; record them in `test_credentials.md`.
 - User review of the 8 pages in preview; then decide whether to delete the old combined page files (still in repo, unrouted).

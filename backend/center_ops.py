@@ -2,12 +2,14 @@
 assessment, certification, placement, closure). Read side. Every query is limited to the caller's mapped centers."""
 import csv
 import io
+import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+logger = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))
 LOW_ATTENDANCE_PCT = 75
 DEFAULT_REQ = {"min_attendance_pct": 70, "min_placement_pct": 70, "require_assessment": True,
@@ -49,6 +51,19 @@ def is_role(user: dict, roles) -> bool:
 
 def today_ist() -> str:
     return datetime.now(IST).date().isoformat()
+
+
+def iso_date(v):
+    """YYYY-MM-DD, DD-MM-YYYY or DD/MM/YYYY -> ISO date, '' when blank, None when unreadable."""
+    v = str(v or "").strip()[:10]
+    if not v:
+        return ""
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(v, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
 
 
 def cq(ids, field: str = "center_id") -> dict:
@@ -316,9 +331,12 @@ class Core:
         if c["work_order_id"]:
             ands.append({"work_order_id": c["work_order_id"]})
         if c["fy"]:
-            f, none = c["fy"], {"$in": [None, ""]}
+            f, none, y = c["fy"], {"$in": [None, ""]}, int(c["fy"]["start"][:4])
+            # Older batches hold the start date as DD-MM-YYYY or DD/MM/YYYY: April-December of y, January-March of y + 1.
+            dmy = rf"^\d{{1,2}}[-/](?:(?:0?[4-9]|1[0-2])[-/]{y}|0?[1-3][-/]{y + 1})(?!\d)"
             ands.append({"$or": [{"fy_year": f["label"]}, {"fy_year": none, "target_year": f["label"]},
-                                 {"fy_year": none, "target_year": none, "start_date": {"$gte": f["start"], "$lt": f["end"]}}]})
+                                 {"fy_year": none, "target_year": none,
+                                  "$or": [{"start_date": {"$gte": f["start"], "$lt": f["end"]}}, {"start_date": {"$regex": dmy}}]}]})
         ands = [a for a in ands if a]
         return {"$and": ands} if ands else {}
 
@@ -370,7 +388,12 @@ class Core:
         reqs = await self.requirements([b.get("project_id") for b in raw])
         out = []
         for b in raw:
-            s, e = b.get("start_date") or "", b.get("end_date") or ""
+            days = {k: iso_date(b.get(k)) for k in ("start_date", "end_date", "assessment_date")}
+            for k, v in days.items():
+                if v is None:
+                    logger.warning("Batch %s: %s %r is not a date; treated as not set", b["id"], k, b.get(k))
+            b = {**b, **{k: v or "" for k, v in days.items()}}  # older records hold these as DD-MM-YYYY
+            s, e = b["start_date"], b["end_date"]
             st = {**CAND_ZERO, **(cs.get(b["id"]) or {})}
             a = ats.get(b["id"]) or {"p": 0, "a": 0, "cands": [], "days": 0, "last": ""}
             req = reqs.get(b.get("project_id")) or DEFAULT_REQ
@@ -438,14 +461,14 @@ class Core:
         soon = (date.fromisoformat(today) + timedelta(days=60)).isoformat()
         wo_rows = []
         for w in wos:
-            st, exp = self.d["wo_effective_status"](w), (w.get("expiry_date") or "").strip()
-            days = (date.fromisoformat(exp) - date.fromisoformat(today)).days if len(exp) == 10 else None
+            st, exp = self.d["wo_effective_status"](w), iso_date(w.get("expiry_date")) or ""
+            days = (date.fromisoformat(exp) - date.fromisoformat(today)).days if exp else None
             tags = [st] + (["expiring"] if st == "active" and exp and exp <= soon else [])
             wo_rows.append({
                 "id": w["id"], "wo_number": w.get("wo_number") or "—", "loi_number": w.get("loi_number") or "",
                 "project": projects.get(w.get("project_id"), "—"), "center": centers.get(w.get("center_id"), "—"),
                 "project_id": w.get("project_id"), "center_id": w.get("center_id"), "fy": w.get("fy") or "",
-                "issue_date": w.get("issue_date") or "", "expiry_date": exp, "days_left": days,
+                "issue_date": iso_date(w.get("issue_date")) or "", "expiry_date": exp, "days_left": days,
                 "validity": "No expiry date" if days is None else f"Expired {-days} day(s) ago" if days < 0 else f"{days} day(s) left",
                 "status": st.capitalize(), "beneficiaries": int(_n(w.get("total_beneficiaries"))),
                 "value": _n(w.get("work_order_value")), "pbg": _n(w.get("pbg_amount")), "_tags": tags})

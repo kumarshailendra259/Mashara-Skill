@@ -113,3 +113,36 @@ Testing (iteration_98, `backend/tests/test_center_management_pages.py`: 32 passe
 - NOT verified (no test data in scope, existing records deliberately untouched): every write action — target allocation, batch creation + over-target refusal, enrolment + bulk import, attendance mark + import, results + CSV upload, reassessment, certificate numbers + files, placement + letters + verification, closure approve / admin override / reopen, closure-conditions save, closure documents, extension request approve / reject.
 - NOT verified: role views for accountant, partner, senior_manager, hr; center scoping with a center_manager who has batches (the 1-center test account's company has none).
 
+## Fix — HTTP 500 on Center Management dashboard + all 8 pages in PRODUCTION (29 Nov 2026) — IN PREVIEW, NEEDS REDEPLOY
+
+Cause (from production logs, read-only): `ValueError: Invalid isoformat string: '28-03-2026'` in `center_ops.py` `Core.collect()`.
+Production holds 18 of 50 batches with `start_date` / `end_date` saved as DD-MM-YYYY (31 ISO, 1 empty). Preview has ISO only, so
+iteration_98 never met that format. One such record failed every page, because all pages share `collect()`.
+
+Changed
+- `center_ops.py`: one reader `iso_date()` (YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY; '' blank; None unreadable, logged). `collect()` turns
+  start / end / assessment dates into ISO before any status, day-count or FY logic; work-order issue / expiry dates the same;
+  the FY filter also matches DD-MM-YYYY start dates (regex in `batch_query`).
+- `center_ops_actions.py`: uses the same reader (certificate FY, attendance import window); batch detail `raw` gives ISO dates to the edit forms.
+- `server.py` (routes the pages call for one batch): `_batch_window()` used by attendance grid / summary / CSV and the attendance date
+  check; extension-request date check; `PUT /batches/{id}` no longer treats the same day in the other format as a changed (locked) field.
+- No stored record is converted and no import behaviour is changed.
+
+Verified
+- `backend/tests/test_center_ops_legacy_dates.py` (in-memory stand-ins, no database): 36 passed; failed before the fix with the same error.
+- Preview, with ONE temporary old-format batch created and removed through the app's API: before = 500 on dashboard, 7 pages, export,
+  batch detail, attendance grid / summary / CSV; after = all 200, dates shown correctly, FY filter includes it, attendance outside the
+  batch dates refused, manager edit with untouched dates accepted, real date change on a locked batch still refused. Counts back to baseline.
+- NOT verified: production itself (no access; needs redeploy). Accepting an extension request on an old-format batch (refusal path only).
+
+Left as is, on purpose (decide with user)
+- The 18 production batches are still stored as DD-MM-YYYY. Two older checks compare batch dates as text and can decide wrongly for them:
+  the nightly end-date job / "Check ended batches" (`_auto_close_expired_batches`) and `_aadhaar_in_running_batches` (enrollment).
+  Changing them changes which production batches get marked / blocked. Root fix = convert those records + make `/batches/bulk-commit` save ISO.
+- Production `attendance` has no row with a `batch_id` (all 1,956 are staff attendance), so batch attendance shows "not recorded" there.
+
+Notes for the next agent
+- Production shapes survey: `/app/deployer-agent-docs/RCA_4fa56c42-d2f1-4971-b854-eb77f9ead6d9.MD`. Preview data is NOT representative of production.
+- `backend/tests/test_center_management_pages.py` has tests that POST close / auto-close / PUT on existing preview batches. Run only the
+  read-only ones: `-k "TestAllPages or TestCenterScoping or test_admin_get_closure_requirements or TestBatchExtensionRequestsRouteExists or TestFilters"` (28 passed).
+

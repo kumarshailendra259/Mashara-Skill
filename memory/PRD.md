@@ -3223,4 +3223,5 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 ## Center Management — one page per function (29 Nov 2026) — PREVIEW ONLY
 - User decisions: Center Management first; every function its own route (no tab/sidebar-only split); real functions, no placeholders; closure only with a complete checklist, admin override must be explicit + audited; closure conditions per project; low attendance < 75%.
 - Status: 8 pages at `/center/*` + backend `center_ops.py` / `center_ops_actions.py` built. Read side, redirects and scoping tested (iteration_98). ALL WRITE ACTIONS STILL UNTESTED. Details in CHANGELOG.md, next steps in ROADMAP.md.
+- 29 Nov 2026: production 500 on all Center Management pages traced to batch dates stored as DD-MM-YYYY; pages now read both formats (preview, awaiting redeploy). Production data differs from preview — see CHANGELOG.md before assuming field formats.
 

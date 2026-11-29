@@ -12,7 +12,7 @@ from fastapi import Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo import UpdateOne
 
-from center_ops import DEFAULT_REQ, LOW_ATTENDANCE_PCT, _fy_of, _pct, is_closed, is_locked, is_role, to_csv, today_ist
+from center_ops import DEFAULT_REQ, LOW_ATTENDANCE_PCT, _fy_of, _pct, is_closed, is_locked, is_role, iso_date, to_csv, today_ist
 
 FILE_KINDS = {"certificate": ("certification", "certificate_file", "Certificate"),
               "offer_letter": ("placement", "offer_letter_file", "Offer letter"),
@@ -73,19 +73,6 @@ class CloseIn(BaseModel):
 class ReopenIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     reason: str = Field(min_length=5)
-
-
-def iso_date(v: str) -> str:
-    """YYYY-MM-DD, DD-MM-YYYY or DD/MM/YYYY -> ISO date, '' when blank, None when unreadable."""
-    v = (v or "").strip()[:10]
-    if not v:
-        return ""
-    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(v, fmt).date().isoformat()
-        except ValueError:
-            pass
-    return None
 
 
 def read_table(raw: bytes, filename: str) -> List[dict]:
@@ -195,7 +182,10 @@ def build(d: dict, core, router):
         row.pop("low_cands", None)
         row["closure_documents"] = [{**x, "path": None} for x in row["closure_documents"]]
         history = [{k: h.get(k) for k in ("from", "to", "at", "by_user_name", "remarks")} for h in b.get("lifecycle_history") or []]
-        return {"batch": row, "raw": {k: v for k, v in b.items() if k not in ("lifecycle_history", "closure_history", "closure_documents")},
+        raw = {k: v for k, v in b.items() if k not in ("lifecycle_history", "closure_history", "closure_documents")}
+        for k in ("start_date", "end_date", "assessment_date"):  # the edit forms need YYYY-MM-DD; older records hold DD-MM-YYYY
+            raw[k] = iso_date(raw.get(k)) or raw.get(k) or ""
+        return {"batch": row, "raw": raw,
                 "history": history, "closure_history": b.get("closure_history") or [], "can": c["can"], "pages": c["pages"]}
 
     @router.get("/batches/{bid}/roster")
@@ -254,7 +244,7 @@ def build(d: dict, core, router):
     async def generate_certificates(bid: str, user: dict = Depends(get_current_user)):
         """Give an internal certificate number to every passed candidate who does not have one yet."""
         _, b = await gate(user, "certification", bid, write=True)
-        fy = b.get("fy_year") or b.get("target_year") or _fy_of(b.get("start_date") or today_ist()) or _fy_of(today_ist())
+        fy = b.get("fy_year") or b.get("target_year") or _fy_of(iso_date(b.get("start_date")) or today_ist())
         pending = await db.candidates.find(in_batch(bid, {"assessment_status": "passed", "certificate_no": {"$in": [None, ""]}}),
                                            {"_id": 0, "id": 1}).sort("name", 1).to_list(5000)
         if not pending:
@@ -451,7 +441,7 @@ def build(d: dict, core, router):
         _, b = await gate(user, "attendance", bid, write=True)
         rows = read_table(await file.read(), file.filename)
         people = {x.get("candidate_id"): x["id"] async for x in db.candidates.find(in_batch(bid), {"_id": 0, "id": 1, "candidate_id": 1})}
-        start, end, today = b.get("start_date") or "", b.get("end_date") or "", today_ist()
+        start, end, today = iso_date(b.get("start_date")) or "", iso_date(b.get("end_date")) or "", today_ist()
         ops, errors, stamp, bad_dates = [], [], now(), set()
         for i, r in enumerate(rows, start=2):
             code = pick(r, "candidate id", "candidate_id")
