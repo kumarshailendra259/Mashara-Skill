@@ -17,5 +17,5 @@
 
 ## P2
 - Action-level permissions per module (Create / Edit / Delete / Approve / Pay / Export) surfaced in Roles & Permissions.
-- Portal sync: per-portal "use India connection" toggle; correct in-app wording about SIDH blocking.
+- Portal sync: JSDMS needs an India connection that allows .gov.in (user to add IPRoyal India Datacenter proxy or get IPRoyal to allow the domains); then re-test. Optional: separate connection per portal.
 - Clean up React key warnings (module dashboard rows, /reports).

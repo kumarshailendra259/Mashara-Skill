@@ -4,7 +4,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Globe2, Loader2 } from "lucide-react";
 
-// Shows whether the background browser goes through an India internet connection (some portals only open from India).
+const portalLine = (p) => {
+  if (p.reachable) return `opens ${p.via === "india" ? "through the India connection" : "directly from this server"}${p.refused ? " (the India connection service does not allow this site)" : ""}`;
+  if (p.refused) return "does not open — the India connection service refuses this government (.gov.in) site, and the portal accepts Indian connections only";
+  return `does not open${p.detail ? ` — ${p.detail}` : ""}`;
+};
+
+// Shows which internet route the background browser uses for each portal (some portals only open from India).
 export function IndiaConnection({ on }) {
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -15,23 +21,37 @@ export function IndiaConnection({ on }) {
     catch (e) { toast.error(formatError(e)); } finally { setBusy(false); }
   };
 
-  const ok = res?.working && res.country === "IN" && res.sidh_admin_ok;
+  const portals = res?.portals || [];
   return (
     <div className={`border-l-4 p-3 text-xs flex flex-wrap items-center gap-2 ${on ? "border-emerald-500 bg-emerald-50" : "border-amber-500 bg-amber-50"}`} data-testid="ps-india-connection">
       <Globe2 size={14} className={on ? "text-emerald-700" : "text-amber-700"} />
       <span className="flex-1 min-w-[240px]" data-testid="ps-india-connection-text">
         <b>India connection: {on ? "On" : "Off"}.</b>{" "}
-        {on ? "The background browser opens portals through the India connection. The SIDH admin portal only opens through a home/mobile-type (residential) Indian connection."
-          : "The SIDH admin portal, Sankalp and JSDMS do not open from server (cloud) internet connections, and Mashara's browser runs on a server. Until a home/mobile-type India connection is turned on, their screens stay empty here — use 'Upload report' instead."}
+        {on ? "The background browser uses the India connection for portals that need it. A site the connection service refuses is opened directly from this server instead."
+          : "Sankalp and JSDMS accept Indian connections only, and Mashara's browser runs on a server outside India. Until an India connection is turned on they do not open here — use 'Upload report' instead."}
       </span>
       <Button size="sm" variant="outline" className="rounded-none h-7 gap-1 bg-white" onClick={check} disabled={busy} data-testid="ps-india-connection-check">
         {busy && <Loader2 size={12} className="animate-spin" />} Check connection
       </Button>
       {res && (
-        <div className={`basis-full ${ok && !res.unstable ? "text-emerald-800" : "text-red-700"}`} data-testid="ps-india-connection-result">
-          {res.working
-            ? `Portals see this server as ${[res.city, res.country].filter(Boolean).join(", ") || "an unknown place"}${res.org ? ` (${res.org})` : ""}. SIDH admin portal ${res.sidh_admin_ok ? "opens" : "does not open"} from here.${res.unstable ? " The connection is unstable — it refused some requests." : ""}`
-            : res.detail}
+        <div className="basis-full space-y-1" data-testid="ps-india-connection-result">
+          {res.configured && (
+            <div className={res.working && !res.unstable ? "text-emerald-800" : "text-red-700"} data-testid="ps-india-connection-exit">
+              {res.working
+                ? `India connection exits at ${[res.city, res.country].filter(Boolean).join(", ") || "an unknown place"}${res.org ? ` (${res.org})` : ""}.${res.unstable ? " It is unstable — it refused some requests." : ""}`
+                : res.detail}
+            </div>
+          )}
+          {portals.map((p) => (
+            <div key={p.portal} className={p.reachable ? "text-emerald-800" : "text-red-700"} data-testid={`ps-india-connection-portal-${p.portal}`}>
+              <b>{p.label}</b> {portalLine(p)}.
+            </div>
+          ))}
+          {!res.sidh_admin_ok && (
+            <div className="text-amber-800" data-testid="ps-india-connection-sidh-admin">
+              SIDH admin screens (admin.skillindiadigital.gov.in) are sending an empty page from SIDH's own servers right now, so they may stay blank after login.
+            </div>
+          )}
         </div>
       )}
     </div>

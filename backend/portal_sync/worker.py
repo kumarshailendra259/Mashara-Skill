@@ -29,9 +29,9 @@ from playwright.async_api import async_playwright  # noqa: E402
 from pymongo.errors import DuplicateKeyError  # noqa: E402
 
 from . import alerts, ingest, store  # noqa: E402
-from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, NOT_SERVED_MSG, NOT_SERVED_PROXY_MSG,  # noqa: E402
+from .common import (LIVE_IDLE_SECONDS, LIVE_MAX_SECONDS, MAX_PAGES, NOT_SERVED_MSG,  # noqa: E402
                      PACE_SECONDS, PORTALS, USER_AGENT, VIEWPORT, WORKER_STALE_SECONDS, browser_proxy, dec, enc,
-                     friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, proxy_url, utcnow)
+                     friendly_error, host_is_public, new_id, now_iso, parse_iso, path_of, use_proxy_for, utcnow)
 
 log = logging.getLogger("portal_worker")
 OWNER = new_id()
@@ -211,17 +211,16 @@ class Worker:
             return
         self.pw = await async_playwright().start()
         args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
-        proxy = browser_proxy()
         try:
             try:
-                self.browser = await self.pw.chromium.launch(headless=True, args=args, proxy=proxy)
+                self.browser = await self.pw.chromium.launch(headless=True, args=args)
             except Exception as e:  # noqa: BLE001
                 if "Executable doesn't exist" not in str(e):
                     raise
                 log.info("browser missing; installing")
                 await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "playwright", "install",
                                                          "chromium-headless-shell"], timeout=600, check=False)
-                self.browser = await self.pw.chromium.launch(headless=True, args=args, proxy=proxy)
+                self.browser = await self.pw.chromium.launch(headless=True, args=args)
             self.browser_ok, self.browser_detail = True, ""
         except Exception as e:  # noqa: BLE001
             self.browser_ok = False
@@ -243,9 +242,10 @@ class Worker:
             pass
         self.browser = self.pw = None
 
-    async def new_context(self, session: dict = None):
+    async def new_context(self, session: dict = None, url: str = ""):
+        proxy = browser_proxy() if await use_proxy_for(url) else None
         ctx = await self.browser.new_context(
-            user_agent=USER_AGENT, viewport=VIEWPORT, locale="en-IN", timezone_id="Asia/Kolkata",
+            user_agent=USER_AGENT, viewport=VIEWPORT, locale="en-IN", timezone_id="Asia/Kolkata", proxy=proxy,
             accept_downloads=True, storage_state=(session or {}).get("storage_state") or None)
         ctx.set_default_timeout(30000)
         ctx.set_default_navigation_timeout(60000)
@@ -376,7 +376,7 @@ class Worker:
         try:
             await self.start_browser()
             session = json.loads(dec(account["session_enc"])) if live["mode"] == "open" and account.get("session_enc") else None
-            ctx = await self.new_context(session)
+            ctx = await self.new_context(session, await self.account_url(account))
             state = {"page": None, "trail": [], "trail_start": account.get("home_url") if session else "",
                      "saved": False, "remember": False, "closed": False, "tmp": tempfile.mkdtemp(prefix="psync_"),
                      "busy": None, "sid": sid, "bad_scripts": 0, "nav_at": utcnow(), "blocked": False}
@@ -496,7 +496,7 @@ class Worker:
                 return
             if empty:
                 state["blocked"] = True
-                msg = NOT_SERVED_PROXY_MSG if proxy_url() else NOT_SERVED_MSG
+                msg = NOT_SERVED_MSG
                 await event("not_served", msg, "error")
                 await self.db.portal_live.update_one({"id": sid}, {"$set": {"message": msg, "blocked": True}})
         elif state["blocked"] and not state["bad_scripts"]:
@@ -559,7 +559,7 @@ class Worker:
         return st
 
     async def _open_state(self, session, url: str) -> dict:
-        ctx = await self.new_context(session)
+        ctx = await self.new_context(session, url)
         try:
             pg = await ctx.new_page()
             await pg.goto(url, wait_until="domcontentloaded")
@@ -813,7 +813,7 @@ class Worker:
         try:
             await store.run_progress(db, run_id, "session", "Checking the saved portal login")
             await self.start_browser()
-            ctx = await self.new_context(json.loads(dec(account["session_enc"])))
+            ctx = await self.new_context(json.loads(dec(account["session_enc"])), await self.account_url(account))
             page, ok = await self.check_session(ctx, account)
             await db.portal_accounts.update_one({"id": account["id"]}, {"$set": {"session_checked_at": now_iso()}})
             if not ok:
@@ -924,7 +924,7 @@ class Worker:
         ctx = None
         try:
             await self.start_browser()
-            ctx = await self.new_context(json.loads(dec(account["session_enc"])))
+            ctx = await self.new_context(json.loads(dec(account["session_enc"])), await self.account_url(account))
             _, ok = await self.check_session(ctx, account)
             if ok:
                 await db.portal_accounts.update_one({"id": account["id"]}, {"$set": {

@@ -2,10 +2,12 @@
 import os
 import socket
 import ipaddress
+import time
 import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlparse
 
+import httpx
 from cryptography.fernet import Fernet
 
 PORTALS = {
@@ -29,12 +31,14 @@ WORKER_STALE_SECONDS = 25
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/126.0.0.0 Safari/537.36")
 VIEWPORT = {"width": 1280, "height": 800}
-NOT_SERVED_MSG = ("This portal screen did not load. The portal does not send its pages to server (cloud) internet "
-                  "connections, and Mashara's browser runs on a server. Turn on an India home/mobile-type connection "
-                  "(residential proxy), or download the report on the portal yourself and use 'Upload report'.")
-NOT_SERVED_PROXY_MSG = ("This portal screen did not load through the current India connection. The portal blocks server "
-                        "(cloud) connections, so the India connection must be a home/mobile-type (residential) one. "
-                        "Or download the report on the portal yourself and use 'Upload report'.")
+NOT_SERVED_MSG = ("This portal screen did not load: the portal's own servers sent an empty page instead of the screen. "
+                  "This is a fault on the portal's side (seen on the SIDH admin site). Try again later, or download the "
+                  "report on the portal yourself and use 'Upload report'.")
+NOT_SERVED_PROXY_MSG = NOT_SERVED_MSG
+REFUSED_MSG = ("The India connection service does not allow this government (.gov.in) website, and the portal did not "
+               "answer a direct connection from this server because it accepts Indian connections only. Use an India "
+               "connection that allows government sites, or upload the report file instead.")
+ROUTE_TTL_SECONDS = 600
 
 
 def proxy_url() -> str:
@@ -58,6 +62,32 @@ def browser_proxy():
     if p.username:
         out.update(username=unquote(p.username), password=unquote(p.password or ""))
     return out
+
+
+_ROUTE_CACHE: dict = {}
+
+
+async def use_proxy_for(url: str) -> bool:
+    """False when no India connection is set, or when the proxy service itself refuses this site (then go direct)."""
+    proxy = proxy_url()
+    host = urlparse(url or "").hostname
+    if not proxy or not host:
+        return False
+    hit = _ROUTE_CACHE.get(host)
+    if hit and time.monotonic() - hit[0] < ROUTE_TTL_SECONDS:
+        return hit[1]
+    via = True
+    try:
+        async with httpx.AsyncClient(timeout=15, verify=False, proxy=proxy, headers={"User-Agent": USER_AGENT}) as c:
+            async with c.stream("GET", f"https://{host}/"):
+                pass
+    except httpx.ProxyError as e:
+        low = str(e).lower()
+        via = not ("403" in low or "not allowed" in low)
+    except Exception:  # noqa: BLE001
+        pass
+    _ROUTE_CACHE[host] = (time.monotonic(), via)
+    return via
 
 
 def utcnow() -> datetime:

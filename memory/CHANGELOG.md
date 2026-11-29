@@ -1,5 +1,26 @@
 # Changelog (newest first). Older history lives in PRD.md.
 
+## 29 Nov 2026 — Portal sync: per-site routing (PREVIEW; needs redeploy for production)
+User report: IPRoyal ID verification done, .gov sites still not opening; wants SIDH + JSDMS to open.
+
+Findings (live, read-only)
+- IPRoyal residential gateway (geo.iproyal.com:12321, country-in) still answers CONNECT with `403 Forbidden, X-Response-Origin: proxy-server` in ~0.2s for every .gov.in host (SIDH www/admin, JSDMS, even www.india.gov.in); SOCKS5 port says "Connection not allowed by ruleset". Non-.gov hosts pass. IPRoyal's published rule (help article 7214682 / docs domain-access-terms, read via search only): residential .gov needs ID verification AND $500 total spend; ISP/Datacenter .gov needs ID verification only.
+- The app sent ALL portals through the proxy, so SIDH www (opens fine direct, HTTP 200) was blocked too.
+- JSDMS direct from this server: connect timeout (accepts Indian IPs only).
+- SIDH admin (admin.skillindiadigital.gov.in): SIDH's CloudFront still returns its HTML page (`x-cache: Error from cloudfront`, ORD56) for main/runtime/polyfills JS -> blank screen. SIDH-side fault, unchanged.
+
+Fix
+- `portal_sync/common.py`: `use_proxy_for(url)` probes the host through the proxy (cached 10 min per host); 403 / "not allowed" from the proxy => go direct. `REFUSED_MSG`; `NOT_SERVED_MSG` reworded (portal-side fault, no more "blocks cloud connections" claim).
+- `portal_sync/worker.py`: browser launched without a global proxy; proxy is set per browser context (`new_context(session, url)`), decided from the account's portal URL.
+- `portal_sync/router.py`: `check_reach` uses the same decision and returns `via` ("india"|"direct") + `refused`; `/india-connection` returns `portals[]` (per-portal route + reachable).
+- `pages/portalsync/IndiaConnection.jsx`: per-portal result lines (`ps-india-connection-portal-<key>`, `ps-india-connection-exit`, `ps-india-connection-sidh-admin`).
+
+Verified (self-test, no testing agent): background browser — SIDH www opens direct (title + LOGIN visible), Sankalp opens via India connection (seen as Airtel, Jamshedpur IN), JSDMS times out, SIDH admin body empty. API + UI screenshot OK. `tests/test_portal_sync.py` 26/26.
+
+Still open
+- JSDMS cannot open with the current IPRoyal residential plan. Options given to user: IPRoyal Datacenter proxy with India location (not yet tested with JSDMS), ask IPRoyal support to allow the domains, or reach the $500 spend.
+- SIDH admin blank screen is on SIDH's side.
+
 ## 28 Nov 2026 — Modular ERP interface restructuring (PREVIEW ONLY, not deployed)
 User choices: missing functions greyed out as "Planned"; same access as today; login always lands on Module Home; global search finds screens + records.
 

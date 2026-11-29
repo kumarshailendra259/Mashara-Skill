@@ -16,7 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import alerts, ingest, store
 from .common import (DATA_TYPE_LABELS, DATA_TYPES, PORTALS, USER_AGENT, WORKER_STALE_SECONDS, dec, enc,
-                     friendly_error, new_id, now_iso, origin_of, parse_iso, proxy_url, utcnow, validate_portal_url)
+                     REFUSED_MSG, friendly_error, new_id, now_iso, origin_of, parse_iso, proxy_url, use_proxy_for, utcnow,
+                     validate_portal_url)
 
 SIDH_ADMIN_PROBE = "https://admin.skillindiadigital.gov.in/favicon.ico"
 
@@ -181,7 +182,8 @@ def build_routers(deps: dict):
             res = {"reachable": False, "detail": str(e)}
         else:
             res = None
-            proxy = {"proxy": proxy_url()} if proxy_url() else {}
+            via = await use_proxy_for(url)
+            proxy = {"proxy": proxy_url()} if via else {}
             for verify in (True, False):
                 try:
                     async with httpx.AsyncClient(timeout=20, follow_redirects=True, verify=verify,
@@ -199,6 +201,9 @@ def build_routers(deps: dict):
                     res = {"reachable": False, "detail": friendly_error(f"{type(e).__name__} {e}")}
                     break
             res = res or {"reachable": False, "detail": friendly_error("timeout")}
+            res.update(via="india" if via else "direct", refused=bool(proxy_url()) and not via)
+            if res["refused"] and not res["reachable"]:
+                res["detail"] = REFUSED_MSG
         await db.portal_reach.update_one({"origin": origin_of(url)}, {"$set": {
             **res, "url": url, "checked_at": now_iso()}}, upsert=True)
         return res
@@ -294,7 +299,7 @@ def build_routers(deps: dict):
     async def india_connection(_: dict = Depends(admin_user)):
         configured = bool(proxy_url())
         out = {"configured": configured, "working": False, "unstable": False, "country": "", "city": "", "org": "",
-               "sidh_admin_ok": False, "detail": ""}
+               "sidh_admin_ok": False, "detail": "", "portals": []}
         failures = 0
 
         async def fetch(c, url):
@@ -313,10 +318,19 @@ def build_routers(deps: dict):
                 j = info.json()
                 out.update(working=True, country=j.get("country") or "", city=j.get("city") or "",
                            org=re.sub(r"^AS\d+\s*", "", j.get("org") or ""))
-                pr = await fetch(c, SIDH_ADMIN_PROBE)
-                out["sidh_admin_ok"] = bool(pr is not None and pr.status_code < 400
-                                            and "text/html" not in pr.headers.get("content-type", ""))
         out["unstable"] = out["working"] and failures > 0
+        try:
+            async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT}, **(
+                    {"proxy": proxy_url()} if await use_proxy_for(SIDH_ADMIN_PROBE) else {})) as c:
+                pr = await c.get(SIDH_ADMIN_PROBE)
+            out["sidh_admin_ok"] = pr.status_code < 400 and "text/html" not in pr.headers.get("content-type", "")
+        except Exception:  # noqa: BLE001
+            pass
+        urls = [await portal_url(k) for k in PORTALS]
+        for k, res in zip(PORTALS, await asyncio.gather(*[check_reach(u) for u in urls])):
+            out["portals"].append({"portal": k, "label": PORTALS[k]["label"], "via": res.get("via", "direct"),
+                                   "refused": bool(res.get("refused")), "reachable": bool(res.get("reachable")),
+                                   "detail": res.get("detail", "")})
         if not out["working"]:
             out["detail"] = ("The India connection did not respond. Check the address, user name and password given "
                              "by the proxy service." if configured else "This server could not reach the internet.")
