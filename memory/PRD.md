@@ -3225,3 +3225,4 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - Status: 8 pages at `/center/*` + backend `center_ops.py` / `center_ops_actions.py` built. Read side, redirects and scoping tested (iteration_98). ALL WRITE ACTIONS STILL UNTESTED. Details in CHANGELOG.md, next steps in ROADMAP.md.
 - 29 Nov 2026: production 500 on all Center Management pages traced to batch dates stored as DD-MM-YYYY; pages now read both formats (preview, awaiting redeploy). Production data differs from preview — see CHANGELOG.md before assuming field formats.
 
+- 29 Nov 2026: security audit run (read-only). 1 high + 2 medium findings open, none fixed yet — see ROADMAP.md.
