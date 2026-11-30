@@ -155,3 +155,33 @@ Notes for the next agent
 - Verified in preview with a temporary Sankalp account (removed after): new tab opens, picture = area size (1620x755 with tools, 1920x755 without), no sideways scroll, close works; `tests/test_portal_sync.py` 26 passed.
 - NOT verified: logged-in JSDMS screens, and how fast it feels on production (not measured). Still a picture stream from a server browser through the India connection, so slower than a normal browser tab.
 - Two temporary test accounts remain as soft-deleted rows in preview `portal_accounts` (label TEST_WINDOW).
+
+## SEC-001 fix — uploaded files can no longer run in a reviewer's session (30 Nov 2026) — IN PREVIEW, NEEDS REDEPLOY
+Reproduced first (preview): a file uploaded by a center_manager with claimed type `text/html` (also when named `.pdf`, which the approval
+screens put in an `<iframe>` without a click) and an SVG ran their script inside the admin's logged-in page via `GET /api/files/view`.
+
+Changed
+- New `backend/stored_files.py`: `viewable_type(bytes)` (JPEG / PNG / GIF / WebP / PDF by signature) and `stored_file_response(bytes, filename)`.
+  Real PDFs and pictures -> their true type, `Content-Disposition: inline`, `nosniff`. Everything else -> `application/octet-stream`,
+  `attachment`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`. File name sanitised + `filename*` for non-Latin names.
+- `server.py` `/api/files/view` returns `_stored_file_response(...)`; the uploader's `content_type` (file record and storage) is no longer used.
+- Works for files already stored (decided at open time). No record, upload rule or frontend file was changed.
+
+Verified (preview)
+- `tests/test_stored_files.py`: 30 passed. Same 3 hostile test files after the fix: served as downloads, nothing renders or runs in the admin's page
+  (iframe, blob fetch, `<img>`); real PNG (Hindi file name) and real PDF still `inline` with the right type.
+- All 57 existing preview files fetched before/after (read-only), bytes identical: 16 real PDFs/pictures open the same way; 41 now download —
+  33 `.txt`, 7 named `.pdf` whose bytes are the word "dummy" (test artefacts), 1 `.xlsx` (was a download before too).
+- NOT verified: a PDF visibly rendering in the approval preview frame — the automation browser has `navigator.pdfViewerEnabled = false`
+  and cannot display any PDF, so that check is inconclusive there. Headers are application/pdf + inline (same pattern as `/offer-letters/{id}/download`).
+- NOT verified: production (needs redeploy).
+
+Behaviour change to know: `.txt` (and any other non-PDF, non-picture file that a browser used to display) now downloads.
+
+Not done, user to decide: restricting which file types can be UPLOADED. Several attachment inputs deliberately allow any type
+(`accept="*/*"` in Quotations, no `accept` in Transactions / reimbursement / Bank Guarantee), so a type limit could stop real uploads.
+
+Left in preview: 5 files named `TEST_SEC001_*` uploaded by test_center_manager (no delete route exists for uploaded files).
+Unverified side note: `POST /api/me/staff-profile/photo` stores under `/api/objects/...`, which no route serves (404), and trusts a claimed
+`image/*` type — no exposure today; if a serving route is ever added it must use `stored_file_response`.
+

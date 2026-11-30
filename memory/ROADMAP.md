@@ -1,7 +1,7 @@
 # Roadmap — Modular ERP (see PRD.md for older backlog)
 
-## P0 — Security audit findings (29 Nov 2026, read-only audit; NOTHING FIXED YET, waiting for user's choice)
-- SEC-001 HIGH: uploaded files are stored with the uploader's content type and served inline by `/api/files/view` (`server.py` ~2058 upload, ~2208 view) -> an HTML/SVG "attachment" runs script in the reviewer's session. Fix: content-type allowlist, `Content-Disposition: attachment`, `nosniff`, CSP.
+## P0 — Security audit findings (29 Nov 2026, read-only audit; SEC-001 fixed in preview; SEC-002 / SEC-003 open)
+- SEC-001 HIGH — FIXED IN PREVIEW 30 Nov 2026 (needs redeploy; user to eyeball one PDF bill preview; upload type limit still a user decision). Was: uploaded files are stored with the uploader's content type and served inline by `/api/files/view` (`server.py` ~2058 upload, ~2208 view) -> an HTML/SVG "attachment" runs script in the reviewer's session. Fix: content-type allowlist, `Content-Disposition: attachment`, `nosniff`, CSP.
 - SEC-002 MEDIUM: user text used as raw `$regex` in many search routes (`server.py` ~6364, 10364, 19202, 19978, 20208, 21094-21103, 21466, 22191 ...) -> a crafted search can hang the server. Fix: `re.escape` + length cap (as `erp_modules.py:449` already does).
 - SEC-003 MEDIUM: logout only deletes cookies; a 12h token stays valid after logout / password reset (`server.py` ~137, 2556, 2892). Auth change -> load the `clerk-auth` skill first.
 - Hardening (P3): no throttling on password login (OTP has it); no app-level security headers / CSP (ingress adds some); `PORTAL_SYNC_ALLOW_PRIVATE_HOSTS` must stay unset in production + re-check host on each portal navigation.

@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId as _BsonObjectId
 from center_ops import iso_date as _iso_date
+from stored_files import stored_file_response as _stored_file_response
 
 logger = logging.getLogger(__name__)
 
@@ -2202,10 +2203,10 @@ async def view_file(
         raise HTTPException(403, "Not authorised to view this file")
 
     try:
-        data, ct = _get_object(path)
+        data, _ = _get_object(path)
     except requests.HTTPError as e:
         raise HTTPException(502, f"Storage fetch failed: {e}")
-    return Response(content=data, media_type=rec.get("content_type", ct))
+    return _stored_file_response(data, rec.get("filename") or path.rsplit("/", 1)[-1])
 
 
 # ---------- Offer Letter Templates ----------
