@@ -7,7 +7,12 @@ import pytest
 import requests
 from datetime import date as _date
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL")
+if not BASE_URL:
+    for line in open("/app/frontend/.env"):
+        if line.startswith("REACT_APP_BACKEND_URL="):
+            BASE_URL = line.split("=", 1)[1].strip()
+BASE_URL = BASE_URL.rstrip("/")
 API = f"{BASE_URL}/api"
 TODAY = _date.today().isoformat()
 RICE_ITEM_ID = "882dd82f-0e03-4733-b9c3-3e33adca9c85"
@@ -56,6 +61,7 @@ class TestMessBillToPayment:
         inv = f"TEST-IT89-{int(time.time()*1000)}"
         wo = admin.get(f"{API}/work-orders", params={"center_id": CENTER_ID, "include_inactive": True, "ensure_demo": True}).json()[0]
         state["wo"] = wo
+        state["att"] = up.json()
         r = admin.post(f"{API}/mess/receipts", json={
             "center_id": CENTER_ID, "supplier_name": "TEST_Sup_IT89", "invoice_no": inv,
             "invoice_date": TODAY, "attachments": [up.json()],
@@ -112,7 +118,8 @@ class TestMessBillToPayment:
     def test_raise_and_approve_payment_marks_same_txn_paid(self, admin, state):
         rid = state["rid"]
         r = admin.post(f"{API}/mess/receipts/{rid}/raise-payment",
-                       json={"payment_mode": "cash", "payment_date": TODAY, "paid_by_name": "TEST_Payer"})
+                       json={"payment_mode": "cash", "payment_date": TODAY, "paid_by_name": "TEST_Payer",
+                             "remarks": "TEST_IT89 payment remarks", "attachments": [state["att"]]})
         assert r.status_code == 200, r.text
         pid = r.json()["id"]
         state["pid"] = pid
@@ -172,10 +179,16 @@ class TestAuditRBAC:
 
 # --- Quotation regression: create/approve never creates txn
 class TestQuotationNoTxn:
-    def test_quotation_create_approve_no_txn(self, admin):
+    def test_quotation_create_approve_no_txn(self, admin, state):
         before = {t["id"] for t in admin.get(f"{API}/transactions").json()}
+        ven = admin.post(f"{API}/vendors", json={"name": f"TEST_Vendor_IT89_{int(time.time()*1000)}",
+                                                "center_ids": [CENTER_ID], "active": True})
+        assert ven.status_code in (200, 201), ven.text
+        vendor = ven.json()
         r = admin.post(f"{API}/quotations", json={"center_id": CENTER_ID, "description": "TEST_IT89 quote",
-                                                 "vendor_name": "TEST_Vendor", "estimated_amount": 1234})
+                                                 "vendor_id": vendor["id"], "estimated_amount": 1234,
+                                                 "work_order_id": state["wo"]["id"], "remarks": REMARKS,
+                                                 "attachments": [state["att"]]})
         assert r.status_code == 200, r.text
         q = r.json()
         assert q["status"] == "pending"
@@ -197,3 +210,5 @@ class TestQuotationNoTxn:
         assert not [t for t in after if t.get("source") == "quotation"]
         assert cur.get("status") == "approved"
         assert cur.get("qrn")
+        admin.delete(f"{API}/quotations/{q['id']}")
+        admin.delete(f"{API}/vendors/{vendor['id']}")

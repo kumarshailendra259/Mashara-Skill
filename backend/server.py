@@ -36,7 +36,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId as _BsonObjectId
 from center_ops import iso_date as _iso_date
 from stored_files import stored_file_response as _stored_file_response
-from txn_mapping import build as _build_txn_mapping
+from txn_mapping import build as _build_txn_mapping, safe_cell as _txn_safe_cell
 
 logger = logging.getLogger(__name__)
 
@@ -1394,6 +1394,20 @@ async def _derive_wo_for_txn(center_id: Optional[str], prefer_wo_id: Optional[st
 
 
 _txn_map: dict = {}  # filled at the bottom of this file by txn_mapping.build()
+
+
+async def _require_work_order(work_order_id: Optional[str], center_id: Optional[str]) -> dict:
+    """Mandatory Work Order gate shared by the finance request forms (quotation,
+    payment, advance, mess). Returns the Work Order doc or raises 400."""
+    if not work_order_id:
+        raise HTTPException(400, "Work Order is required")
+    wo = await db.work_orders.find_one(
+        {"id": work_order_id}, {"_id": 0, "id": 1, "center_id": 1, "wo_number": 1})
+    if not wo:
+        raise HTTPException(400, "Selected Work Order does not exist")
+    if wo.get("center_id") and center_id and wo["center_id"] != center_id:
+        raise HTTPException(400, "Selected Work Order does not belong to the chosen center")
+    return wo
 
 
 async def _txn_insert_one(doc: dict):
@@ -8786,6 +8800,12 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 "quotation_id": rec.get("quotation_id"),
                 "work_order_id": eff_work_order_id,
                 "work_order_no": eff_work_order_no,
+                # FY + vendor + remarks ride the whole chain: quotation → payment → ledger.
+                "financial_year": rec.get("financial_year"),
+                "fy_source": rec.get("fy_source"),
+                "vendor_id": rec.get("vendor_id"),
+                "remarks": rec.get("remarks"),
+                "quotation_remarks": rec.get("quotation_remarks"),
                 "payment_id": rec.get("id"),
                 "qrn": rec.get("qrn"),
                 "payment_mode": rec.get("payment_mode"),
@@ -8987,7 +9007,9 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 _exp = await db.transactions.find_one({"id": _mp_receipt["expense_txn_id"]}, {"_id": 0, "amount": 1})
                 _exp_amt = float((_exp or {}).get("amount") or pay_amt)
                 _exp_upd = {"center_id": eff_center_id, "center_name": eff_center_name,
-                            "payment_status": "paid", "paid_amount": _exp_amt, "balance": 0.0}
+                            "payment_status": "paid", "paid_amount": _exp_amt, "balance": 0.0,
+                            "payment_remarks": rec.get("remarks"),
+                            "transaction_ref": rec.get("transaction_ref")}
                 if eff_partner_id is not None:
                     _exp_upd["partner_id"] = eff_partner_id
                 if acct:
@@ -9199,6 +9221,13 @@ async def list_pending_approvals(user=Depends(get_current_user)):
                     "payee_upi_id": rec.get("payee_upi_id"),
                     "payee_proof_attachments": rec.get("payee_proof_attachments") or [],
                     "attachments": rec.get("attachments") or [],
+                    # FY / Work Order / remarks travel with every finance request so the
+                    # approver can verify the mapping before signing off.
+                    "financial_year": rec.get("financial_year"),
+                    "work_order_no": rec.get("work_order_no"),
+                    "remarks": rec.get("remarks"),
+                    "quotation_remarks": rec.get("quotation_remarks") or rec.get("receipt_remarks"),
+                    "inherited_attachments": rec.get("inherited_attachments") or [],
                     "items": rec.get("lines") if req_type == "mess_receipt" else None,
                     "chain_history": rec.get("chain_history") or [],
                     "center_id": rec.get("center_id"),
@@ -11808,16 +11837,23 @@ class QuotationIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     center_id: str
     category: QuotationCategory = "expense"
-    description: str
-    vendor_id: Optional[str] = None       # optional — auto-fills from Vendor Master
-    vendor_name: str
+    description: str = ""
+    # Vendor Master is the ONLY accepted source — any free-text `vendor_name` sent
+    # by a client is ignored and replaced with the registered vendor's name.
+    vendor_id: Optional[str] = None
+    vendor_name: Optional[str] = None
     estimated_amount: float = Field(gt=0)
     expected_delivery_date: Optional[str] = None
     purpose: Optional[str] = None
     # Links this procurement request to an existing Batch Management Work Order so
     # the end-to-end chain (quotation → payment → expense txn) carries the WO.
-    # Mandatory for `expense` category; validated against the selected center.
+    # Mandatory for every category; validated against the selected center.
     work_order_id: Optional[str] = None
+    # Financial Year of the request (the date's own year unless Admin/Accountant
+    # override) + mandatory justification remarks carried to every approver.
+    financial_year: Optional[str] = None
+    remarks: Optional[str] = None
+    date: Optional[str] = None
     attachments: List[AttachmentRef] = Field(default_factory=list)
 
 
@@ -11829,6 +11865,9 @@ class PaymentIn(BaseModel):
     payment_date: Optional[str] = None       # YYYY-MM-DD; defaults to today at approval
     txn_type_override: Optional[QuotationCategory] = None  # overrides quotation.category
     notes: Optional[str] = None
+    # Mandatory justification for this payment — shown to every approver and carried
+    # to the final expense transaction (separate from the quotation's own remarks).
+    remarks: Optional[str] = None
     # Payee details — mandatory for bank/upi/cheque so the approver knows exactly WHERE
     # money will land. Cash/card modes skip these (validated in the endpoint).
     payee_account_holder: Optional[str] = None
@@ -11873,6 +11912,65 @@ async def _next_qrn(center_id: str) -> str:
 QUOTATION_CREATORS = ("admin", "hr", "manager", "senior_manager", "accountant", "center_manager", "center_staff")
 
 
+async def _quotation_vendor(vendor_id: Optional[str], center_id: str, user: dict) -> dict:
+    """Vendor Master is the only accepted source of a vendor — returns the registered
+    vendor document or raises 400/403. Manual vendor entry is rejected here too, so the
+    rule holds even when the API is called directly."""
+    if not (vendor_id or "").strip():
+        raise HTTPException(400, "Vendor is required — pick a registered vendor (new vendors are added in Vendor Management)")
+    v = await db.vendors.find_one({"id": vendor_id}, {"_id": 0})
+    if not v:
+        raise HTTPException(400, "Selected vendor is not in the Vendor Master")
+    if v.get("active") is False:
+        raise HTTPException(400, f"Vendor {v.get('name')} is inactive — activate it in Vendor Management first")
+    if not _vendor_scope_visible(user, v):
+        raise HTTPException(403, "Vendor is not assigned to any of your centers")
+    cids = v.get("center_ids") or []
+    if cids and center_id not in cids:
+        raise HTTPException(400, f"Vendor {v.get('name')} is not authorised for the chosen center")
+    return v
+
+
+async def _quotation_mandatory(*, center_id: str, vendor_id: Optional[str], description: Optional[str],
+                               work_order_id: Optional[str], attachments, remarks: Optional[str],
+                               financial_year: Optional[str], doc_date: Optional[str], user: dict) -> dict:
+    """Shared mandatory-field gate for raising / resubmitting a quotation. Returns the
+    vendor, Work Order and Financial Year fields to stamp on the quotation document."""
+    if not (description or "").strip():
+        raise HTTPException(400, "Description of item / service is required")
+    vendor = await _quotation_vendor(vendor_id, center_id, user)
+    wo = await _require_work_order(work_order_id, center_id)
+    if not attachments:
+        raise HTTPException(400, "At least one supporting document is required (vendor quotation / proforma invoice / estimate)")
+    rem = (remarks or "").strip()
+    if len(rem) < 3:
+        raise HTTPException(400, "Remarks / justification are required (at least 3 characters)")
+    try:
+        d = _normalize_date(doc_date)
+    except ValueError:
+        raise HTTPException(400, "Quotation date is not valid")
+    fin_year, fy_source = _txn_map["fy_for"](d, financial_year, user)
+    return {
+        "date": d, "financial_year": fin_year, "fy_source": fy_source, "remarks": rem,
+        "work_order_id": wo["id"], "work_order_no": wo.get("wo_number"),
+        "vendor_id": vendor["id"], "vendor_name": vendor.get("name"),
+        "vendor_gst": vendor.get("gst_number"), "vendor_pan": vendor.get("pan_number"),
+        "vendor_bank": {
+            "account_holder_name": vendor.get("account_holder_name") or vendor.get("name"),
+            "bank_name": vendor.get("bank_name"),
+            "bank_account_no": vendor.get("bank_account_no"),
+            "ifsc": vendor.get("ifsc"),
+        },
+    }
+
+
+def _quotation_approved_amount(q: dict) -> float:
+    """Amount sanctioned for payment — the revised figure when an Admin / Accountant
+    has revised the approval, otherwise the originally approved estimate."""
+    rev = q.get("revised_amount")
+    return float(rev if rev not in (None, "") else (q.get("estimated_amount") or 0))
+
+
 @api.post("/quotations")
 async def create_quotation(
     body: QuotationIn,
@@ -11894,24 +11992,18 @@ async def create_quotation(
     center = await db.centers.find_one({"id": body.center_id}, {"_id": 0, "name": 1})
     if not center:
         raise HTTPException(404, "Center not found")
-    # Work Order linkage (reuse of Batch Management's WO master — never a duplicate).
-    # Mandatory for expense category so the downstream payment → expense txn is
-    # always traceable to a WO; optional for investment/asset.
-    wo_doc = None
-    if body.category == "expense" and not body.work_order_id:
-        raise HTTPException(400, "Work Order is required for expense quotations")
-    if body.work_order_id:
-        wo_doc = await db.work_orders.find_one(
-            {"id": body.work_order_id}, {"_id": 0, "id": 1, "center_id": 1, "wo_number": 1})
-        if not wo_doc:
-            raise HTTPException(400, "Selected Work Order does not exist")
-        if wo_doc.get("center_id") and wo_doc["center_id"] != body.center_id:
-            raise HTTPException(400, "Selected Work Order does not belong to the chosen center")
+    # Mandatory gate: vendor (Vendor Master only), Work Order, attachments, remarks and FY.
+    checks = await _quotation_mandatory(
+        center_id=body.center_id, vendor_id=body.vendor_id, description=body.description,
+        work_order_id=body.work_order_id, attachments=body.attachments, remarks=body.remarks,
+        financial_year=body.financial_year,
+        doc_date=body.date or datetime.now(timezone.utc).isoformat()[:10], user=user,
+    )
     doc = body.model_dump()
+    doc.update(checks)
     doc["id"] = str(uuid.uuid4())
     doc["status"] = "pending"
     doc["center_name"] = center.get("name")
-    doc["work_order_no"] = (wo_doc or {}).get("wo_number")
     doc["created_by"] = user["id"]
     doc["created_by_name"] = user.get("name") or user.get("email")
     doc["created_at"] = datetime.now(timezone.utc).isoformat()
@@ -11936,18 +12028,9 @@ async def create_quotation(
     return resp
 
 
-@api.get("/quotations")
-async def list_quotations(
-    status_filter: Optional[str] = Query(None, alias="status"),
-    center_id: Optional[str] = None,
-    user=Depends(get_current_user),
-):
-    """List quotations. Role scope:
-      • admin/hr/senior_manager/accountant → see everything (with optional filters).
-      • center_manager/center_staff → see quotations at their assigned centers only.
-      • partner → see quotations at centers mapped to them.
-      • Everyone also sees quotations they personally raised.
-    """
+async def _quotation_query(user: dict, status_filter: Optional[str] = None,
+                           center_id: Optional[str] = None, incomplete: bool = False) -> dict:
+    """Role-scoped Mongo filter for quotation listings / exports."""
     q: dict = {}
     if status_filter:
         q["status"] = status_filter
@@ -11961,6 +12044,29 @@ async def list_quotations(
         own_pid = user.get("assigned_partner_id")
         centers = await _centers_for_partner(own_pid) if own_pid else []
         q["$or"] = [{"center_id": {"$in": centers}}, {"created_by": user["id"]}]
+    if incomplete:
+        blank = {"$in": [None, ""]}
+        q = {"$and": [q, {"$or": [{"financial_year": blank}, {"work_order_id": blank},
+                                  {"vendor_id": blank}, {"remarks": blank}]}]}
+    return q
+
+
+@api.get("/quotations")
+async def list_quotations(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    center_id: Optional[str] = None,
+    incomplete: bool = False,
+    user=Depends(get_current_user),
+):
+    """List quotations. Role scope:
+      • admin/hr/senior_manager/accountant → see everything (with optional filters).
+      • center_manager/center_staff → see quotations at their assigned centers only.
+      • partner → see quotations at centers mapped to them.
+      • Everyone also sees quotations they personally raised.
+    `incomplete=true` surfaces older rows that predate the mandatory FY / Work Order /
+    vendor / remarks rules so they can be reviewed and corrected.
+    """
+    q = await _quotation_query(user, status_filter, center_id, incomplete)
     docs = await db.quotations.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
     # Enrich linked Work Order number for display (batch-load, no N+1) — covers any
     # row that stored work_order_id without the denormalised number.
@@ -11973,9 +12079,71 @@ async def list_quotations(
         for d in docs:
             if d.get("work_order_id") and not d.get("work_order_no"):
                 d["work_order_no"] = _wo_map.get(d["work_order_id"])
+    # Payment position per quotation: paid / in-approval / still payable.
+    _pay_map: dict = {}
+    if docs:
+        async for p in db.payments.find(
+            {"quotation_id": {"$in": [d["id"] for d in docs]}},
+            {"_id": 0, "quotation_id": 1, "actual_amount": 1, "status": 1},
+        ):
+            _pay_map.setdefault(p["quotation_id"], []).append(p)
     for d in docs:
+        approved = _quotation_approved_amount(d)
+        paid = sum(float(p.get("actual_amount") or 0) for p in _pay_map.get(d["id"], [])
+                   if p.get("status") == "paid")
+        pending = sum(float(p.get("actual_amount") or 0) for p in _pay_map.get(d["id"], [])
+                      if p.get("status") in ("pending", "sent_back"))
+        d["approved_amount"] = approved
+        d["paid_amount_total"] = round(paid, 2)
+        d["pending_payment_amount"] = round(pending, 2)
+        d["available_amount"] = round(max(0.0, approved - paid - pending), 2)
+        d["mapping_complete"] = bool(d.get("financial_year") and d.get("work_order_id")
+                                     and d.get("vendor_id") and (d.get("remarks") or "").strip())
         await _enrich_with_approval_status(d)
     return docs
+
+
+@api.get("/quotations/export.csv")
+async def export_quotations_csv(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    center_id: Optional[str] = None,
+    incomplete: bool = False,
+    user=Depends(get_current_user),
+):
+    """Procurement export — Financial Year, Work Order, Vendor ID, remarks and the
+    payment position on every row. Honours exactly the same center scope as the list."""
+    q = await _quotation_query(user, status_filter, center_id, incomplete)
+    docs = await db.quotations.find(q, {"_id": 0}).sort("created_at", -1).to_list(5000)
+    pays: dict = {}
+    if docs:
+        async for p in db.payments.find({"quotation_id": {"$in": [d["id"] for d in docs]}}, {"_id": 0}):
+            pays.setdefault(p["quotation_id"], []).append(p)
+    cols = ["QRN", "Date", "Financial Year", "Center", "Center ID", "Work Order", "Category", "Vendor",
+            "Vendor ID", "Vendor GST", "Description", "Purpose", "Quotation Remarks", "Approved Amount",
+            "Paid Amount", "Pending Payment", "Available Amount", "Status", "Payment Request ID",
+            "Payment Remarks", "Payment Mode", "Payment Reference", "Raised By", "Created At", "Attachments"]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(cols)
+    for d in docs:
+        plist = pays.get(d["id"], [])
+        p = plist[0] if plist else {}
+        approved = _quotation_approved_amount(d)
+        paid = sum(float(x.get("actual_amount") or 0) for x in plist if x.get("status") == "paid")
+        pend = sum(float(x.get("actual_amount") or 0) for x in plist if x.get("status") in ("pending", "sent_back"))
+        w.writerow([_txn_safe_cell(v) for v in [
+            d.get("qrn") or "", d.get("date") or str(d.get("created_at") or "")[:10],
+            f"FY {d['financial_year']}" if d.get("financial_year") else "", d.get("center_name") or "",
+            d.get("center_id") or "", d.get("work_order_no") or "", d.get("category") or "",
+            d.get("vendor_name") or "", d.get("vendor_id") or "", d.get("vendor_gst") or "",
+            d.get("description") or "", d.get("purpose") or "", d.get("remarks") or "",
+            approved, round(paid, 2), round(pend, 2), round(max(0.0, approved - paid - pend), 2),
+            d.get("status") or "", p.get("id") or "", p.get("remarks") or "", p.get("payment_mode") or "",
+            p.get("notes") or "", d.get("created_by_name") or "", str(d.get("created_at") or "")[:19],
+            len(d.get("attachments") or []),
+        ]])
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="quotations.csv"'})
 
 
 @api.get("/quotations/{qid}")
@@ -12004,15 +12172,54 @@ async def delete_quotation(qid: str, user=Depends(get_current_user)):
     return {"ok": True}
 
 
+class QuotationAmountReviseIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    amount: float = Field(gt=0)
+    reason: str = Field(min_length=5, description="Why the approved amount is being revised")
+
+
+@api.post("/quotations/{qid}/revise-amount")
+async def revise_quotation_amount(qid: str, body: QuotationAmountReviseIn,
+                                  user=Depends(require_role("admin", "accountant"))):
+    """Revised approval: only an Admin / Accountant can raise (or lower) the amount a
+    quotation is sanctioned for, with a reason kept in the audit trail. Payment requests
+    are blocked above this figure."""
+    q = await db.quotations.find_one({"id": qid}, {"_id": 0})
+    if not q:
+        raise HTTPException(404, "Quotation not found")
+    await _assert_center_access(user, q.get("center_id"))
+    if q.get("status") not in ("approved", "payment_pending", "payment_sent_back"):
+        raise HTTPException(400, f"Only an approved quotation can be revised (status={q.get('status')})")
+    now = datetime.now(timezone.utc).isoformat()
+    revisions = list(q.get("amount_revisions") or [])
+    revisions.append({
+        "from_amount": _quotation_approved_amount(q), "to_amount": round(float(body.amount), 2),
+        "reason": body.reason.strip(), "at": now,
+        "by_user_id": user["id"], "by_user_name": user.get("name") or user.get("email"),
+    })
+    await db.quotations.update_one({"id": qid}, {"$set": {
+        "revised_amount": round(float(body.amount), 2), "amount_revisions": revisions,
+        "revised_at": now, "revised_by": user["id"],
+        "revised_by_name": user.get("name") or user.get("email"),
+    }})
+    if q.get("created_by") and q["created_by"] != user["id"]:
+        await _notify(q["created_by"],
+                      f"Approved amount for QRN {q.get('qrn')} revised to ₹{float(body.amount):,.0f} by {user.get('name') or user.get('email')}",
+                      ntype="quotation_revised", ref_id=qid, link="/quotations")
+    return {"ok": True, "revised_amount": round(float(body.amount), 2), "amount_revisions": revisions}
+
+
 class QuotationResubmitIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     description: Optional[str] = None
     vendor_id: Optional[str] = None
-    vendor_name: Optional[str] = None
+    vendor_name: Optional[str] = None   # ignored — always taken from the Vendor Master
     estimated_amount: Optional[float] = Field(default=None, gt=0)
     expected_delivery_date: Optional[str] = None
     purpose: Optional[str] = None
     work_order_id: Optional[str] = None
+    financial_year: Optional[str] = None
+    remarks: Optional[str] = None
     attachments: Optional[List[AttachmentRef]] = None
     edit_note: str = Field(min_length=3, description="What changed as per the send-back remarks")
 
@@ -12032,29 +12239,32 @@ async def resubmit_quotation(qid: str, body: QuotationResubmitIn, user=Depends(g
         raise HTTPException(403, "Only the original raiser (or admin) can resubmit")
     now = datetime.now(timezone.utc).isoformat()
     update: dict = {}
-    for f in ("description", "vendor_id", "vendor_name", "expected_delivery_date", "purpose"):
+    for f in ("description", "expected_delivery_date", "purpose"):
         v = getattr(body, f)
         if v is not None:
             update[f] = v
     if body.estimated_amount is not None:
         update["estimated_amount"] = float(body.estimated_amount)
-    # Allow fixing / setting the linked Work Order on resubmit — re-validated against
-    # the quotation's (unchanged) center.
-    if body.work_order_id is not None:
-        if body.work_order_id:
-            wo = await db.work_orders.find_one(
-                {"id": body.work_order_id}, {"_id": 0, "id": 1, "center_id": 1, "wo_number": 1})
-            if not wo:
-                raise HTTPException(400, "Selected Work Order does not exist")
-            if wo.get("center_id") and wo["center_id"] != q.get("center_id"):
-                raise HTTPException(400, "Selected Work Order does not belong to this center")
-            update["work_order_id"] = body.work_order_id
-            update["work_order_no"] = wo.get("wo_number")
-        else:
-            update["work_order_id"] = None
-            update["work_order_no"] = None
     if body.attachments is not None:
         update["attachments"] = [a.model_dump() for a in body.attachments]
+    # A resubmission is a fresh submission — the same mandatory gate applies
+    # (vendor from the master, Work Order of this center, attachment, remarks, FY).
+    checks = await _quotation_mandatory(
+        center_id=q.get("center_id"),
+        vendor_id=body.vendor_id if body.vendor_id is not None else q.get("vendor_id"),
+        description=update.get("description", q.get("description")),
+        work_order_id=body.work_order_id if body.work_order_id is not None else q.get("work_order_id"),
+        attachments=update.get("attachments", q.get("attachments") or []),
+        remarks=body.remarks if body.remarks is not None else q.get("remarks"),
+        financial_year=body.financial_year,
+        doc_date=q.get("date") or str(q.get("created_at") or "")[:10] or now[:10],
+        user=user,
+    )
+    # An Accountant's earlier FY override survives a creator's resubmit untouched.
+    if body.financial_year is None and q.get("fy_source") == "manual" and q.get("financial_year"):
+        checks["financial_year"] = q["financial_year"]
+        checks["fy_source"] = "manual"
+    update.update(checks)
     history = list(q.get("chain_history") or [])
     history.append({
         "level": 0, "action": "resubmit", "by_user_id": user["id"],
@@ -12084,6 +12294,30 @@ async def resubmit_quotation(qid: str, body: QuotationResubmitIn, user=Depends(g
                               ntype="quotation_pending", ref_id=qid, link="/quotations")
     merged.pop("_id", None)
     return _json_safe(merged)
+
+
+def _validate_payment_docs(remarks: Optional[str], attachments) -> str:
+    """Payment Request needs its OWN remarks + supporting document — the attachments
+    inherited from the quotation never satisfy this on their own (they are kept in a
+    separate `inherited_attachments` list). Returns the cleaned remarks."""
+    rem = (remarks or "").strip()
+    if len(rem) < 3:
+        raise HTTPException(400, "Payment remarks are required (at least 3 characters)")
+    if not attachments:
+        raise HTTPException(400, "Payment proof / supporting document is required — the quotation's own attachments do not count")
+    return rem
+
+
+def _assert_payment_within_approved(quotation: dict, amount: float) -> None:
+    """Blocks a payment request that would take the total beyond the approved quotation
+    amount. Raising the ceiling needs an Admin / Accountant revised approval."""
+    approved = _quotation_approved_amount(quotation)
+    if approved > 0 and float(amount) > approved + 0.01:
+        raise HTTPException(
+            400,
+            f"Requested ₹{float(amount):,.2f} exceeds the approved quotation amount ₹{approved:,.2f}. "
+            "An Admin or Accountant must revise the approved amount first.",
+        )
 
 
 def _validate_payment_payee(body: "PaymentIn") -> None:
@@ -12138,6 +12372,8 @@ async def create_payment(
         if q["center_id"] not in assigned:
             raise HTTPException(403, "You can only raise payments for centers you are assigned to")
     _validate_payment_payee(body)
+    pay_remarks = _validate_payment_docs(body.remarks, body.attachments)
+    _assert_payment_within_approved(q, body.actual_amount)
     # Optional advance adjustment link — validate ownership + balance up-front so the
     # user gets clear feedback before the payment enters an N-level approval chain.
     linked_advance = None
@@ -12162,9 +12398,30 @@ async def create_payment(
     # final expense transaction stays tied to the same WO.
     doc["work_order_id"] = q.get("work_order_id")
     doc["work_order_no"] = q.get("work_order_no")
+    # Everything else the approved quotation already answered is inherited as-is
+    # (locked on the form) so the raiser never re-keys the same information.
+    doc["financial_year"] = q.get("financial_year")
+    doc["fy_source"] = q.get("fy_source")
     doc["category"] = doc.get("txn_type_override") or q.get("category") or "expense"
     doc["description"] = q.get("description")
+    doc["purpose"] = q.get("purpose")
+    doc["expected_delivery_date"] = q.get("expected_delivery_date")
+    doc["quotation_remarks"] = q.get("remarks")
+    doc["approved_amount"] = _quotation_approved_amount(q)
+    doc["vendor_id"] = q.get("vendor_id")
     doc["vendor_name"] = q.get("vendor_name")
+    doc["vendor_gst"] = q.get("vendor_gst")
+    doc["vendor_bank"] = q.get("vendor_bank")
+    doc["remarks"] = pay_remarks
+    # Quotation attachments travel along for the approvers, kept separate from the
+    # payment's own mandatory proof so the two are never confused.
+    doc["inherited_attachments"] = q.get("attachments") or []
+    # Verified vendor bank details auto-fill anything the raiser left blank.
+    _vb = q.get("vendor_bank") or {}
+    for _k, _src in (("payee_account_holder", "account_holder_name"), ("payee_bank_name", "bank_name"),
+                     ("payee_account_no", "bank_account_no"), ("payee_ifsc", "ifsc")):
+        if not (doc.get(_k) or "").strip() and _vb.get(_src):
+            doc[_k] = _vb[_src]
     doc["status"] = "pending"
     doc["created_by"] = user["id"]
     doc["created_by_name"] = user.get("name") or user.get("email")
@@ -12201,6 +12458,7 @@ class PaymentResubmitIn(BaseModel):
     payee_ifsc: Optional[str] = None
     payee_bank_name: Optional[str] = None
     payee_upi_id: Optional[str] = None
+    remarks: Optional[str] = None
     attachments: Optional[List[AttachmentRef]] = None
     payee_proof_attachments: Optional[List[AttachmentRef]] = None
     edit_note: str = Field(min_length=3, description="What changed as per the send-back remarks")
@@ -12222,7 +12480,7 @@ async def resubmit_payment(pid: str, body: PaymentResubmitIn, user=Depends(get_c
     now = datetime.now(timezone.utc).isoformat()
     # Apply the edits over a working copy so validation sees the FINAL state
     merged = dict(p)
-    for f in ("payment_mode", "payment_date", "notes",
+    for f in ("payment_mode", "payment_date", "notes", "remarks",
               "payee_account_holder", "payee_account_no", "payee_ifsc",
               "payee_bank_name", "payee_upi_id", "txn_type_override"):
         v = getattr(body, f)
@@ -12252,6 +12510,14 @@ async def resubmit_payment(pid: str, body: PaymentResubmitIn, user=Depends(get_c
         setattr(v, f, merged.get(f))
     v.payee_proof_attachments = merged.get("payee_proof_attachments") or []
     _validate_payment_payee(v)
+    # Same mandatory remarks + payment proof rules as the original submission, and the
+    # (possibly edited) amount must still sit inside the approved quotation amount.
+    merged["remarks"] = _validate_payment_docs(merged.get("remarks"), merged.get("attachments"))
+    if p.get("quotation_id"):
+        _q = await db.quotations.find_one(
+            {"id": p["quotation_id"]}, {"_id": 0, "estimated_amount": 1, "revised_amount": 1})
+        if _q:
+            _assert_payment_within_approved(_q, merged["actual_amount"])
 
     history = list(p.get("chain_history") or [])
     history.append({
@@ -12260,7 +12526,7 @@ async def resubmit_payment(pid: str, body: PaymentResubmitIn, user=Depends(get_c
         "at": now, "remarks": body.edit_note,
     })
     update = {k: merged[k] for k in (
-        "payment_mode", "payment_date", "notes", "actual_amount",
+        "payment_mode", "payment_date", "notes", "actual_amount", "remarks",
         "payee_account_holder", "payee_account_no", "payee_ifsc",
         "payee_bank_name", "payee_upi_id", "attachments",
         "payee_proof_attachments", "txn_type_override",
@@ -19067,6 +19333,11 @@ class AdvanceRequestIn(BaseModel):
     amount: float = Field(gt=0)
     required_till: Optional[str] = None  # YYYY-MM-DD due-back date
     description: Optional[str] = None
+    # Mandatory Work Order + Financial Year + remarks (same rule as Mess / Quotation) so
+    # the released advance and its settlement transactions stay WO-wise reportable.
+    work_order_id: Optional[str] = None
+    financial_year: Optional[str] = None
+    remarks: Optional[str] = None
     attachments: Optional[List[AttachmentRef]] = None
     # Payee bank/UPI details captured at request time — flow through to the Release
     # dialog + auto-created transaction so accounts don't have to re-key anything.
@@ -19193,12 +19464,25 @@ async def create_advance_request(
             return prev
     doc = body.model_dump()
     now_iso = datetime.now(timezone.utc).isoformat()
+    # Mandatory center + Work Order + remarks + Financial Year.
+    if not body.center_id:
+        raise HTTPException(400, "Center is required (use the Head Office center for head-office advances)")
+    await _assert_center_access(user, body.center_id)
+    _adv_wo = await _require_work_order(body.work_order_id, body.center_id)
+    _adv_remarks = (body.remarks or "").strip()
+    if len(_adv_remarks) < 3:
+        raise HTTPException(400, "Remarks / justification are required (at least 3 characters)")
+    _adv_fy, _adv_fy_source = _txn_map["fy_for"](now_iso[:10], body.financial_year, user)
     staff = await db.staff.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
     doc.update({
         "id": str(uuid.uuid4()),
         "advance_no": await _next_advance_no(),
         "date": now_iso[:10],
-        "financial_year": _fy_for_date(now_iso[:10]),
+        "financial_year": _adv_fy,
+        "fy_source": _adv_fy_source,
+        "remarks": _adv_remarks,
+        "work_order_id": _adv_wo["id"],
+        "work_order_no": _adv_wo.get("wo_number"),
         "created_by": user["id"],
         "created_by_name": user.get("name") or user.get("email"),
         "employee_staff_id": staff.get("id"),
@@ -19536,6 +19820,16 @@ async def release_advance(aid: str, body: AdvanceReleaseIn, user=Depends(require
         raise HTTPException(400, f"Advance must be fully approved before release (status={row.get('status')})")
     if row.get("released_at"):
         raise HTTPException(400, "Advance already released")
+    # Payment completion proof: remarks always, plus a reference (UTR / cheque no.) and
+    # at least one proof file for every non-cash mode.
+    _rel_remarks = (body.remarks or "").strip()
+    if len(_rel_remarks) < 3:
+        raise HTTPException(400, "Release remarks are required (at least 3 characters)")
+    if (body.payment_mode or "").lower() in ("bank", "upi", "cheque"):
+        if not (body.transaction_ref or "").strip():
+            raise HTTPException(400, "Txn / UTR / cheque reference is required for a bank, UPI or cheque release")
+        if not (body.attachments or []):
+            raise HTTPException(400, "Payment proof (bank slip / receipt) is required for a bank, UPI or cheque release")
     voucher_no = await _next_voucher_no()
     now_iso = datetime.now(timezone.utc).isoformat()
     paid_amount = body.paid_amount or row.get("amount") or 0
@@ -19582,6 +19876,8 @@ async def release_advance(aid: str, body: AdvanceReleaseIn, user=Depends(require
         "transaction_ref": body.transaction_ref,
         "advance_request_id": row["id"],
         "advance_no": row.get("advance_no"),
+        "financial_year": row.get("financial_year"),
+        "remarks": _rel_remarks,
         # Payee details captured on the advance request → stamped on the txn
         "payee_account_holder": row.get("payee_account_holder"),
         "payee_account_no": row.get("payee_account_no"),
@@ -19675,6 +19971,8 @@ async def settle_advance(
     amt = round(float(body.amount), 2)
     if amt > balance + 0.01:
         raise HTTPException(400, f"Settlement amount ₹{amt:,.2f} exceeds outstanding balance ₹{balance:,.2f}")
+    if len((body.remarks or "").strip()) < 3:
+        raise HTTPException(400, "Settlement remarks are required (at least 3 characters)")
     now_iso = datetime.now(timezone.utc).isoformat()
     settle_date = body.date or now_iso[:10]
 
@@ -27094,6 +27392,10 @@ class MessPaymentRaiseIn(BaseModel):
     payee_ifsc: Optional[str] = None
     payee_upi_id: Optional[str] = None
     notes: Optional[str] = None
+    # Mandatory payment remarks + proof (bank slip / UTR screenshot / receipt).
+    remarks: Optional[str] = None
+    transaction_ref: Optional[str] = None
+    attachments: List[dict] = []
 
 
 async def _resolve_mess_bill_template(company_id: Optional[str]) -> Optional[dict]:
@@ -27235,6 +27537,13 @@ async def mess_raise_payment(receipt_id: str, body: MessPaymentRaiseIn,
         {"receipt_id": receipt_id, "current_level": {"$gt": 0}})
     if existing:
         raise HTTPException(409, "A payment is already in approval for this receipt")
+    pay_remarks = (body.remarks or "").strip()
+    if len(pay_remarks) < 3:
+        raise HTTPException(400, "Payment remarks are required (at least 3 characters)")
+    if not body.attachments:
+        raise HTTPException(400, "Payment proof / supporting document is required (bank slip, UTR screenshot or receipt)")
+    if (body.payment_mode or "").lower() in ("bank", "upi", "cheque") and not (body.transaction_ref or "").strip():
+        raise HTTPException(400, "Txn / UTR / cheque reference is required for a bank, UPI or cheque payment")
     now = datetime.now(timezone.utc).isoformat()
     pay_date = body.payment_date or now[:10]
     amt = float(rec.get("total_amount") or 0)
@@ -27250,6 +27559,12 @@ async def mess_raise_payment(receipt_id: str, body: MessPaymentRaiseIn,
         "payee_account_holder": body.payee_account_holder, "payee_bank_name": body.payee_bank_name,
         "payee_account_no": body.payee_account_no, "payee_ifsc": body.payee_ifsc,
         "payee_upi_id": body.payee_upi_id, "notes": body.notes,
+        "remarks": pay_remarks, "transaction_ref": body.transaction_ref,
+        "attachments": body.attachments,
+        # Work Order + FY come from the approved receipt and stay locked.
+        "work_order_id": rec.get("work_order_id"), "work_order_no": rec.get("work_order_no"),
+        "financial_year": rec.get("financial_year"), "fy_source": rec.get("fy_source"),
+        "receipt_remarks": rec.get("remarks"),
         "purpose": f"Mess Payment · Inv {rec.get('invoice_no')}",
         "description": f"Payment to {rec.get('supplier_name') or 'supplier'} · Inv {rec.get('invoice_no')}",
         "lines": rec.get("lines") or [],

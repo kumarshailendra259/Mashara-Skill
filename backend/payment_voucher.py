@@ -268,6 +268,14 @@ def build_payment_voucher_pdf(
             Paragraph("Category", st["label"]),
             Paragraph((payment.get("category") or "expense").upper(), st["value"]),
         ])
+    meta.append([
+        Paragraph("Financial Year", st["label"]),
+        Paragraph(
+            "FY " + (payment.get("financial_year") or (quotation or {}).get("financial_year") or "—"),
+            st["value"]),
+        Paragraph("Work Order", st["label"]),
+        Paragraph(payment.get("work_order_no") or (quotation or {}).get("work_order_no") or "—", st["value"]),
+    ])
     meta_tbl = Table(meta, colWidths=[30 * mm, 55 * mm, 30 * mm, 59 * mm])
     meta_tbl.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -341,6 +349,14 @@ def build_payment_voucher_pdf(
                or (quotation or {}).get("purpose") or "—")
     story.append(Paragraph("PURPOSE / DESCRIPTION", st["section"]))
     story.append(Paragraph(purpose, st["value"]))
+
+    _remarks = payment.get("remarks") or (quotation or {}).get("remarks")
+    if _remarks:
+        story.append(Spacer(1, 3 * mm))
+        story.append(Paragraph("REMARKS / JUSTIFICATION", st["section"]))
+        story.append(Paragraph(str(_remarks), st["value"]))
+        if (quotation or {}).get("remarks") and payment.get("remarks") and quotation["remarks"] != payment["remarks"]:
+            story.append(Paragraph(f"Quotation remarks: {quotation['remarks']}", st["value"]))
 
     story.append(Spacer(1, 6 * mm))
 

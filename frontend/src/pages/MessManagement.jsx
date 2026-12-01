@@ -15,7 +15,7 @@ import {
   UtensilsCrossed, RefreshCw, Package, ClipboardList, BookOpen, LayoutDashboard,
   Plus, Check, X, Trash2, Download, PackagePlus, Soup, AlertTriangle, Boxes,
   IndianRupee, Users, TrendingDown, FileWarning, Pencil, Lock, Scale, CalendarCheck, Unlock,
-  Wallet, Upload, FileText, Clock, FileBarChart2,
+  Wallet, Upload, FileText, Clock, FileBarChart2, Paperclip,
   CheckCircle2, XCircle, History, ChevronDown, ChevronUp, ChevronRight, ArrowUpDown, Search, PlusCircle, ArrowUpRight, Layers,
 } from "lucide-react";
 
@@ -1104,12 +1104,28 @@ function RaisePaymentDialog({ receipt, onClose, onSaved }) {
   const [f, setF] = useState({
     payment_mode: "bank", payment_date: todayStr(), paid_by_name: "",
     payee_bank_name: "", payee_account_no: "", payee_ifsc: "", payee_upi_id: "", notes: "",
+    remarks: "", transaction_ref: "", attachments: [],
   });
   const [busy, setBusy] = useState(false);
+  const [upBusy, setUpBusy] = useState(false);
+  const needsRef = ["bank", "upi", "cheque"].includes(f.payment_mode);
+  const addAtt = async (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    setUpBusy(true);
+    try {
+      const form = new FormData(); form.append("file", file);
+      const { data } = await api.post("/files/upload", form, { headers: { "Content-Type": "multipart/form-data" } });
+      setF((p) => ({ ...p, attachments: [...(p.attachments || []), data] }));
+    } catch (err) { toast.error(formatError(err)); }
+    finally { setUpBusy(false); e.target.value = ""; }
+  };
   const save = async () => {
+    if ((f.remarks || "").trim().length < 3) { toast.error("Payment remarks likhna zaroori hai (min 3 akshar)"); return; }
+    if (!(f.attachments || []).length) { toast.error("Payment proof attach karna zaroori hai (bank slip / UTR / receipt)"); return; }
+    if (needsRef && !(f.transaction_ref || "").trim()) { toast.error("Txn / UTR / cheque reference zaroori hai"); return; }
     setBusy(true);
     try {
-      await api.post(`/mess/receipts/${receipt.id}/raise-payment`, f);
+      await api.post(`/mess/receipts/${receipt.id}/raise-payment`, { ...f, remarks: f.remarks.trim() });
       toast.success("Payment raised — routed to approval workflow");
       onSaved();
     } catch (e) { toast.error(formatError(e)); } finally { setBusy(false); }
@@ -1121,6 +1137,11 @@ function RaisePaymentDialog({ receipt, onClose, onSaved }) {
         <div className="bg-slate-50 rounded-lg p-3 text-sm flex items-center justify-between">
           <span className="text-slate-600">{receipt.supplier_name || "Supplier"}</span>
           <span className="num font-black text-emerald-700">{inr(receipt.total_amount)}</span>
+        </div>
+        <div className="text-[11px] text-slate-600 -mt-1" data-testid="pay-inherited">
+          {[receipt.work_order_no && `Work Order: ${receipt.work_order_no}`,
+            receipt.financial_year && `FY ${receipt.financial_year}`,
+            receipt.remarks && `Receipt remarks: ${receipt.remarks}`].filter(Boolean).join(" · ") || "—"}
         </div>
         <div className="grid grid-cols-2 gap-3 mt-1">
           <div><div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">Payment Mode</div>
@@ -1134,6 +1155,34 @@ function RaisePaymentDialog({ receipt, onClose, onSaved }) {
           <div><div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">IFSC</div><Input value={f.payee_ifsc} onChange={(e) => setF({ ...f, payee_ifsc: e.target.value })} className="rounded-lg" /></div>
           <div><div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">UPI ID</div><Input value={f.payee_upi_id} onChange={(e) => setF({ ...f, payee_upi_id: e.target.value })} className="rounded-lg" /></div>
           <div className="col-span-2"><div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">Notes</div><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} className="rounded-lg" /></div>
+          <div className="col-span-2">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">
+              Txn / UTR / Cheque Ref {needsRef && <span className="text-rose-600">*</span>}
+            </div>
+            <Input value={f.transaction_ref} onChange={(e) => setF({ ...f, transaction_ref: e.target.value })} className="rounded-lg" data-testid="pay-txn-ref" />
+          </div>
+          <div className="col-span-2">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">Payment Remarks <span className="text-rose-600">*</span></div>
+            <Textarea rows={2} value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })}
+              className="rounded-lg" placeholder="e.g. Bill verify ho gaya, supplier ko full payment release kar rahe hain" data-testid="pay-remarks" />
+          </div>
+          <div className="col-span-2">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 mb-1">Payment Proof <span className="text-rose-600">*</span></div>
+            <label className={`flex items-center gap-3 cursor-pointer border border-dashed rounded-xl px-4 py-3 hover:bg-slate-50 transition-colors ${(f.attachments || []).length ? "border-slate-300" : "border-rose-300 bg-rose-50/40"}`} data-testid="pay-proof-upload">
+              <Upload size={18} className={(f.attachments || []).length ? "text-slate-400" : "text-rose-400"} />
+              <span className="text-xs text-slate-600">{upBusy ? "Uploading…" : "Bank slip / UTR screenshot / receipt (PDF, JPG, PNG)"}</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" className="hidden" onChange={addAtt} disabled={upBusy} />
+            </label>
+            {(f.attachments || []).length > 0 && (
+              <div className="mt-2 space-y-1">
+                {(f.attachments || []).map((att, i) => (
+                  <div key={att.id || i} className="text-[11px] text-slate-700 flex items-center gap-2" data-testid={`pay-proof-${i}`}>
+                    <Paperclip size={11} /> {att.filename}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
         <div className="text-[11px] text-slate-500 mt-1">Payment routes through the Mess Payment approval chain. On final approval, the bill PDF is auto-generated.</div>
         <DialogFooter>

@@ -987,6 +987,34 @@ export default function PendingApprovals() {
                 </div>
               ))}
 
+              {/* FY / Work Order / remarks mapping — visible on every finance request */}
+              {(acting.item.summary?.financial_year || acting.item.summary?.work_order_no
+                || acting.item.summary?.remarks || acting.item.summary?.quotation_remarks) && (
+                <div className="border border-slate-200 bg-slate-50 p-3 text-xs space-y-1" data-testid="approval-mapping-block">
+                  <div className="overline font-bold text-slate-700">Financial Year · Work Order · Remarks</div>
+                  <div className="grid grid-cols-2 gap-y-1 gap-x-3">
+                    <div><span className="text-[var(--muted)]">Financial Year:</span> {acting.item.summary?.financial_year ? `FY ${acting.item.summary.financial_year}` : "—"}</div>
+                    <div><span className="text-[var(--muted)]">Work Order:</span> <span className="font-mono">{acting.item.summary?.work_order_no || "—"}</span></div>
+                  </div>
+                  {acting.item.summary?.remarks && (
+                    <div data-testid="approval-remarks-view"><span className="text-[var(--muted)]">Remarks:</span> {acting.item.summary.remarks}</div>
+                  )}
+                  {acting.item.summary?.quotation_remarks && (
+                    <div><span className="text-[var(--muted)]">Original request remarks:</span> {acting.item.summary.quotation_remarks}</div>
+                  )}
+                  {(acting.item.summary?.inherited_attachments || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1" data-testid="approval-inherited-attachments">
+                      <span className="text-[var(--muted)]">Quotation docs:</span>
+                      {acting.item.summary.inherited_attachments.map((a) => (
+                        <a key={a.id} href={`${process.env.REACT_APP_BACKEND_URL}/api/files/view?path=${encodeURIComponent(a.path)}`} target="_blank" rel="noreferrer" className="text-[10px] text-slate-800 hover:underline inline-flex items-center gap-1 border border-slate-300 bg-white px-1.5 py-0.5">
+                          📎 {a.filename}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Supporting attachments — visible for EVERY request type so the
                   approver can review bills / receipts / photos before deciding.
                   Previously this was tucked inside the payment-only block and

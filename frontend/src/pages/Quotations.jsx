@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { useFY } from "@/context/FYContext";
+import { fyForDate, fyOptions, FY_ALL } from "@/lib/fy";
 import { inr } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,8 +39,11 @@ const STATUS_LABEL = {
  * initiator can then raise a payment request against that QRN. Final payment
  * approval auto-creates an EXPENSE transaction in that center's ledger.
  */
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
 export default function Quotations() {
   const { user } = useAuth();
+  const { fy: headerFy } = useFY();
   const [quotations, setQuotations] = useState([]);
   const [payments, setPayments] = useState([]);
   const [centers, setCenters] = useState([]);
@@ -55,19 +60,42 @@ export default function Quotations() {
   // reuses the correct field set and endpoint.
   const [resubmitMode, setResubmitMode] = useState(null); // "quotation" | "payment"
   const [editNote, setEditNote] = useState("");
+  const [showIncomplete, setShowIncomplete] = useState(false);
+  // Admin / Accountant revised approval of the sanctioned amount
+  const [reviseFor, setReviseFor] = useState(null);
+  const [reviseForm, setReviseForm] = useState({ amount: "", reason: "" });
 
   const isPartner = user?.role === "partner";
+  // Only an Admin / Accountant may book a request into a Financial Year other than
+  // the one its own date falls in (same rule as Mess + Transactions).
+  const canPickFY = ["admin", "super_admin", "accountant"].includes(user?.role);
 
   const emptyQ = {
     center_id: "", category: "expense", description: "", vendor_name: "", vendor_id: "",
     estimated_amount: "", expected_delivery_date: "", purpose: "", work_order_id: "",
-    attachments: [],
+    date: todayStr(), financial_year: "", remarks: "", attachments: [],
   };
   const [qForm, setQForm] = useState(emptyQ);
-  // Work Orders for the selected center (reused from Batch Management; mandatory for expense quotations)
+  const [vendorPickerOpen, setVendorPickerOpen] = useState(false);
+  // FY suggested by the request date; the header FY is used as the prefill when the
+  // user is allowed to choose a different year.
+  const dateFY = fyForDate(qForm.date || todayStr());
+  const effectiveFY = canPickFY ? (qForm.financial_year || dateFY) : dateFY;
+  // Work Orders for the selected center (reused from Batch Management; mandatory on every quotation)
   const [workOrders, setWorkOrders] = useState([]);
   const [woLoading, setWoLoading] = useState(false);
   const [woPickerOpen, setWoPickerOpen] = useState(false);
+  // Only the Work Orders mapped to the chosen Financial Year (rows without an FY stay visible).
+  const woOptions = useMemo(
+    () => workOrders.filter((w) => !w.fy || !effectiveFY || w.fy === effectiveFY),
+    [workOrders, effectiveFY],
+  );
+  // Vendor Master only — active vendors authorised for the selected center.
+  const vendorOptions = useMemo(
+    () => vendors.filter((v) => v.active !== false
+      && (!(v.center_ids || []).length || !qForm.center_id || (v.center_ids || []).includes(qForm.center_id))),
+    [vendors, qForm.center_id],
+  );
   useEffect(() => {
     if (!openQ || !qForm.center_id) { setWorkOrders([]); return; }
     let cancelled = false;
@@ -80,7 +108,7 @@ export default function Quotations() {
   }, [openQ, qForm.center_id]);
   const [pForm, setPForm] = useState({
     actual_amount: "", payment_mode: "bank", payment_date: new Date().toISOString().slice(0, 10),
-    notes: "", txn_type_override: "", attachments: [],
+    notes: "", txn_type_override: "", attachments: [], remarks: "",
     payee_account_holder: "", payee_account_no: "", payee_ifsc: "", payee_bank_name: "",
     payee_upi_id: "", payee_proof_attachments: [],
     advance_request_id: "",
@@ -162,18 +190,36 @@ export default function Quotations() {
 
   const filtered = useMemo(() => {
     return quotations.filter((q) => (statusFilter === "all" || q.status === statusFilter)
+      && (!showIncomplete || q.mapping_complete === false)
       && (!urlQ || `${q.qrn || ""} ${q.vendor_name || ""} ${q.description || ""}`.toLowerCase().includes(urlQ)));
-  }, [quotations, statusFilter, urlQ]);
+  }, [quotations, statusFilter, urlQ, showIncomplete]);
+
+  const submitRevise = async () => {
+    if (!reviseFor) return;
+    if (!Number(reviseForm.amount) || Number(reviseForm.amount) <= 0) { toast.error("Revised amount daaliye"); return; }
+    if ((reviseForm.reason || "").trim().length < 5) { toast.error("Revision ka reason likhiye (min 5 akshar)"); return; }
+    setBusy(true);
+    try {
+      await api.post(`/quotations/${reviseFor.id}/revise-amount`, {
+        amount: parseFloat(reviseForm.amount), reason: reviseForm.reason.trim(),
+      });
+      toast.success("Approved amount revised");
+      setReviseFor(null);
+      load();
+    } catch (e) { toast.error(formatError(e)); }
+    finally { setBusy(false); }
+  };
 
   const submitQuotation = async () => {
-    if (!qForm.center_id || !qForm.description || !qForm.vendor_name || !qForm.estimated_amount) {
-      toast.error("Fill center, description, vendor and amount");
-      return;
+    if (!qForm.center_id) { toast.error("Center select kariye"); return; }
+    if (!qForm.work_order_id) { toast.error("Work Order select karna zaroori hai"); return; }
+    if (!qForm.vendor_id) { toast.error("Registered vendor select kariye — manual vendor entry band hai"); return; }
+    if (!qForm.estimated_amount || Number(qForm.estimated_amount) <= 0) { toast.error("Estimated amount daaliye"); return; }
+    if (!qForm.description.trim()) { toast.error("Description of item / service likhna zaroori hai"); return; }
+    if ((qForm.attachments || []).length === 0) {
+      toast.error("Kam se kam ek supporting document attach kariye (quotation / proforma invoice / estimate)"); return;
     }
-    if (qForm.category === "expense" && !qForm.work_order_id) {
-      toast.error("Select a Work Order for this expense quotation");
-      return;
-    }
+    if ((qForm.remarks || "").trim().length < 3) { toast.error("Remarks / justification likhna zaroori hai (min 3 akshar)"); return; }
     if (resubmitMode === "quotation" && (!editNote.trim() || editNote.trim().length < 3)) {
       toast.error("Edit note (kya change kiya as per remarks) required — min 3 chars");
       return;
@@ -183,12 +229,13 @@ export default function Quotations() {
       if (resubmitMode === "quotation" && qForm._resubmit_id) {
         await api.post(`/quotations/${qForm._resubmit_id}/resubmit`, {
           description: qForm.description,
-          vendor_id: qForm.vendor_id || null,
-          vendor_name: qForm.vendor_name,
+          vendor_id: qForm.vendor_id,
           estimated_amount: parseFloat(qForm.estimated_amount),
           expected_delivery_date: qForm.expected_delivery_date || null,
           purpose: qForm.purpose || null,
-          work_order_id: qForm.work_order_id || null,
+          work_order_id: qForm.work_order_id,
+          remarks: qForm.remarks.trim(),
+          financial_year: canPickFY && qForm.financial_year ? qForm.financial_year : null,
           attachments: qForm.attachments || [],
           edit_note: editNote.trim(),
         });
@@ -198,6 +245,8 @@ export default function Quotations() {
           ...qForm,
           estimated_amount: parseFloat(qForm.estimated_amount),
           expected_delivery_date: qForm.expected_delivery_date || null,
+          remarks: qForm.remarks.trim(),
+          financial_year: canPickFY && qForm.financial_year ? qForm.financial_year : null,
           attachments: qForm.attachments || [],
         });
         toast.success("Quotation raised — routing for approval");
@@ -220,19 +269,21 @@ export default function Quotations() {
       advs = data || [];
     } catch (_e) { advs = []; }
     setAdjustableAdvances(advs);
-    // Auto-prefill payee details from Vendor master if a linked vendor has bank/UPI on record.
+    // Verified bank details come from the Vendor Master record linked to the quotation.
     const v = q.vendor_id ? vendors.find((x) => x.id === q.vendor_id) : null;
+    const bank = q.vendor_bank || {};
     setPForm({
-      actual_amount: String(q.estimated_amount || ""),
-      payment_mode: v?.bank_account_no ? "bank" : "bank",
+      actual_amount: String(q.available_amount ?? q.approved_amount ?? q.estimated_amount ?? ""),
+      payment_mode: "bank",
       payment_date: new Date().toISOString().slice(0, 10),
       notes: "",
+      remarks: "",
       txn_type_override: "",
       attachments: [],
-      payee_account_holder: v?.account_holder_name || v?.name || "",
-      payee_account_no: v?.bank_account_no || "",
-      payee_ifsc: v?.ifsc || "",
-      payee_bank_name: v?.bank_name || "",
+      payee_account_holder: bank.account_holder_name || v?.account_holder_name || v?.name || "",
+      payee_account_no: bank.bank_account_no || v?.bank_account_no || "",
+      payee_ifsc: bank.ifsc || v?.ifsc || "",
+      payee_bank_name: bank.bank_name || v?.bank_name || "",
       payee_upi_id: "",
       payee_proof_attachments: [],
       advance_request_id: "",
@@ -242,6 +293,17 @@ export default function Quotations() {
 
   const submitPayment = async () => {
     if (!pForm.actual_amount) { toast.error("Enter actual amount"); return; }
+    const approved = Number(payQuotation?.approved_amount ?? payQuotation?.estimated_amount ?? 0);
+    if (approved > 0 && Number(pForm.actual_amount) > approved + 0.01) {
+      toast.error(`Amount approved quotation amount (₹${approved.toLocaleString("en-IN")}) se zyada hai — Admin/Accountant revised approval zaroori hai`);
+      return;
+    }
+    if ((pForm.remarks || "").trim().length < 3) {
+      toast.error("Payment remarks likhna zaroori hai (min 3 akshar)"); return;
+    }
+    if ((pForm.attachments || []).length === 0) {
+      toast.error("Payment proof / supporting document attach kariye (quotation ke attachments count nahi hote)"); return;
+    }
     const mode = (pForm.payment_mode || "").toLowerCase();
     const isAdvAdjust = mode === "advance_adjustment";
     // Advance-funded payments skip payee-detail validation (no fresh outflow).
@@ -284,6 +346,7 @@ export default function Quotations() {
           payment_mode: pForm.payment_mode || "bank",
           payment_date: pForm.payment_date || null,
           notes: pForm.notes || null,
+          remarks: pForm.remarks.trim(),
           txn_type_override: pForm.txn_type_override || null,
           attachments: pForm.attachments || [],
           payee_account_holder: pForm.payee_account_holder || null,
@@ -302,6 +365,7 @@ export default function Quotations() {
           payment_mode: pForm.payment_mode || "bank",
           payment_date: pForm.payment_date || null,
           notes: pForm.notes || null,
+          remarks: pForm.remarks.trim(),
           txn_type_override: pForm.txn_type_override || null,
           attachments: pForm.attachments || [],
           payee_account_holder: pForm.payee_account_holder || null,
@@ -344,6 +408,9 @@ export default function Quotations() {
       expected_delivery_date: q.expected_delivery_date || "",
       purpose: q.purpose || "", attachments: q.attachments || [],
       work_order_id: q.work_order_id || "",
+      date: q.date || String(q.created_at || "").slice(0, 10) || todayStr(),
+      financial_year: q.financial_year || "",
+      remarks: q.remarks || "",
       _resubmit_id: q.id,
     });
     setResubmitMode("quotation");
@@ -357,6 +424,7 @@ export default function Quotations() {
       payment_mode: p.payment_mode || "bank",
       payment_date: p.payment_date || new Date().toISOString().slice(0, 10),
       notes: p.notes || "",
+      remarks: p.remarks || "",
       txn_type_override: p.txn_type_override || "",
       attachments: p.attachments || [],
       payee_account_holder: p.payee_account_holder || "",
@@ -386,9 +454,26 @@ export default function Quotations() {
           </p>
         </div>
         {!isPartner && (
-          <Button onClick={() => setOpenQ(true)} className="rounded-none brand-btn" data-testid="quotation-add-btn">
-            <Plus size={16} className="mr-2" /> New Quotation
-          </Button>
+          <div className="flex items-center gap-2">
+            <a
+              href={`${process.env.REACT_APP_BACKEND_URL}/api/quotations/export.csv`}
+              className="inline-flex items-center gap-1 text-xs border border-[var(--border)] px-3 h-9 hover:bg-gray-50"
+              data-testid="quotation-export-btn"
+            >
+              <FileText size={14} /> Export CSV
+            </a>
+            <Button
+              onClick={() => {
+                setQForm({ ...emptyQ, financial_year: canPickFY && headerFy !== FY_ALL ? headerFy : "" });
+                setResubmitMode(null);
+                setEditNote("");
+                setOpenQ(true);
+              }}
+              className="rounded-none brand-btn" data-testid="quotation-add-btn"
+            >
+              <Plus size={16} className="mr-2" /> New Quotation
+            </Button>
+          </div>
         )}
       </div>
 
@@ -411,6 +496,14 @@ export default function Quotations() {
             {s === "all" ? "All" : STATUS_LABEL[s]?.text || s}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setShowIncomplete((v) => !v)}
+          className={`text-xs px-3 py-1 border rounded-none transition ${showIncomplete ? "bg-amber-600 text-white border-amber-600" : "border-amber-300 text-amber-800 hover:bg-amber-50"}`}
+          data-testid="quotation-filter-incomplete"
+        >
+          Needs Review (missing FY / WO / vendor / remarks)
+        </button>
       </div>
 
       {/* Table */}
@@ -424,6 +517,7 @@ export default function Quotations() {
             <thead>
               <tr className="border-b border-[var(--border)] overline bg-gray-50">
                 <th className="text-left p-3">QRN</th>
+                <th className="text-left p-3">FY</th>
                 <th className="text-left p-3">Center</th>
                 <th className="text-left p-3">Work Order</th>
                 <th className="text-left p-3">Vendor · Description</th>
@@ -443,7 +537,17 @@ export default function Quotations() {
                 const canDelete = user?.role === "admin" || (q.created_by === user?.id && q.status === "pending");
                 return (
                   <tr key={q.id} className="border-b border-[var(--border)] last:border-0" data-testid={`quotation-row-${q.id}`}>
-                    <td className="p-3 num font-mono text-xs">{q.qrn || <span className="text-[var(--muted)]">—</span>}</td>
+                    <td className="p-3 num font-mono text-xs">
+                      {q.qrn || <span className="text-[var(--muted)]">—</span>}
+                      {q.mapping_complete === false && (
+                        <div className="text-[9px] text-amber-800 bg-amber-50 border border-amber-300 px-1 mt-1 inline-block" data-testid={`q-needs-review-${q.id}`}>
+                          NEEDS REVIEW
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3 text-xs whitespace-nowrap" data-testid={`quotation-fy-${q.id}`}>
+                      {q.financial_year ? `FY ${q.financial_year}` : <span className="text-[var(--muted)]">—</span>}
+                    </td>
                     <td className="p-3">{q.center_name || <span className="text-[var(--muted)]">—</span>}</td>
                     <td className="p-3 whitespace-nowrap" data-testid={`quotation-wo-${q.id}`}>
                       {q.work_order_no
@@ -454,6 +558,8 @@ export default function Quotations() {
                       <div className="font-medium">{q.vendor_name}</div>
                       <div className="text-xs text-[var(--muted)] max-w-md truncate">{q.description}</div>
                       {q.purpose && <div className="text-[10px] text-[var(--muted)] mt-1">Purpose: {q.purpose}</div>}
+                      {q.remarks && <div className="text-[10px] text-slate-700 mt-1" data-testid={`q-remarks-${q.id}`}>Remarks: {q.remarks}</div>}
+                      {p?.remarks && <div className="text-[10px] text-blue-800 mt-1" data-testid={`p-remarks-${p.id}`}>Payment remarks: {p.remarks}</div>}
                       {q.status === "sent_back" && q.sent_back_reason && (
                         <div className="text-[10px] text-amber-900 bg-amber-50 border border-amber-300 px-2 py-1 mt-1" data-testid={`q-sentback-${q.id}`}>
                           ↩ Sent back by {q.sent_back_by_name || "Approver"}: &ldquo;{q.sent_back_reason}&rdquo;
@@ -606,6 +712,18 @@ export default function Quotations() {
                             <Pencil size={12} className="mr-1" /> Edit Payment &amp; Resubmit
                           </Button>
                         )}
+                        {(user?.role === "admin" || user?.role === "accountant")
+                          && ["approved", "payment_pending", "payment_sent_back"].includes(q.status) && (
+                          <Button
+                            size="sm" variant="outline"
+                            className="rounded-none text-xs border-indigo-300 text-indigo-800 hover:bg-indigo-50"
+                            onClick={() => { setReviseFor(q); setReviseForm({ amount: String(q.approved_amount ?? q.estimated_amount ?? ""), reason: "" }); }}
+                            data-testid={`quotation-revise-${q.id}`}
+                            title="Revise the approved amount"
+                          >
+                            Revise Amount
+                          </Button>
+                        )}
                         {canDelete && (
                           <Button size="sm" variant="outline" className="rounded-none h-8 px-2 text-[var(--danger)] hover:bg-red-50" onClick={() => deleteQuotation(q)} data-testid={`quotation-delete-${q.id}`}>
                             <Trash2 size={12} />
@@ -646,17 +764,41 @@ export default function Quotations() {
                 : "Vendor quotation with estimated amount — approval workflow will route this for sign-off."}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto pr-1">
             <div className="col-span-2">
-              <Label className="overline">Center</Label>
-              <Select value={qForm.center_id || ""} onValueChange={(v) => setQForm({ ...qForm, center_id: v, work_order_id: "" })}>
+              <Label className="overline">Financial Year <span className="text-red-600">*</span></Label>
+              <Select
+                value={effectiveFY}
+                onValueChange={(v) => setQForm({ ...qForm, financial_year: v, work_order_id: "" })}
+                disabled={!canPickFY}
+              >
+                <SelectTrigger className="rounded-none disabled:opacity-100 disabled:bg-gray-50" data-testid="q-fy">
+                  <SelectValue placeholder="Select financial year" />
+                </SelectTrigger>
+                <SelectContent>
+                  {fyOptions().filter((o) => o.value !== FY_ALL).map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}{o.value === dateFY ? " · request date" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="text-[10px] text-[var(--muted)] mt-1">
+                {canPickFY
+                  ? "Header ka FY prefill hai — zaroorat par change kar sakte hain."
+                  : "Request date ke FY par locked — sirf Admin / Accountant badal sakte hain."}
+              </div>
+            </div>
+            <div className="col-span-2">
+              <Label className="overline">Center <span className="text-red-600">*</span></Label>
+              <Select value={qForm.center_id || ""} onValueChange={(v) => setQForm({ ...qForm, center_id: v, work_order_id: "", vendor_id: "", vendor_name: "" })}>
                 <SelectTrigger className="rounded-none" data-testid="q-center"><SelectValue placeholder="Select center" /></SelectTrigger>
                 <SelectContent>{centers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="col-span-2">
               <Label className="overline">
-                Work Order {qForm.category === "expense" && <span className="text-red-600">*</span>}
+                Work Order <span className="text-red-600">*</span>
               </Label>
               {!qForm.center_id ? (
                 <div className="text-xs text-[var(--muted)] border border-dashed p-2 rounded-none" data-testid="q-wo-no-center">
@@ -671,7 +813,7 @@ export default function Quotations() {
                       data-testid="q-wo-trigger"
                     >
                       {(() => {
-                        const w = workOrders.find((x) => x.id === qForm.work_order_id);
+                        const w = woOptions.find((x) => x.id === qForm.work_order_id);
                         return w
                           ? `${w.wo_number}${w.scheme ? ` · ${w.scheme}` : ""}`
                           : (woLoading ? "Loading work orders…" : "Select work order");
@@ -683,9 +825,9 @@ export default function Quotations() {
                     <Command>
                       <CommandInput placeholder="Search WO number / scheme…" data-testid="q-wo-search" />
                       <CommandList>
-                        <CommandEmpty>No work orders for this center.</CommandEmpty>
+                        <CommandEmpty>No work orders for this center + financial year.</CommandEmpty>
                         <CommandGroup>
-                          {workOrders.map((w) => (
+                          {woOptions.map((w) => (
                             <CommandItem
                               key={w.id}
                               value={`${w.wo_number} ${w.scheme || ""}`}
@@ -706,14 +848,14 @@ export default function Quotations() {
                   </PopoverContent>
                 </Popover>
               )}
-              {qForm.center_id && !woLoading && workOrders.length === 0 && (
+              {qForm.center_id && !woLoading && woOptions.length === 0 && (
                 <div className="text-[10px] text-amber-700 mt-1" data-testid="q-wo-empty-hint">
-                  No Work Orders found for this center. Create one in Batch Management first.
+                  No Work Orders found for this center in {effectiveFY ? `FY ${effectiveFY}` : "this financial year"}. Create one in Batch Management first.
                 </div>
               )}
             </div>
             <div>
-              <Label className="overline">Category</Label>
+              <Label className="overline">Category <span className="text-red-600">*</span></Label>
               <Select value={qForm.category} onValueChange={(v) => setQForm({ ...qForm, category: v })}>
                 <SelectTrigger className="rounded-none" data-testid="q-category"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -724,49 +866,68 @@ export default function Quotations() {
               </Select>
             </div>
             <div>
-              <Label className="overline">Estimated Amount (₹)</Label>
+              <Label className="overline">Estimated Amount (₹) <span className="text-red-600">*</span></Label>
               <Input type="number" step="0.01" value={qForm.estimated_amount} onChange={(e) => setQForm({ ...qForm, estimated_amount: e.target.value })} className="rounded-none" data-testid="q-amount" />
             </div>
             <div className="col-span-2">
-              <Label className="overline">Vendor</Label>
-              <Select
-                value={qForm.vendor_id || "__manual"}
-                onValueChange={(v) => {
-                  if (v === "__manual") { setQForm({ ...qForm, vendor_id: "", vendor_name: "" }); return; }
-                  const ven = vendors.find((x) => x.id === v);
-                  setQForm({ ...qForm, vendor_id: v, vendor_name: ven?.name || "" });
-                }}
-              >
-                <SelectTrigger className="rounded-none" data-testid="q-vendor-select"><SelectValue placeholder="Pick a vendor or type manually" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__manual">— Type manually below —</SelectItem>
-                  {vendors.filter((v) => v.active !== false).map((v) => (
-                    <SelectItem key={v.id} value={v.id}>
-                      {v.name}{v.gst_number ? ` · GST ${v.gst_number}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="mt-2">
-                <Input
-                  value={qForm.vendor_name}
-                  onChange={(e) => setQForm({ ...qForm, vendor_name: e.target.value, vendor_id: "" })}
-                  placeholder="Or type vendor name here"
-                  className="rounded-none" data-testid="q-vendor"
-                />
-                {qForm.vendor_id && (() => {
-                  const ven = vendors.find((x) => x.id === qForm.vendor_id);
-                  return ven ? (
-                    <div className="text-[10px] text-[var(--muted)] mt-1 space-y-0.5">
-                      {ven.contact_person && <div>Contact: {ven.contact_person} {ven.mobile && `· ${ven.mobile}`}</div>}
-                      {ven.bank_name && <div>Bank: {ven.bank_name} · A/c {ven.bank_account_no || "—"} · {ven.ifsc || "—"}</div>}
-                    </div>
-                  ) : null;
-                })()}
-              </div>
+              <Label className="overline">Vendor <span className="text-red-600">*</span></Label>
+              <Popover open={vendorPickerOpen} onOpenChange={setVendorPickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button" variant="outline" role="combobox"
+                    className="w-full justify-between rounded-none font-normal"
+                    data-testid="q-vendor-trigger"
+                  >
+                    {(() => {
+                      const ven = vendorOptions.find((x) => x.id === qForm.vendor_id);
+                      return ven ? `${ven.name}${ven.gst_number ? ` · GST ${ven.gst_number}` : ""}` : "Select a registered vendor";
+                    })()}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="p-0 rounded-none" align="start" style={{ width: "var(--radix-popover-trigger-width)" }}>
+                  <Command>
+                    <CommandInput placeholder="Search vendor name / GST…" data-testid="q-vendor-search" />
+                    <CommandList>
+                      <CommandEmpty>No registered vendor for this center.</CommandEmpty>
+                      <CommandGroup>
+                        {vendorOptions.map((v) => (
+                          <CommandItem
+                            key={v.id}
+                            value={`${v.name} ${v.gst_number || ""} ${v.mobile || ""}`}
+                            onSelect={() => { setQForm((f) => ({ ...f, vendor_id: v.id, vendor_name: v.name })); setVendorPickerOpen(false); }}
+                            data-testid={`q-vendor-option-${v.id}`}
+                          >
+                            <Check className={`mr-2 h-4 w-4 ${qForm.vendor_id === v.id ? "opacity-100" : "opacity-0"}`} />
+                            <span className="flex-1">
+                              <span className="font-medium">{v.name}</span>
+                              {v.gst_number ? <span className="text-[var(--muted)]"> · GST {v.gst_number}</span> : null}
+                            </span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              {qForm.vendor_id ? (() => {
+                const ven = vendors.find((x) => x.id === qForm.vendor_id);
+                return ven ? (
+                  <div className="text-[10px] text-[var(--muted)] mt-1 space-y-0.5" data-testid="q-vendor-details">
+                    <div>Vendor ID: <span className="font-mono">{ven.id.slice(0, 8)}</span>{ven.pan_number ? ` · PAN ${ven.pan_number}` : ""}</div>
+                    {ven.contact_person && <div>Contact: {ven.contact_person} {ven.mobile && `· ${ven.mobile}`}</div>}
+                    {ven.bank_name && <div>Bank: {ven.bank_name} · A/c {ven.bank_account_no || "—"} · {ven.ifsc || "—"}</div>}
+                  </div>
+                ) : null;
+              })() : (
+                <div className="text-[10px] text-amber-700 mt-1" data-testid="q-vendor-hint">
+                  Manual vendor entry band hai. Vendor list me na ho to{" "}
+                  <Link to="/vendors" className="underline text-[var(--brand)]">Vendor Management</Link> se registration karwayein.
+                </div>
+              )}
             </div>
             <div className="col-span-2">
-              <Label className="overline">Description of Item / Service</Label>
+              <Label className="overline">Description of Item / Service <span className="text-red-600">*</span></Label>
               <Textarea rows={3} value={qForm.description} onChange={(e) => setQForm({ ...qForm, description: e.target.value })} className="rounded-none" data-testid="q-description" />
             </div>
             <div>
@@ -777,13 +938,26 @@ export default function Quotations() {
               <Label className="overline">Purpose / Justification</Label>
               <Input value={qForm.purpose} onChange={(e) => setQForm({ ...qForm, purpose: e.target.value })} className="rounded-none" placeholder="Why is this needed?" data-testid="q-purpose" />
             </div>
+            <div className="col-span-2">
+              <Label className="overline">Remarks / Justification <span className="text-red-600">*</span></Label>
+              <Textarea
+                rows={2} value={qForm.remarks}
+                onChange={(e) => setQForm({ ...qForm, remarks: e.target.value })}
+                className="rounded-none"
+                placeholder="e.g. Centre ki sewing machine kharab hai, 3 vendors se rate liye — yeh sabse kam hai"
+                data-testid="q-remarks"
+              />
+              <div className="text-[10px] text-[var(--muted)] mt-1">Har approver ko yeh remarks dikhega aur audit trail me save rahega.</div>
+            </div>
             {/* Attachments — vendor quotation PDF/image */}
             <div className="col-span-2 space-y-2">
-              <Label className="overline">Attachments (quotation PDF, vendor invoice, images)</Label>
+              <Label className="overline">
+                Attachments (vendor quotation, proforma invoice, estimate, images) <span className="text-red-600">*</span>
+              </Label>
               <input
-                type="file" accept="*/*" onChange={(e) => uploadAttachment(e, setQForm)}
+                type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" onChange={(e) => uploadAttachment(e, setQForm)}
                 disabled={uploading}
-                className="block w-full text-sm border border-[var(--border)] rounded-none p-2 bg-white disabled:opacity-60"
+                className={`block w-full text-sm border rounded-none p-2 bg-white disabled:opacity-60 ${(qForm.attachments || []).length ? "border-[var(--border)]" : "border-red-300 bg-red-50/40"}`}
                 data-testid="q-attach-input"
               />
               {(qForm.attachments || []).length > 0 && (
@@ -817,7 +991,7 @@ export default function Quotations() {
 
       {/* Payment dialog */}
       <Dialog open={openP} onOpenChange={(o) => { if (!o) { setOpenP(false); setPayQuotation(null); setResubmitMode(null); setEditNote(""); } }}>
-        <DialogContent className="rounded-none" data-testid="payment-form">
+        <DialogContent className="rounded-none max-w-2xl" data-testid="payment-form">
           <DialogHeader>
             <DialogTitle>{resubmitMode === "payment" ? "Edit & Resubmit Payment" : "Raise Payment Request"}</DialogTitle>
             <DialogDescription>
@@ -825,17 +999,59 @@ export default function Quotations() {
             </DialogDescription>
           </DialogHeader>
           {payQuotation && (
-            <div className="space-y-3">
-              <div className="text-xs bg-gray-50 border border-[var(--border)] p-3 space-y-1">
-                <div><span className="overline mr-2">Center</span>{payQuotation.center_name}</div>
-                <div><span className="overline mr-2">Vendor</span>{payQuotation.vendor_name}</div>
-                <div><span className="overline mr-2">Est. Amount</span>{inr(payQuotation.estimated_amount)}</div>
-                <div><span className="overline mr-2">Description</span>{payQuotation.description}</div>
+            <div className="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
+              {/* Auto-inherited from the approved quotation — locked, no re-keying */}
+              <div className="text-xs bg-gray-50 border border-[var(--border)] p-3 grid grid-cols-2 gap-x-4 gap-y-1" data-testid="p-inherited">
+                <div><span className="overline mr-2">QRN</span><span className="font-mono">{payQuotation.qrn || "—"}</span></div>
+                <div><span className="overline mr-2">Financial Year</span>{payQuotation.financial_year ? `FY ${payQuotation.financial_year}` : "—"}</div>
+                <div><span className="overline mr-2">Center</span>{payQuotation.center_name || "—"}</div>
+                <div><span className="overline mr-2">Work Order</span><span className="font-mono">{payQuotation.work_order_no || "—"}</span></div>
+                <div><span className="overline mr-2">Category</span><span className="capitalize">{payQuotation.category}</span></div>
+                <div><span className="overline mr-2">Vendor</span>{payQuotation.vendor_name}{payQuotation.vendor_id ? <span className="text-[var(--muted)]"> · ID {String(payQuotation.vendor_id).slice(0, 8)}</span> : null}</div>
+                <div className="col-span-2"><span className="overline mr-2">Description</span>{payQuotation.description}</div>
+                {payQuotation.expected_delivery_date && (
+                  <div><span className="overline mr-2">Expected Delivery</span>{payQuotation.expected_delivery_date}</div>
+                )}
+                {payQuotation.purpose && <div><span className="overline mr-2">Purpose</span>{payQuotation.purpose}</div>}
+                {payQuotation.remarks && (
+                  <div className="col-span-2"><span className="overline mr-2">Quotation Remarks</span>{payQuotation.remarks}</div>
+                )}
+                {(payQuotation.attachments || []).length > 0 && (
+                  <div className="col-span-2 flex flex-wrap gap-2 pt-1" data-testid="p-inherited-attachments">
+                    <span className="overline">Quotation Docs (inherited)</span>
+                    {payQuotation.attachments.map((a) => (
+                      <a key={a.id} href={`${process.env.REACT_APP_BACKEND_URL}/api/files/view?path=${encodeURIComponent(a.path)}`} target="_blank" rel="noreferrer" className="text-[10px] text-[var(--brand)] hover:underline inline-flex items-center gap-1 border border-[var(--border)] px-1.5 py-0.5">
+                        <Paperclip size={10} /> {a.filename}
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
+              {/* Payment position against the approved amount */}
+              <div className="grid grid-cols-4 gap-2 text-center" data-testid="p-amount-summary">
+                {[
+                  ["Approved", payQuotation.approved_amount ?? payQuotation.estimated_amount, "text-[var(--ink)]"],
+                  ["Already Paid", payQuotation.paid_amount_total || 0, "text-emerald-700"],
+                  ["In Approval", payQuotation.pending_payment_amount || 0, "text-amber-700"],
+                  ["Available", payQuotation.available_amount ?? payQuotation.estimated_amount, "text-blue-700"],
+                ].map(([label, val, cls]) => (
+                  <div key={label} className="border border-[var(--border)] p-2">
+                    <div className="overline text-[9px]">{label}</div>
+                    <div className={`num font-semibold text-sm ${cls}`}>{inr(val)}</div>
+                  </div>
+                ))}
+              </div>
+              {payQuotation.revised_amount ? (
+                <div className="text-[10px] text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-1" data-testid="p-revised-note">
+                  Approved amount revised to {inr(payQuotation.revised_amount)} by {payQuotation.revised_by_name || "Accounts"}
+                </div>
+              ) : null}
               <div>
-                <Label className="overline">Actual Amount to Pay (₹)</Label>
+                <Label className="overline">Requested Payment Amount (₹) <span className="text-red-600">*</span></Label>
                 <Input type="number" step="0.01" value={pForm.actual_amount} onChange={(e) => setPForm({ ...pForm, actual_amount: e.target.value })} className="rounded-none" data-testid="p-amount" />
-                <div className="text-[10px] text-[var(--muted)] mt-1">Editable — negotiated / discounted amount may differ from estimate.</div>
+                <div className="text-[10px] text-[var(--muted)] mt-1">
+                  Full ya partial — approved amount {inr(payQuotation.approved_amount ?? payQuotation.estimated_amount)} se zyada nahi ho sakta (iske liye Admin/Accountant revised approval chahiye).
+                </div>
               </div>
 
               {/* Phase-2: Adjust Against Advance — pick an open (released) advance to offset this payment */}
@@ -988,16 +1204,29 @@ export default function Quotations() {
               )}
 
               <div>
+                <Label className="overline">Payment Remarks / Justification <span className="text-red-600">*</span></Label>
+                <Textarea
+                  rows={2} value={pForm.remarks}
+                  onChange={(e) => setPForm({ ...pForm, remarks: e.target.value })}
+                  className="rounded-none"
+                  placeholder="e.g. Material deliver ho gaya, bill verify kiya — full payment release kar rahe hain"
+                  data-testid="p-remarks"
+                />
+                <div className="text-[10px] text-[var(--muted)] mt-1">Quotation ke remarks se alag — yeh payment ke liye naya justification hai.</div>
+              </div>
+              <div>
                 <Label className="overline">Notes (UTR / cheque no. / reference)</Label>
                 <Input value={pForm.notes} onChange={(e) => setPForm({ ...pForm, notes: e.target.value })} className="rounded-none" data-testid="p-notes" />
               </div>
               {/* Payment attachments — receipt, cheque photo, UTR screenshot */}
               <div className="space-y-2">
-                <Label className="overline">Attachments (receipt, cheque photo, bank slip)</Label>
+                <Label className="overline">
+                  Payment Proof / Supporting Document (bill, receipt, bank slip) <span className="text-red-600">*</span>
+                </Label>
                 <input
-                  type="file" accept="*/*" onChange={(e) => uploadAttachment(e, setPForm)}
+                  type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" onChange={(e) => uploadAttachment(e, setPForm)}
                   disabled={uploading}
-                  className="block w-full text-sm border border-[var(--border)] rounded-none p-2 bg-white disabled:opacity-60"
+                  className={`block w-full text-sm border rounded-none p-2 bg-white disabled:opacity-60 ${(pForm.attachments || []).length ? "border-[var(--border)]" : "border-red-300 bg-red-50/40"}`}
                   data-testid="p-attach-input"
                 />
                 {(pForm.attachments || []).length > 0 && (
@@ -1025,6 +1254,39 @@ export default function Quotations() {
             <Button variant="outline" className="rounded-none" onClick={() => { setOpenP(false); setPayQuotation(null); setResubmitMode(null); setEditNote(""); }}>Cancel</Button>
             <Button onClick={submitPayment} disabled={busy} className="rounded-none brand-btn" data-testid="p-submit">
               {busy ? "Saving…" : (resubmitMode === "payment" ? "Resubmit Payment" : "Raise Payment Request")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revised approval — Admin / Accountant only */}
+      <Dialog open={!!reviseFor} onOpenChange={(o) => { if (!o) setReviseFor(null); }}>
+        <DialogContent className="rounded-none max-w-md" data-testid="revise-amount-modal">
+          <DialogHeader>
+            <DialogTitle>Revise Approved Amount</DialogTitle>
+            <DialogDescription>
+              {reviseFor && <>QRN <b className="font-mono">{reviseFor.qrn}</b> · {reviseFor.vendor_name} · currently {inr(reviseFor.approved_amount ?? reviseFor.estimated_amount)}</>}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="overline">Revised Approved Amount (₹) <span className="text-red-600">*</span></Label>
+              <Input type="number" step="0.01" value={reviseForm.amount}
+                onChange={(e) => setReviseForm({ ...reviseForm, amount: e.target.value })}
+                className="rounded-none" data-testid="revise-amount-input" />
+            </div>
+            <div>
+              <Label className="overline">Reason <span className="text-red-600">*</span></Label>
+              <Textarea rows={2} value={reviseForm.reason}
+                onChange={(e) => setReviseForm({ ...reviseForm, reason: e.target.value })}
+                className="rounded-none" placeholder="e.g. Vendor ne GST add kiya, revised invoice ke hisaab se amount badhaya"
+                data-testid="revise-reason-input" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-none" onClick={() => setReviseFor(null)}>Cancel</Button>
+            <Button onClick={submitRevise} disabled={busy} className="rounded-none brand-btn" data-testid="revise-submit">
+              {busy ? "Saving…" : "Save Revised Approval"}
             </Button>
           </DialogFooter>
         </DialogContent>

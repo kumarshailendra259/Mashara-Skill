@@ -20,6 +20,7 @@ import { Plus, Wallet, Receipt, Search, X as XIcon } from "lucide-react";
 import ApprovalTimelineModal from "@/components/ApprovalTimelineModal";
 import AttachmentUploader from "@/components/AttachmentUploader";
 import { useFY } from "@/context/FYContext";
+import { fyForDate, fyOptions, FY_ALL } from "@/lib/fy";
 import FYSwitcher from "@/components/FYSwitcher";
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -55,12 +56,22 @@ export default function Advances() {
   const [form, setForm] = useState({
     purpose: "", category: "", amount: "", required_till: "",
     description: "", center_id: "", project_id: "", attachments: [],
+    // Mandatory Work Order + FY + remarks (same rule as Mess / Quotation)
+    work_order_id: "", financial_year: "", remarks: "",
     // Payee bank/UPI details — flow through to the Release dialog + auto-created txn
     preferred_payment_mode: "bank",
     payee_account_holder: "", payee_account_no: "", payee_ifsc: "", payee_bank_name: "",
     payee_upi_id: "",
     payee_proof_attachments: [],
   });
+  const canPickFY = ["admin", "super_admin", "accountant"].includes(user?.role);
+  const dateFY = fyForDate(new Date().toISOString().slice(0, 10));
+  const effectiveFY = canPickFY ? (form.financial_year || (fy !== FY_ALL ? fy : dateFY)) : dateFY;
+  const [workOrders, setWorkOrders] = useState([]);
+  const woOptions = useMemo(
+    () => workOrders.filter((w) => !w.fy || !effectiveFY || w.fy === effectiveFY),
+    [workOrders, effectiveFY],
+  );
   const [centers, setCenters] = useState([]);
   const [projects, setProjects] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -116,10 +127,23 @@ export default function Advances() {
       .catch(() => setBankAccounts([]));
   }, []);
 
+  // Work Orders of the selected center (mandatory link for every advance)
+  useEffect(() => {
+    if (!createOpen || !form.center_id) { setWorkOrders([]); return; }
+    let cancelled = false;
+    api.get("/work-orders", { params: { center_id: form.center_id, include_inactive: true } })
+      .then((r) => { if (!cancelled) setWorkOrders(r.data || []); })
+      .catch(() => { if (!cancelled) setWorkOrders([]); });
+    return () => { cancelled = true; };
+  }, [createOpen, form.center_id]);
+
   const create = async () => {
     if (!form.purpose.trim() || !Number(form.amount)) {
       toast.error("Purpose and Amount are required"); return;
     }
+    if (!form.center_id) { toast.error("Center select karna zaroori hai"); return; }
+    if (!form.work_order_id) { toast.error("Work Order select karna zaroori hai"); return; }
+    if ((form.remarks || "").trim().length < 3) { toast.error("Remarks / justification likhna zaroori hai (min 3 akshar)"); return; }
     // Payee validation — same rules as Payment Request:
     // bank/cheque → full bank details, upi → upi id, cash → no payee needed.
     const mode = (form.preferred_payment_mode || "").toLowerCase();
@@ -136,8 +160,10 @@ export default function Advances() {
     }
     setBusy(true);
     try {
-      const payload = { ...form, amount: Number(form.amount) };
-      if (!payload.center_id) delete payload.center_id;
+      const payload = {
+        ...form, amount: Number(form.amount), remarks: form.remarks.trim(),
+        financial_year: canPickFY && form.financial_year ? form.financial_year : null,
+      };
       if (!payload.project_id) delete payload.project_id;
       await api.post("/advance-requests", payload);
       toast.success("Advance request submitted for approval");
@@ -145,6 +171,7 @@ export default function Advances() {
       setForm({
         purpose: "", category: "", amount: "", required_till: "",
         description: "", center_id: "", project_id: "", attachments: [],
+        work_order_id: "", financial_year: "", remarks: "",
         preferred_payment_mode: "bank",
         payee_account_holder: "", payee_account_no: "", payee_ifsc: "", payee_bank_name: "",
         payee_upi_id: "",
@@ -176,6 +203,17 @@ export default function Advances() {
     if (bankAccounts.length > 0 && !releaseForm.bank_account_id) {
       toast.error("Please pick the Bank/Cash account this advance is being released from");
       return;
+    }
+    if ((releaseForm.remarks || "").trim().length < 3) {
+      toast.error("Release remarks likhna zaroori hai (min 3 akshar)"); return;
+    }
+    if (["bank", "upi", "cheque"].includes((releaseForm.payment_mode || "").toLowerCase())) {
+      if (!(releaseForm.transaction_ref || "").trim()) {
+        toast.error("Txn / UTR / cheque reference zaroori hai"); return;
+      }
+      if ((releaseForm.attachments || []).length === 0) {
+        toast.error("Payment proof (bank slip / receipt) attach kariye"); return;
+      }
     }
     try {
       await api.post(`/advance-requests/${detailRow.id}/release`, {
@@ -223,6 +261,9 @@ export default function Advances() {
     if (amt > (settleRow.balance_amount || 0) + 0.01) {
       toast.error(`Amount exceeds outstanding balance ₹${settleRow.balance_amount}`);
       return;
+    }
+    if ((settleForm.remarks || "").trim().length < 3) {
+      toast.error("Settlement remarks likhna zaroori hai (min 3 akshar)"); return;
     }
     try {
       const payload = { ...settleForm, amount: amt };
@@ -458,14 +499,51 @@ export default function Advances() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="overline">Center</Label>
-                <Select value={form.center_id || "__none"} onValueChange={(v) => setForm({ ...form, center_id: v === "__none" ? "" : v })}>
+                <Label className="overline">Financial Year <span className="text-red-600">*</span></Label>
+                <Select
+                  value={effectiveFY}
+                  onValueChange={(v) => setForm({ ...form, financial_year: v, work_order_id: "" })}
+                  disabled={!canPickFY}
+                >
+                  <SelectTrigger className="rounded-none disabled:opacity-100 disabled:bg-gray-50" data-testid="adv-fy"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {fyOptions().filter((o) => o.value !== FY_ALL).map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}{o.value === dateFY ? " · today" : ""}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!canPickFY && <div className="text-[10px] text-[var(--muted)] mt-1">Request date ke FY par locked.</div>}
+              </div>
+              <div>
+                <Label className="overline">Center <span className="text-red-600">*</span></Label>
+                <Select value={form.center_id || "__none"} onValueChange={(v) => setForm({ ...form, center_id: v === "__none" ? "" : v, work_order_id: "" })}>
                   <SelectTrigger className="rounded-none" data-testid="adv-center"><SelectValue placeholder="—" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none">— None —</SelectItem>
+                    <SelectItem value="__none">— Select center —</SelectItem>
                     {centers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+              </div>
+              <div>
+                <Label className="overline">Work Order <span className="text-red-600">*</span></Label>
+                <Select
+                  value={form.work_order_id || "__none"}
+                  onValueChange={(v) => setForm({ ...form, work_order_id: v === "__none" ? "" : v })}
+                  disabled={!form.center_id}
+                >
+                  <SelectTrigger className="rounded-none" data-testid="adv-work-order"><SelectValue placeholder="Select work order" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">— Select work order —</SelectItem>
+                    {woOptions.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {w.wo_number}{w.scheme ? ` · ${w.scheme}` : ""}{w.is_demo ? " (Placeholder)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {form.center_id && woOptions.length === 0 && (
+                  <div className="text-[10px] text-amber-700 mt-1" data-testid="adv-wo-empty">No Work Order for this center / FY — Batch Management me banaiye.</div>
+                )}
               </div>
               <div>
                 <Label className="overline">Project</Label>
@@ -477,6 +555,11 @@ export default function Advances() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div>
+              <Label className="overline">Remarks / Justification <span className="text-red-600">*</span></Label>
+              <Textarea value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} rows={2} className="rounded-none"
+                placeholder="e.g. Centre ke material purchase ke liye cash chahiye, bill baad me submit karenge" data-testid="adv-remarks" />
             </div>
             <div>
               <Label className="overline">Description / Justification</Label>
@@ -669,7 +752,7 @@ export default function Advances() {
                 <Input type="number" value={releaseForm.paid_amount} onChange={(e) => setReleaseForm({ ...releaseForm, paid_amount: e.target.value })} className="rounded-none num" data-testid="rel-amount" />
               </div>
               <div>
-                <Label className="overline">Txn / UTR Ref</Label>
+                <Label className="overline">Txn / UTR Ref {["bank", "upi", "cheque"].includes(releaseForm.payment_mode) && <span className="text-red-600">*</span>}</Label>
                 <Input value={releaseForm.transaction_ref} onChange={(e) => setReleaseForm({ ...releaseForm, transaction_ref: e.target.value })} className="rounded-none" data-testid="rel-txn" />
               </div>
             </div>
@@ -698,11 +781,13 @@ export default function Advances() {
               </div>
             )}
             <div>
-              <Label className="overline">Remarks</Label>
-              <Textarea value={releaseForm.remarks} onChange={(e) => setReleaseForm({ ...releaseForm, remarks: e.target.value })} rows={2} className="rounded-none" />
+              <Label className="overline">Remarks <span className="text-red-600">*</span></Label>
+              <Textarea value={releaseForm.remarks} onChange={(e) => setReleaseForm({ ...releaseForm, remarks: e.target.value })} rows={2} className="rounded-none" data-testid="rel-remarks" />
             </div>
             <div>
-              <Label className="overline">Payment Proof (bank slip / receipt)</Label>
+              <Label className="overline">
+                Payment Proof (bank slip / receipt) {["bank", "upi", "cheque"].includes(releaseForm.payment_mode) && <span className="text-red-600">*</span>}
+              </Label>
               <AttachmentUploader
                 attachments={releaseForm.attachments}
                 onChange={(atts) => setReleaseForm({ ...releaseForm, attachments: atts })}
@@ -787,7 +872,7 @@ export default function Advances() {
                 </div>
               )}
               <div>
-                <Label className="overline">Remarks</Label>
+                <Label className="overline">Remarks <span className="text-red-600">*</span></Label>
                 <Input value={settleForm.remarks}
                   onChange={(e) => setSettleForm({ ...settleForm, remarks: e.target.value })}
                   placeholder="Why this settlement was posted"

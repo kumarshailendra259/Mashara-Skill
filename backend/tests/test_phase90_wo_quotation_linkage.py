@@ -1,14 +1,23 @@
 """Phase 90 — Work Order linkage on Quotation -> Payment -> Transaction, txn WO filter, reports by_work_order."""
+import io
 import os
+import time
+
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL")
+if not BASE_URL:
+    for line in open("/app/frontend/.env"):
+        if line.startswith("REACT_APP_BACKEND_URL="):
+            BASE_URL = line.split("=", 1)[1].strip()
+BASE_URL = BASE_URL.rstrip("/")
 API = f"{BASE_URL}/api"
 CENTER_WITH_WO = "4d7fc745-c28c-4298-baab-58c63dbe8734"
 WO_ID = "6631bff3-9ec2-4662-8766-5c23aac63f0f"
 WO_NO = "WO-BG-SEED-01"
 DESC = "TEST_IT90 WO quote"
+REMARKS = "TEST_IT90 remarks for the approvers"
 
 
 def _login(email, password):
@@ -25,8 +34,33 @@ def admin():
 
 
 @pytest.fixture(scope="module")
+def vendor(admin):
+    """Vendor Master is now the only accepted vendor source — a global test vendor."""
+    r = admin.post(f"{API}/vendors", json={"name": f"TEST_V_IT90_{time.time_ns()}", "center_ids": [], "active": True})
+    assert r.status_code in (200, 201), r.text
+    v = r.json()
+    yield v
+    admin.delete(f"{API}/vendors/{v['id']}")
+
+
+@pytest.fixture(scope="module")
+def att(admin):
+    up = admin.post(f"{API}/files/upload", files={"file": ("TEST_IT90.pdf", io.BytesIO(b"%PDF-1.4 it90"), "application/pdf")})
+    assert up.status_code == 200, up.text
+    return up.json()
+
+
+@pytest.fixture(scope="module")
 def state():
     return {}
+
+
+def _quote_body(vendor, att, **over):
+    body = {"center_id": CENTER_WITH_WO, "category": "expense", "vendor_id": vendor["id"],
+            "estimated_amount": 10, "description": DESC, "work_order_id": WO_ID,
+            "remarks": REMARKS, "attachments": [att]}
+    body.update(over)
+    return {k: v for k, v in body.items() if v is not None}
 
 
 # --- Work Orders lookup by center
@@ -39,34 +73,27 @@ def test_work_orders_for_center(admin):
 
 # --- Quotation create validations
 class TestQuotationValidation:
-    def test_expense_without_wo_400(self, admin):
-        r = admin.post(f"{API}/quotations", json={"center_id": CENTER_WITH_WO, "category": "expense",
-                                                 "vendor_name": "TEST_V", "estimated_amount": 10, "description": DESC})
+    def test_expense_without_wo_400(self, admin, vendor, att):
+        r = admin.post(f"{API}/quotations", json=_quote_body(vendor, att, work_order_id=None))
         assert r.status_code == 400
         assert "Work Order" in r.json()["detail"]
 
-    def test_bogus_wo_400(self, admin):
-        r = admin.post(f"{API}/quotations", json={"center_id": CENTER_WITH_WO, "category": "expense",
-                                                 "vendor_name": "TEST_V", "estimated_amount": 10, "description": DESC,
-                                                 "work_order_id": "nope"})
+    def test_bogus_wo_400(self, admin, vendor, att):
+        r = admin.post(f"{API}/quotations", json=_quote_body(vendor, att, work_order_id="nope"))
         assert r.status_code == 400
 
-    def test_cross_center_wo_400(self, admin):
+    def test_cross_center_wo_400(self, admin, vendor, att):
         centers = admin.get(f"{API}/centers").json()
         other = next(c["id"] for c in centers if c["id"] != CENTER_WITH_WO)
-        r = admin.post(f"{API}/quotations", json={"center_id": other, "category": "expense",
-                                                 "vendor_name": "TEST_V", "estimated_amount": 10, "description": DESC,
-                                                 "work_order_id": WO_ID})
+        r = admin.post(f"{API}/quotations", json=_quote_body(vendor, att, center_id=other))
         assert r.status_code == 400
         assert "does not belong" in r.json()["detail"]
 
 
 # --- E2E: quotation (WO) -> approve -> payment -> approve -> expense txn carries WO
 class TestE2E:
-    def test_create_quotation(self, admin, state):
-        r = admin.post(f"{API}/quotations", json={"center_id": CENTER_WITH_WO, "category": "expense",
-                                                 "vendor_name": "TEST_V_IT90", "estimated_amount": 123,
-                                                 "description": DESC, "work_order_id": WO_ID})
+    def test_create_quotation(self, admin, state, vendor, att):
+        r = admin.post(f"{API}/quotations", json=_quote_body(vendor, att, estimated_amount=123))
         assert r.status_code == 200, r.text
         q = r.json()
         assert q["work_order_id"] == WO_ID and q["work_order_no"] == WO_NO
@@ -86,9 +113,10 @@ class TestE2E:
         assert q["status"] == "approved"
         assert q.get("qrn")
 
-    def test_raise_payment(self, admin, state):
+    def test_raise_payment(self, admin, state, att):
         r = admin.post(f"{API}/payments", json={"quotation_id": state["qid"], "actual_amount": 123,
-                                               "payment_mode": "cash"})
+                                               "payment_mode": "cash", "remarks": "TEST_IT90 payment remarks",
+                                               "attachments": [att]})
         assert r.status_code == 200, r.text
         p = r.json()
         assert p["work_order_id"] == WO_ID and p["work_order_no"] == WO_NO
