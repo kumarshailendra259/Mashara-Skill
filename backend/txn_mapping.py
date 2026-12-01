@@ -29,10 +29,10 @@ def resolve_fy(date_fy: Optional[str], requested: Optional[str], can_override: b
         if not FY_RE.match(requested) or requested not in valid:
             raise ValueError("Financial Year is not valid")
         if not can_override:
-            raise PermissionError("Only an Admin or Accountant can choose a Financial Year other than the one of the transaction date")
+            raise PermissionError("Only an Admin or Accountant can choose a Financial Year other than the one the date falls in")
         return requested, "manual"
     if not date_fy or date_fy not in valid:
-        raise ValueError("Financial Year could not be worked out from the transaction date")
+        raise ValueError("Financial Year could not be worked out from the date")
     return date_fy, "date"
 
 
@@ -88,6 +88,15 @@ def build(d: dict):
         if rows:
             await db.txn_mapping_audit.insert_many(rows)
 
+    def fy_for(date: Optional[str], asked: Optional[str], user: dict) -> tuple:
+        """(financial_year, source) for a record dated `date`; 400 / 403 when the year is not valid or not allowed."""
+        try:
+            return resolve_fy(d["fy_for_date"](date), asked, user.get("role") in FY_OVERRIDE_ROLES, valid_fys())
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
     async def check_manual(data: dict, user: dict, existing: Optional[dict] = None) -> dict:
         """Fields to save for a transaction entered or edited by a person; raises 400/403 when FY or Work Order is not valid."""
         center_id = data.get("center_id")
@@ -108,12 +117,7 @@ def build(d: dict):
         asked = data.get("financial_year")
         if existing and not asked and existing.get("fy_source") == "manual" and existing.get("date") == data.get("date"):
             asked = existing.get("financial_year")  # an edit that does not touch FY keeps the Accountant's choice
-        try:
-            fy, source = resolve_fy(d["fy_for_date"](data.get("date")), asked, user.get("role") in FY_OVERRIDE_ROLES, valid_fys())
-        except PermissionError as e:
-            raise HTTPException(403, str(e))
-        except ValueError as e:
-            raise HTTPException(400, str(e))
+        fy, source = fy_for(data.get("date"), asked, user)
         return {"financial_year": fy, "fy_source": source, "work_order_id": wo["id"], "work_order_no": wo.get("wo_number")}
 
     async def stamp(doc: dict) -> dict:
@@ -174,7 +178,7 @@ def build(d: dict):
                 x.get("paid_amount") if x.get("paid_amount") is not None else "", x.get("payment_mode") or "", x.get("transaction_ref") or "",
                 str(x.get("paid_at") or "")[:10], x.get("vendor_name") or x.get("payee_account_holder") or "", x.get("payment_status") or "",
                 x.get("status") or "pending", us.get(x.get("created_by"), ""), us.get(x.get("approved_by"), ""), us.get(x.get("created_by"), ""),
-                str(x.get("created_at") or "")[:10], x.get("rejected_reason") or x.get("approval_reason") or ""])
+                str(x.get("created_at") or "")[:10], x.get("remarks") or x.get("rejected_reason") or x.get("approval_reason") or ""])
         return [[safe_cell(c) for c in r] for r in out]
 
     async def export(query: dict, fmt: str) -> Response:
@@ -300,5 +304,5 @@ def build(d: dict):
         q = {"txn_id": txn_id} if txn_id else {}
         return await db.txn_mapping_audit.find(q, {"_id": 0}).sort("at", -1).to_list(max(1, min(limit, 1000)))
 
-    return {"router": router, "check_manual": check_manual, "stamp": stamp, "insert_one": insert_one, "insert_many": insert_many,
+    return {"router": router, "check_manual": check_manual, "fy_for": fy_for, "stamp": stamp, "insert_one": insert_one, "insert_many": insert_many,
             "enrich": enrich, "export": export, "missing_query": missing_query, "audit": audit}

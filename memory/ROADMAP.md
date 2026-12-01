@@ -1,7 +1,8 @@
 # Roadmap — Modular ERP (see PRD.md for older backlog)
 
 ## P0 — FY + Work Order mandatory (phase 2, requested by user 1 Dec 2026, NOT built)
-- Source forms: FY + Work Order fields and validation on payment requests / processing, advances + settlements, payroll, mess, vendor payments,
+- DONE in preview 1 Dec 2026 (needs redeploy): Mess goods receipt — Work Order + Remarks + FY mandatory and copied into the transaction. Mess payment approval after this change is not yet run end-to-end.
+- Source forms: FY + Work Order fields and validation on payment requests / processing, advances + settlements, payroll, vendor payments,
   purchases, partner settlements, milestone billing, invoices; inherit them into the generated transaction (today the transaction takes the center's Work Order).
 - Work-Order-wise split of one consolidated payment.
 - FY / Work Order filters on dashboards and reports; FY-wise and Work-Order-wise income-expense, Work Order P&L, center x FY, partner x Work Order settlement, project report.

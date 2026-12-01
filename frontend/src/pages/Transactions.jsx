@@ -851,6 +851,12 @@ export default function Transactions() {
                       <div className="overline text-[10px] text-slate-400 mb-1">{t("description")}</div>
                       <div className="text-sm text-slate-700">{drawer.description || "—"}</div>
                     </div>
+                    {drawer.remarks && (
+                      <div data-testid="drawer-remarks">
+                        <div className="overline text-[10px] text-slate-400 mb-1">Remarks</div>
+                        <div className="text-sm text-slate-700">{drawer.remarks}</div>
+                      </div>
+                    )}
                     {(drawer.items?.length || 0) > 0 && (
                       <div>
                         <div className="overline text-[10px] text-slate-400 mb-1">Items</div>

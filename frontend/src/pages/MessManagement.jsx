@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { api, formatError } from "@/lib/api";
 import { inr } from "@/lib/i18n";
 import { toBaseQty, toBaseFactor, compatibleUnits, isCompatible, displayLine } from "@/lib/units";
+import { fyForDate, fyOptions, FY_ALL } from "@/lib/fy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -945,6 +946,11 @@ function ReceiptsTab({ receipts, loading, canEntry, canApprove, canRegen, onCrea
                     {expanded === r.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                   </button>
                 </div>
+                {(r.work_order_no || r.financial_year || r.remarks) && (
+                  <div className="text-[11px] text-slate-600 mt-1" data-testid={`receipt-fywo-${r.id}`}>
+                    {[r.work_order_no && `Work Order: ${r.work_order_no}`, r.financial_year && `FY ${r.financial_year}`, r.remarks && `Remarks: ${r.remarks}`].filter(Boolean).join(" · ")}
+                  </div>
+                )}
                 {r.status === "pending" && (
                   <div className="flex items-center gap-1.5 mt-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 w-fit" data-testid={`pending-with-${r.id}`}>
                     <Clock size={12} /> <span className="font-semibold">Pending with:</span> {pendingWithText(r)}
@@ -1186,7 +1192,10 @@ const num = (v) => Number(v) || 0;
 const newReceiptLine = () => ({ item_id: "", qty: "", unit: "", unit_price: "", discount: 0, tax: 0, gst_rate: "0", hsn_sac: "", accepted_qty: "", rejected_qty: 0 });
 
 function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose, onSaved }) {
-  const [f, setF] = useState({ center_id: centerId || "", supplier_id: "", supplier_name: "", invoice_no: "", invoice_date: todayStr(), work_order_id: "", work_order_no: "", remarks: "", attachments: [] });
+  const [f, setF] = useState({ center_id: centerId || "", supplier_id: "", supplier_name: "", invoice_no: "", invoice_date: todayStr(), work_order_id: "", work_order_no: "", financial_year: "", remarks: "", attachments: [] });
+  const { user } = useAuth();
+  const canPickFY = ["admin", "super_admin", "accountant"].includes(user?.role);
+  const dateFY = fyForDate(f.invoice_date);
   const [lines, setLines] = useState(() => {
     if (prefillItemId) {
       const it = items.find((x) => x.id === prefillItemId);
@@ -1261,6 +1270,9 @@ function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose
     if (!f.center_id) { toast.error("Select a center"); return; }
     if (!f.invoice_no.trim()) { toast.error("Invoice number required"); return; }
     if (!f.supplier_id) { toast.error("Select a supplier from the vendor list"); return; }
+    if (!f.work_order_id) { toast.error("Work Order select karna zaroori hai"); return; }
+    if (!dateFY) { toast.error("Invoice date sahi chunein — Financial Year usi se nikalta hai"); return; }
+    if ((f.remarks || "").trim().length < 3) { toast.error("Remarks likhna zaroori hai (kam se kam 3 akshar)"); return; }
     const clean = lines.filter((l) => l.item_id && Number(l.qty) > 0).map((l) => ({
       item_id: l.item_id, qty: Number(l.qty), unit: l.unit, unit_price: Number(l.unit_price || 0),
       discount: Number(l.discount || 0), tax: 0,
@@ -1278,7 +1290,7 @@ function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose
     }
     if (!(f.attachments || []).length) { toast.error("Bill attach karna zaroori hai (PDF/Image)"); return; }
     setBusy(true);
-    try { await api.post("/mess/receipts", { ...f, lines: clean }); toast.success("Goods receipt created — routed to approval workflow"); onSaved(); }
+    try { await api.post("/mess/receipts", { ...f, remarks: f.remarks.trim(), financial_year: canPickFY && f.financial_year ? f.financial_year : null, lines: clean }); toast.success("Goods receipt created — routed to approval workflow"); onSaved(); }
     catch (e) { toast.error(formatError(e)); } finally { setBusy(false); }
   };
 
@@ -1302,11 +1314,11 @@ function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose
           {/* Top fields */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div><Label>Center</Label>
-              <select value={f.center_id} onChange={(e) => setF({ ...f, center_id: e.target.value })} className={inputCls} data-testid="receipt-center"><option value="">Select Center</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+              <select value={f.center_id} onChange={(e) => setF({ ...f, center_id: e.target.value, work_order_id: "", work_order_no: "" })} className={inputCls} data-testid="receipt-center"><option value="">Select Center</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
             <div><Label>Invoice No</Label><Input value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} placeholder="Enter invoice no." className="rounded-lg h-9" data-testid="receipt-invoice" /></div>
-            <div><Label>Invoice Date</Label><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} className="rounded-lg h-9" data-testid="receipt-date" /></div>
+            <div><Label>Invoice Date</Label><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value, financial_year: "" })} className="rounded-lg h-9" data-testid="receipt-date" /></div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div><Label>Supplier</Label>
               <select value={f.supplier_id} onChange={(e) => pickVendor(e.target.value)} className={inputCls} data-testid="receipt-supplier">
                 <option value="">Select Supplier</option>
@@ -1314,7 +1326,7 @@ function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose
               </select>
               {vendors.length === 0 && <div className="text-[11px] text-amber-600 mt-1">No vendors found — add suppliers in Procurement → Vendors.</div>}
             </div>
-            <div><Label>Work Order <span className="text-slate-400 normal-case">(center-wise)</span></Label>
+            <div><Label>Work Order <span className="text-rose-500">*</span> <span className="text-slate-400 normal-case">(center-wise)</span></Label>
               <select
                 value={f.work_order_id}
                 onChange={(e) => { const wo = workOrders.find((w) => w.id === e.target.value); setF({ ...f, work_order_id: e.target.value, work_order_no: wo?.wo_number || "" }); }}
@@ -1323,12 +1335,20 @@ function ReceiptDialog({ items, units, centers, centerId, prefillItemId, onClose
                 disabled={!f.center_id}
               >
                 <option value="">{f.center_id ? "Select Work Order" : "Pehle center chunein"}</option>
-                {workOrders.map((w) => <option key={w.id} value={w.id}>{w.wo_number}{w.effective_status && w.effective_status !== "active" ? ` (${w.effective_status})` : ""}</option>)}
+                {workOrders.map((w) => <option key={w.id} value={w.id}>{w.wo_number}{w.scheme || w.project_name ? ` · ${w.scheme || w.project_name}` : ""}{w.fy ? ` · FY ${w.fy}` : ""}{w.is_demo ? " (Placeholder)" : ""}{w.effective_status && w.effective_status !== "active" ? ` (${w.effective_status})` : ""}</option>)}
               </select>
+            </div>
+            <div><Label>Financial Year <span className="text-rose-500">*</span></Label>
+              <select value={f.financial_year || dateFY} disabled={!canPickFY} className={`${inputCls} disabled:bg-slate-50 disabled:text-slate-600`} data-testid="receipt-fy"
+                onChange={(e) => setF({ ...f, financial_year: e.target.value === dateFY ? "" : e.target.value })}>
+                {!dateFY && <option value="">Invoice date chunein</option>}
+                {fyOptions().filter((o) => o.value !== FY_ALL).map((o) => <option key={o.value} value={o.value}>{o.label}{o.value === dateFY ? " (invoice date ke hisaab se)" : ""}</option>)}
+              </select>
+              {!canPickFY && <div className="text-[10px] text-slate-400 mt-1">Invoice date se apne aap. Sirf Admin / Accountant badal sakte hain.</div>}
             </div>
           </div>
           <div>
-            <Label>Remarks <span className="text-slate-400 normal-case">(approver ke liye — optional)</span></Label>
+            <Label>Remarks <span className="text-rose-500">*</span> <span className="text-slate-400 normal-case">(approver ke liye — transaction me bhi jaata hai)</span></Label>
             <textarea
               value={f.remarks}
               onChange={(e) => setF({ ...f, remarks: e.target.value })}

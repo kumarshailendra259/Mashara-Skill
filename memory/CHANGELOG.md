@@ -226,3 +226,29 @@ Left in preview: 6 `txn_mapping_audit` rows from test transactions that were del
   6 auto-fillable (center has one real Work Order), 11 need a manual choice (2+ Work Orders), 137 on centers with no real Work Order
   (16 of 24 centers have none). 5 rows sit on a DEMO Work Order. A "Head Office" center already exists. 2 accountants, 2 admins.
 - Old rows are not blocked from approve / pay; they are only asked for Center + Work Order when someone edits them.
+
+
+### Mess goods receipt: Work Order + Remarks + Financial Year mandatory, carried into the transaction (1 Dec 2026, preview only)
+Request: "work order, remarks aur FY ko mandatory kare jo transaction me bhi add hona chahiye".
+- `server.py` `mess_create_receipt`: refuses (400) a receipt with no Work Order, a Work Order that does not exist or belongs to another
+  center, remarks shorter than 3 characters, or an invoice date that is not a date. FY comes from the invoice date via
+  `_txn_map["fy_for"]` (new in `txn_mapping.py`); another FY is accepted only from Admin / Accountant (403 otherwise). Receipt stores
+  `financial_year`, `fy_source`, `work_order_id`, `work_order_no`, `remarks`.
+- `_mess_post_receipt` (receipt approval -> expense transaction) copies FY, fy_source, Work Order and remarks. `TransactionOut` has `remarks`.
+  Payment approval code is unchanged (it only sets center / partner / paid fields on the same transaction).
+- Receipts created before this (no Work Order / remarks / FY) still approve: the transaction gets the FY of the invoice date and the center's Work Order.
+- `MessManagement.jsx` ReceiptDialog: Work Order (required), Financial Year (`receipt-fy`, locked unless Admin / Accountant, follows the
+  invoice date), Remarks (required); receipt card shows `receipt-fywo-{id}`. `Transactions.jsx`: detail drawer shows `drawer-remarks`;
+  export "Remarks" column now prefers the transaction's remarks.
+- Checked: API refusals, center manager + admin create, FY rule (center manager 403, admin manual year), form in the browser as admin and
+  as center manager, approval -> transaction (FY / Work Order / remarks) in table, drawer and export, old pending receipt approval, stock.
+  `tests/test_mess_receipt_mapping.py` (new, 9) + `tests/test_txn_mapping.py` (25) pass; `test_mess_payment_partner_fix.py` and
+  `test_mess_unit_engine.py` payloads updated, their receipt tests pass (8).
+- NOT run: payment approval end-to-end after the change (`test_raise_and_approve_payment_marks_same_txn_paid` debits the only bank account
+  in preview, "Mashara Utkarsh Current A/C- 1140" — do not run it without the user's OK); accountant login on the Mess form; testing agent.
+- `tests/test_mess_module.py` and `tests/test_mess_phase2_approval.py` are stale (their receipts have no attachment, Work Order or remarks) — not updated.
+- Hazard seen while testing: a receipt whose attachment dict has no `id` (only possible through the API, the form always uploads) makes a
+  transaction that `GET /transactions` silently skips ("Skipping unserializable transaction" in the log).
+- Left in preview: 5 TEST-MESSFY receipts + 1 stock row + ledger rows on a deleted test center, user `test_messfy_cm@x.com` (deactivated),
+  ~100 notifications; from pytest on TEST_iter28_C_5f3eac: a "DEMO Work Order", receipt TEST-IT89-* (approved, Rs 500 transaction, +10 kg rice), 3 rejected receipts.
+

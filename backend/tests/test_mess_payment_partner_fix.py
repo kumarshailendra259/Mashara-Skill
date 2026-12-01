@@ -37,6 +37,11 @@ def state():
     return {}
 
 
+REMARKS = "TEST_IT89 weekly ration"
+_FY_START = _date.today().year if _date.today().month >= 4 else _date.today().year - 1
+DATE_FY = f"{_FY_START}-{str(_FY_START + 1)[-2:]}"
+
+
 def _txns_for_receipt(admin, rid):
     rows = admin.get(f"{API}/transactions").json()
     return [t for t in rows if t.get("mess_receipt_id") == rid]
@@ -49,9 +54,12 @@ class TestMessBillToPayment:
                         files={"file": ("TEST_bill.pdf", io.BytesIO(b"%PDF-1.4 test bill"), "application/pdf")})
         assert up.status_code == 200, up.text
         inv = f"TEST-IT89-{int(time.time()*1000)}"
+        wo = admin.get(f"{API}/work-orders", params={"center_id": CENTER_ID, "include_inactive": True, "ensure_demo": True}).json()[0]
+        state["wo"] = wo
         r = admin.post(f"{API}/mess/receipts", json={
             "center_id": CENTER_ID, "supplier_name": "TEST_Sup_IT89", "invoice_no": inv,
             "invoice_date": TODAY, "attachments": [up.json()],
+            "work_order_id": wo["id"], "remarks": REMARKS,
             "lines": [{"item_id": RICE_ITEM_ID, "qty": 10, "unit": "kg", "unit_price": 50,
                        "accepted_qty": 10, "rejected_qty": 0}]})
         assert r.status_code == 200, r.text
@@ -89,6 +97,8 @@ class TestMessBillToPayment:
         assert t["payment_status"] == "unpaid"
         assert float(t["paid_amount"]) == 0
         assert float(t["balance"]) == state["amount"]
+        assert (t["financial_year"], t["work_order_id"], t["work_order_no"], t["remarks"]) == (
+            DATE_FY, state["wo"]["id"], state["wo"]["wo_number"], REMARKS)
 
     def test_payment_status_filter_unpaid(self, admin, state):
         rows = admin.get(f"{API}/transactions", params={"payment_status": "unpaid"}).json()
@@ -136,6 +146,7 @@ class TestMessBillToPayment:
         assert float(t["balance"]) == 0
         assert float(t["paid_amount"]) == state["amount"]
         assert t["partner_id"] == partner_id
+        assert (t["financial_year"], t["work_order_id"], t["remarks"]) == (DATE_FY, state["wo"]["id"], REMARKS)
         # No mess_payment-sourced txn
         alltx = admin.get(f"{API}/transactions").json()
         assert not [x for x in alltx if x.get("source") == "mess_payment" and state["amount"] == x.get("amount")

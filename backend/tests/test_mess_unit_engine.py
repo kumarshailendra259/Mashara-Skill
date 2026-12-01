@@ -62,12 +62,15 @@ def ctx(s):
     vendors = s.get(f"{API}/vendors").json()
     centers = s.get(f"{API}/centers").json()
     centers = centers if isinstance(centers, list) else centers.get("centers", [])
-    return {"items": items, "vendor": vendors[0], "center": "668de8a2-1a5a-44cc-9553-25d64befd16a"}
+    center = "668de8a2-1a5a-44cc-9553-25d64befd16a"
+    wo = s.get(f"{API}/work-orders", params={"center_id": center, "include_inactive": True, "ensure_demo": True}).json()[0]
+    return {"items": items, "vendor": vendors[0], "center": center, "wo": wo["id"]}
 
 
 def _receipt(ctx, inv, lines, att=True):
     return {"center_id": ctx["center"], "invoice_no": inv, "invoice_date": "2026-01-15",
             "supplier_id": ctx["vendor"]["id"], "supplier_name": ctx["vendor"]["name"],
+            "work_order_id": ctx["wo"], "remarks": "TEST_UE unit check",
             "lines": lines, "attachments": [{"filename": "b.png", "url": "/x"}] if att else []}
 
 
