@@ -3227,3 +3227,4 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 
 - 29 Nov 2026: security audit run (read-only). 1 high + 2 medium findings open, none fixed yet — see ROADMAP.md.
 - 30 Nov 2026: SEC-001 (uploaded file runs in reviewer's session) fixed in preview via `backend/stored_files.py`; awaiting redeploy. SEC-002 / SEC-003 still open.
+- 1 Dec 2026: FY + Work Order mandatory on transactions — phase 1 built in preview (`backend/txn_mapping.py`, Transactions page). Phase 2 (source forms, split payments, reports) not built — see ROADMAP.md / CHANGELOG.md.

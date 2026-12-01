@@ -1,5 +1,13 @@
 # Roadmap — Modular ERP (see PRD.md for older backlog)
 
+## P0 — FY + Work Order mandatory (phase 2, requested by user 1 Dec 2026, NOT built)
+- Source forms: FY + Work Order fields and validation on payment requests / processing, advances + settlements, payroll, mess, vendor payments,
+  purchases, partner settlements, milestone billing, invoices; inherit them into the generated transaction (today the transaction takes the center's Work Order).
+- Work-Order-wise split of one consolidated payment.
+- FY / Work Order filters on dashboards and reports; FY-wise and Work-Order-wise income-expense, Work Order P&L, center x FY, partner x Work Order settlement, project report.
+- PDF export; FY filter by recorded year instead of date; exports of other finance screens.
+- Run the system-made flows end-to-end on TEST records; get the production transaction survey before the user presses "Fill these now" there.
+
 ## P0 — Security audit findings (29 Nov 2026, read-only audit; SEC-001 fixed in preview; SEC-002 / SEC-003 open)
 - SEC-001 HIGH — FIXED IN PREVIEW 30 Nov 2026 (needs redeploy; user to eyeball one PDF bill preview; upload type limit still a user decision). Was: uploaded files are stored with the uploader's content type and served inline by `/api/files/view` (`server.py` ~2058 upload, ~2208 view) -> an HTML/SVG "attachment" runs script in the reviewer's session. Fix: content-type allowlist, `Content-Disposition: attachment`, `nosniff`, CSP.
 - SEC-002 MEDIUM: user text used as raw `$regex` in many search routes (`server.py` ~6364, 10364, 19202, 19978, 20208, 21094-21103, 21466, 22191 ...) -> a crafted search can hang the server. Fix: `re.escape` + length cap (as `erp_modules.py:449` already does).

@@ -1,0 +1,38 @@
+{
+  "summary": "Verified Phase 1 FY + Work Order on transactions. 31/31 custom API tests pass (test_fywo_phase1_api.py) and 22/22 pure-function tests pass (test_txn_mapping.py). Covered manual create refusals (no center / no WO for expense+income+investment / unknown WO / foreign-center WO / invalid FY), FY-from-date incl. 31 Mar & 1 Apr boundary, admin FY override success + manager FY override 403, center-restricted manager 403 on foreign center, edit keeps manual FY when FY+date untouched + re-derives on date change + writes audit, mapping/summary (admin ok, manager 403), mapping/auto dry-run numbers equal summary, mapping/bulk skips (foreign-center WO, real WO already present, invalid FY, empty body), system-generated path (txn with source + center but no WO auto-creates a DEMO WO with is_demo=True and summary placeholder_wo increments), backfill dry-run skips manual-FY rows, CSV export has exactly 31 columns incl. 'Financial Year', 'Work Order Number', 'Work Order Name', 'Work Order Financial Year' and quotes a '=' description, CSV import refuses rows without center or with unknown WO (no new center created) and accepts valid row. UI check as admin: /transactions table column order is Date, Transaction, FINANCIAL YEAR (FY), ORGANIZATION, WORK ORDER, Amount, Allocation, Status, Actions; 'Missing Work Order' red badge shows on rows with no WO; filter-missing menu lists all 4 options; FY / Work Order Review dialog opens, shows counts (Financial Year missing 20, Work Order missing 1160, Placeholder 0) and latest-mapping changes; New Transaction dialog FY is pre-filled from the date ('FY 2026-27 (date ke hisaab se)'), Center is marked required and the Work Order picker says 'Pehle Center select karein'. DB baseline preserved: counts before and after match exactly (transactions 1163, work-orders 5, centers 213, batches 353, payroll 3419, reimbursements 78).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/transactions/mapping/summary", "issue": "The 4 legacy DEMO Work Orders (wo_number='DEMO Work Order', created before this phase) do NOT carry is_demo:true, so placeholder_wo is 0 and transactions sitting on them show up as a normal Work Order instead of 'Placeholder'. demo_ids() in txn_mapping.py uses only {is_demo:true}. Fix: one-liner migration (set is_demo=true where wo_number='DEMO Work Order' and is_demo is missing) OR also match wo_number in demo_ids()."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_fywo_phase1_api.py",
+    "/app/backend/tests/test_txn_mapping.py",
+    "/app/test_reports/pytest/fywo_phase1.xml"
+  ],
+  "action_items": [
+    "Minor: backfill is_demo=true for the 4 legacy 'DEMO Work Order' rows so mapping/summary.placeholder_wo and the UI 'Placeholder' badge are accurate for pre-phase placeholders (alternatively, extend txn_mapping.demo_ids() to also match wo_number='DEMO Work Order')."
+  ],
+  "critical_code_review_comments": [
+    "server.py remains a 29,763-line monolith — flagged previously, still outstanding.",
+    "txn_mapping.demo_ids() relies solely on {is_demo:true}; legacy placeholders created before is_demo was introduced are invisible to the review/bulk placeholder-replace logic.",
+    "In check_manual(), FY 'kept' behaviour requires existing.fy_source=='manual' AND existing.date==update.date AND no FY in the body — this correctly preserves a manual FY only when neither date nor FY are touched; the tests confirm the re-derive path triggers as soon as the date changes.",
+    "stamp() is called by both _txn_insert_one and _txn_insert_many wrappers, keeping FY/Work Order stamping centralized for all system-generated rows."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_fywo_phase1_api.py (new)"
+  ],
+  "success_rate": {"backend": "100% (31/31 custom + 22/22 pure-function)", "frontend": "100% of UI assertions executed"},
+  "test_credentials": "Super admin admin@finance.app / Admin@123; one ephemeral TEST_FYWO_mgr_<rand>@x.com manager created and deleted in cleanup. No other accounts touched.",
+  "seed_data_creation": "All records created in this run are prefixed TEST_FYWO_<run-tag>_ (1 company, 1 partner, 1 project, 3 centers, 3 real work orders, ~15 transactions, 1 manager user, 1 auto-created DEMO work order on center C). Teardown deletes every one of them by id; final DB counts match the pre-run baseline exactly.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Not retested at API level (deliberate — customer-data safety): the live system-generated flows PATCH /payroll/{pid}/pay, POST /payroll-batches/{batch_id}/pay|/reopen, PATCH /reimbursements/{rid}/pay, POST /advance-requests/{aid}/release|/settle, POST /approvals/act, PATCH /batch-payments/{pid}/receive, PATCH /fooding-entries/{fid}/receive, mess receipt posting, POST /batches/regenerate-missing-milestone-txns (dry-run only). The stamping path they all share (_txn_insert_one -> txn_mapping.stamp) is exercised indirectly by TestSystemGeneratedStamp. The UI bulk Assign widget (bulk-assign-fy/bulk-assign-work-order/bulk-assign-apply), the Stock quick-add center requirement and the center-restricted user's CSV/XLSX export scoping were NOT exercised through Playwright; they are good candidates for the next iteration. Legacy placeholder issue above should be fixed first so the 'Placeholder Work Order' bucket counts correctly in tests.",
+  "rca of the issue": "Legacy DEMO Work Orders miss the is_demo flag because they were created by an earlier revision of _ensure_demo_work_order that did not persist is_demo:true. The new filter uses only that flag, so pre-phase placeholders slip through. Reproduction: GET /api/work-orders returns 4 docs with wo_number='DEMO Work Order' and no is_demo field; /api/transactions/mapping/summary returns placeholder_wo=0. Mitigation: `await db.work_orders.update_many({'wo_number':'DEMO Work Order', 'is_demo': {'$exists': False}}, {'$set': {'is_demo': True}})` as a one-off backfill, OR change demo_ids() to `db.work_orders.distinct('id', {'$or':[{'is_demo':True},{'wo_number':'DEMO Work Order'}]})`."
+}

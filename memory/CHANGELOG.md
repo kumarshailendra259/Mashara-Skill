@@ -185,3 +185,44 @@ Left in preview: 5 files named `TEST_SEC001_*` uploaded by test_center_manager (
 Unverified side note: `POST /api/me/staff-profile/photo` stores under `/api/objects/...`, which no route serves (404), and trusts a claimed
 `image/*` type — no exposure today; if a serving route is ever added it must use `stored_file_response`.
 
+## Mandatory Financial Year + Work Order on transactions — PHASE 1 (1 Dec 2026) — IN PREVIEW, NOT DEPLOYED
+User choices: DEMO Work Order placeholder stays but is marked; Center mandatory on every entry (head-office spend goes on a "Head Office"
+center the user creates); records already pending may still be approved / paid as before; only Admin + Accountant may change the suggested FY;
+user also asked for a filter to find rows without FY / Work Order.
+
+Built
+- `backend/txn_mapping.py` (wired at the bottom of `server.py` into `_txn_map`): `resolve_fy`, `check_manual` (center + Work Order of that
+  center + valid FY; center must be in the user's scope), `stamp` / `insert_one` / `insert_many`, `enrich`, `export`, `missing_query`,
+  routes `/api/transactions/mapping/summary|auto|bulk|audit` (admin + accountant). Audit collection: `txn_mapping_audit` (append-only).
+- `server.py`: `TransactionIn.financial_year`; `TransactionOut.work_order_name / work_order_fy / work_order_is_demo / fy_source`;
+  `_txn_list_query` shared by `GET /transactions` (+ `missing=fy|wo|any|placeholder`) and `GET|POST /transactions/export?format=csv|xlsx`
+  (31 columns, all matching rows, formula-safe); create / edit / CSV import go through `check_manual` (all types incl. investment);
+  17 `insert_one` + 1 `insert_many` system-made sites now call `_txn_insert_one / _txn_insert_many`; `backfill-financial-year` skips
+  `fy_source == "manual"`; `WorkOrderOut.is_demo`.
+- Frontend: `pages/Transactions.jsx` (FY column, Missing / Placeholder badges, `filter-missing`, FY field in the form, center + Work Order
+  required for every type, CSV + Excel server export, Assign dialog sets FY / Work Order through the audited route),
+  `pages/txn/MappingReview.jsx`, `lib/fy.js` `fyForDate`, `pages/Stock.jsx` quick-add needs a center.
+
+Tested
+- iteration_99: 31 API tests (`tests/test_fywo_phase1_api.py`) + UI checks passed; preview counts unchanged afterwards.
+  Its one finding ("legacy DEMO Work Orders lack is_demo") was checked against the DB and is NOT correct — all 4 carry `is_demo: true`;
+  the real gap behind it was that `GET /work-orders` did not return `is_demo`, so the picker never said "Placeholder". Fixed.
+- `tests/test_txn_mapping.py`: 25 passed (FY rules, export safety, `stamp`).
+- NOT run end-to-end by anyone: the real system-made flows (payroll pay / batch pay / reopen / delete, reimbursement pay, advance release /
+  settle, approvals that create a transaction, milestone receive, fooding receive, mess receipt, milestone regenerate). Only the shared
+  `stamp` step is tested. Also not exercised: accountant role, UI bulk Assign with FY / Work Order, replacing a placeholder Work Order,
+  Stock quick-add, export for a center-restricted user, "Fill these now" (apply) on real data.
+- Production data shape for transactions is UNKNOWN (two read-only survey requests to the deployer returned only a fragment).
+
+Deliberately lenient in phase 1: a system-made row whose source has no center is saved with FY and NO Work Order (shown as Missing) rather
+than blocking a payment half-way. Global FY switcher / dashboards still filter by DATE, so a row given another FY by an Accountant shows
+that FY in the column but is still found under its date's year.
+
+Left in preview: 6 `txn_mapping_audit` rows from test transactions that were deleted; 2 users with TEST_FYWO in the email.
+
+
+### Production transaction survey (read-only, 1 Dec 2026) — `/app/deployer-agent-docs/RCA_32655528-26d0-41da-a444-857f11ef29ae.MD`
+- 576 transactions, all dates ISO, all have a center. FY missing on 430 (fillable from date). Work Order missing on 154:
+  6 auto-fillable (center has one real Work Order), 11 need a manual choice (2+ Work Orders), 137 on centers with no real Work Order
+  (16 of 24 centers have none). 5 rows sit on a DEMO Work Order. A "Head Office" center already exists. 2 accountants, 2 admins.
+- Old rows are not blocked from approve / pay; they are only asked for Center + Work Order when someone edits them.

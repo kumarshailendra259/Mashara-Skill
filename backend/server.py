@@ -15634,6 +15634,7 @@ class WorkOrderOut(WorkOrderIn):
     pbg_amount: float = 0
     total_beneficiaries: int = 0
     effective_status: str = "active"
+    is_demo: bool = False  # auto-created placeholder, shown as "Placeholder" in pickers
     # Enriched names
     project_name: Optional[str] = None
     center_name: Optional[str] = None
