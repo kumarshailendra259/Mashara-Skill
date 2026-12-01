@@ -252,3 +252,45 @@ Request: "work order, remarks aur FY ko mandatory kare jo transaction me bhi add
 - Left in preview: 5 TEST-MESSFY receipts + 1 stock row + ledger rows on a deleted test center, user `test_messfy_cm@x.com` (deactivated),
   ~100 notifications; from pytest on TEST_iter28_C_5f3eac: a "DEMO Work Order", receipt TEST-IT89-* (approved, Rs 500 transaction, +10 kg rice), 3 rejected receipts.
 
+
+### Quotation + Payment Request: mandatory fields, Vendor-Master-only vendors, auto-inheritance (1 Dec 2026, preview only)
+Request: full Quotation & Payment Request enhancement spec + "Payment request, advance aur vendor payment ke forms me bhi Work Order, FY aur Remarks zaroori karo, Mess ki tarah".
+User choices: ONE payment request per quotation (unchanged); excess over the approved amount always blocked, only an Admin/Accountant
+revised approval raises the ceiling; a missing vendor only gets a "register it in Vendor Management" message (no in-form request);
+header FY prefills but must match the document date's FY (Admin/Accountant may pick another); mandatory on Quotation, Payment Request,
+Advance Request, Advance Release/Settlement and Mess supplier payment.
+- `server.py` new shared gates: `_require_work_order` (used by quotation, advance, mess), `_quotation_vendor` (Vendor Master only -
+  missing / unknown / inactive / out-of-center vendor -> 400, not visible to the user -> 403), `_quotation_mandatory`
+  (description, vendor, Work Order, >=1 attachment, remarks >=3, FY via `_txn_map["fy_for"]`), `_quotation_approved_amount`,
+  `_validate_payment_docs` (payment's own remarks + proof; inherited quotation docs do not count), `_assert_payment_within_approved`.
+- `POST /quotations` + `/quotations/{id}/resubmit`: all of the above enforced; free-text `vendor_name` is ignored and replaced by the
+  master's name; stores `date`, `financial_year`, `fy_source`, `remarks`, `vendor_id`, `vendor_gst/pan`, `vendor_bank`. An Accountant's
+  FY override survives a creator's resubmit.
+- `POST /quotations/{id}/revise-amount` (admin/accountant): `revised_amount` + `amount_revisions[]` audit + notifies the raiser.
+- `POST /payments` + resubmit: inherits FY / Work Order / category / vendor+bank / description / purpose / delivery date /
+  `quotation_remarks` / `approved_amount` / `inherited_attachments`, auto-fills blank payee bank fields from the master, needs its own
+  remarks + proof, and refuses an amount above the approved (or revised) amount.
+- `GET /quotations` adds `approved_amount`, `paid_amount_total`, `pending_payment_amount`, `available_amount`, `mapping_complete`
+  and an `incomplete=true` filter; new `GET /quotations/export.csv` (25 columns incl. FY, Work Order, Vendor ID, remarks, payment position).
+- Payment approval -> expense transaction now also carries `financial_year`, `fy_source`, `vendor_id`, `remarks`, `quotation_remarks`.
+  `payment_voucher.py` PDF gained a Financial Year + Work Order meta row and a REMARKS / JUSTIFICATION block.
+- Advances: `POST /advance-requests` needs center (in scope), Work Order, remarks and takes the FY (admin/accountant may override);
+  release needs remarks always plus UTR + proof for bank/UPI/cheque and stamps FY + remarks on the transaction; settle needs remarks.
+- Mess `raise-payment`: remarks + proof mandatory, UTR for bank/UPI/cheque, inherits the receipt's FY / Work Order / remarks and writes
+  `payment_remarks` + `transaction_ref` onto the linked expense transaction.
+- Pending-approvals inbox summary now carries `financial_year`, `work_order_no`, `remarks`, `quotation_remarks`, `inherited_attachments`;
+  `PendingApprovals.jsx` shows an "approval-mapping-block".
+- `Quotations.jsx`: FY select first (locked unless admin/accountant), red asterisks on all mandatory fields, searchable Vendor-Master
+  picker (manual entry removed) + Vendor Management hint, Work Orders filtered by center + FY, mandatory remarks + attachment, payment
+  dialog with a locked inherited block, 4-box amount summary and mandatory payment remarks/proof, Revise Amount dialog, FY column,
+  NEEDS REVIEW badge + filter, Export CSV. Row now shows the approved (revised) amount and only non-rejected payment data.
+- `Advances.jsx`: FY / Center / Work Order / Remarks mandatory on the request; release and settlement validations.
+  `MessManagement.jsx`: Raise Payment dialog gained inherited FY/WO line, UTR, remarks and proof upload.
+- Tests: new `tests/test_quotation_payment_mandatory.py` (21 pass) + `test_phase90_wo_quotation_linkage.py` and
+  `test_mess_payment_partner_fix.py` updated to the new contract; `test_fywo_phase1_api.py`, `test_mess_receipt_mapping.py`,
+  `test_center_isolation_sec.py`, `test_center_isolation_writes_sec.py`, `test_iter80_fy_phase2.py` all green.
+  Testing agent iteration_100: 15/16 frontend flows pass (center-manager UI flow blocked — that account's company has no finance module).
+- Known / not fixed: Release Advance dialog overflows horizontally with a long bank-account label; "Revise Amount" stays available while a
+  payment is in approval; deleting a quotation leaves rejected payment rows orphaned; NEEDS REVIEW badge does not say which field is missing.
+- Stale legacy tests (old contract, not updated): `test_mess_module.py`, `test_mess_phase2_approval.py`, `test_iter34_quotation_payment.py`,
+  `test_iter38/39/41/42/43/44` (these also fail on a pre-existing CSRF-header issue in their own harness).

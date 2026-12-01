@@ -440,7 +440,8 @@ export default function Quotations() {
     setOpenP(true);
   };
 
-  const paymentFor = (qid) => payments.find((p) => p.quotation_id === qid);
+  // The row reflects the live payment only — a rejected one is history, not the current state.
+  const paymentFor = (qid) => payments.find((p) => p.quotation_id === qid && p.status !== "rejected");
 
   return (
     <div className="space-y-6" data-testid="quotations-page">
@@ -522,7 +523,7 @@ export default function Quotations() {
                 <th className="text-left p-3">Work Order</th>
                 <th className="text-left p-3">Vendor · Description</th>
                 <th className="text-left p-3">Category</th>
-                <th className="text-right p-3">Est. Amount</th>
+                <th className="text-right p-3">Approved Amount</th>
                 <th className="text-right p-3">Paid Amount</th>
                 <th className="text-left p-3">Status</th>
                 <th className="text-left p-3">Raised By</th>
@@ -614,8 +615,21 @@ export default function Quotations() {
                       )}
                     </td>
                     <td className="p-3 capitalize">{q.category}</td>
-                    <td className="p-3 num font-medium">{inr(q.estimated_amount)}</td>
-                    <td className="p-3 num">{p ? inr(p.actual_amount) : <span className="text-[var(--muted)]">—</span>}</td>
+                    <td className="p-3 num font-medium">
+                      {inr(q.approved_amount ?? q.estimated_amount)}
+                      {q.revised_amount ? (
+                        <div className="text-[9px] text-indigo-700 font-normal" data-testid={`quotation-revised-${q.id}`}>
+                          revised · est. {inr(q.estimated_amount)}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="p-3 num">
+                      {q.paid_amount_total > 0
+                        ? inr(q.paid_amount_total)
+                        : (q.pending_payment_amount > 0
+                          ? <span className="text-[11px] text-amber-700">{inr(q.pending_payment_amount)} in approval</span>
+                          : <span className="text-[var(--muted)]">—</span>)}
+                    </td>
                     <td className="p-3">
                       <span className={`text-xs px-2 py-0.5 border ${st.cls}`}>{st.text}</span>
                       <div className="text-[10px] text-[var(--muted)] mt-1">Lv {q.current_level ?? "—"}/{(q.chain_snapshot || []).length}</div>

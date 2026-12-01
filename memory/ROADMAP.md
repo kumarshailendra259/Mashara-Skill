@@ -2,6 +2,8 @@
 
 ## P0 — FY + Work Order mandatory (phase 2, requested by user 1 Dec 2026, NOT built)
 - DONE in preview 1 Dec 2026 (needs redeploy): Mess goods receipt — Work Order + Remarks + FY mandatory and copied into the transaction. Mess payment approval after this change is not yet run end-to-end.
+- DONE in preview 1 Dec 2026 (needs redeploy): Quotation + Payment Request (mandatory FY/Center/WO/Category/Vendor/Amount/Description/Attachment/Remarks, Vendor-Master-only vendors, quotation -> payment auto-inheritance, approved-amount ceiling + Admin/Accountant revised approval, quotations CSV export, voucher PDF FY/WO/remarks), Advance Request + Release/Settlement, Mess supplier payment.
+- STILL OPEN from this phase: payroll, vendor invoices/purchases, partner settlements, milestone billing and invoices; Work-Order-wise split of a consolidated payment; FY/WO filters + reports; PDF exports.
 - Source forms: FY + Work Order fields and validation on payment requests / processing, advances + settlements, payroll, vendor payments,
   purchases, partner settlements, milestone billing, invoices; inherit them into the generated transaction (today the transaction takes the center's Work Order).
 - Work-Order-wise split of one consolidated payment.

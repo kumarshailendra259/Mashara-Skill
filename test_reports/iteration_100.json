@@ -1,0 +1,43 @@
+{
+  "summary": "Frontend E2E testing (admin) of the Quotation & Payment Request mandatory-field workflow, Advances, Mess supplier payment and Pending Approvals mapping block. 15 of 16 requested flows verified end-to-end in the UI. All work: FY-first quotation form with red asterisks, sequential mandatory toasts (center/WO/vendor/amount/description/attachment/remarks), Vendor Master-only searchable picker (no manual entry, plus a Vendor Management hint), center-scoped WO + vendor with reset on center change, a full quotation raised and approved 3 levels via the Pending Approvals UI (QRN TESTITER-QRN-0009 stamped), Raise Payment inherited read-only block + 4-box summary, payment refusals (excess / no remarks / only inherited docs), partial cash payment, then Payment In Progress with payment remarks shown, Revise Amount (validations, then 6000 ceiling accepted 5500 and refused 6500), the approval mapping block for quotation and payment (FY, WO, remarks, original remarks, inherited docs), Advance create/release/settle mandatory gates, Mess Raise Payment gates, NEEDS REVIEW badges + filter (57/59), and the Export CSV download (25 cols incl FY/WO/Vendor ID/remarks). One flow could not be tested in the UI: the center-manager check. The only CM account's company (Valeur Fabtex, LPEKKN) has no 'finance' module subscription, so /quotations shows 'Not Authorised For This Service'. Isolation was verified at the API level only.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/quotations/{id}", "issue": "Deleting a quotation leaves its rejected payment_requests orphaned (2 rejected payments with quotation_id 6901c3ae... remain after delete). Consider a cascade delete or soft-delete."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Quotations table row (Quotations.jsx ~L560-618)", "issue": "paymentFor(q.id) returns the latest payment of ANY status. After a payment is REJECTED, the row still shows 'Payment remarks: ...', the 'pay · file' chip and the PAID AMOUNT column (₹3,000) while status is 'Approved · Awaiting Payment'. A PENDING payment's amount also shows in the 'Paid Amount' column (₹5,500 while in approval). This is misleading. Show only paid amounts in that column and hide or label rejected payments.", "selector": "[data-testid^='quotation-row-'] td:nth-child(8)", "priority": "MEDIUM"},
+      {"component": "Quotations table EST. AMOUNT", "issue": "After Revise Amount (5000 -> 6000) the row still shows only ₹5,000. The revised approved amount is visible only inside the Raise Payment dialog. Show the approved/revised amount (or a 'revised' badge) on the row.", "selector": "[data-testid^='quotation-row-']", "priority": "LOW"},
+      {"component": "Revise Amount action", "issue": "'Revise Amount' stays available while a payment request is In Approval. Revising mid-approval can desync the approved_amount snapshot on the pending payment. Consider hiding it while a payment is pending.", "selector": "[data-testid^='quotation-revise-']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Advances > Release Advance dialog", "issues": ["Form content overflows the modal horizontally. Inputs and selects extend past the dialog's right border when the long Bank/Cash account label ('Mashara Utkarsh Current A/C- 1140 — Balance ₹1,28,181.09') is selected. Add min-w-0 / truncate on the SelectTrigger, or widen the modal."]},
+      {"screen": "Quotation / Payment / Mess payment / Advance forms", "issues": ["The date fields (q-delivery, p-date, adv-required-till, rel date, mess payment date) use the browser's native date picker rather than the shadcn Calendar. The Mess Raise Payment mode is a native <select>, inconsistent with the shadcn Select used elsewhere."]},
+      {"screen": "Quotations NEEDS REVIEW badge", "issues": ["The badge is very small (9px) and does not say WHICH field is missing (FY / WO / vendor id / remarks). Add a tooltip listing the missing fields."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/ui_setup_qp.py"],
+  "action_items": [
+    "Quotations row: render payment remarks/attachments/'Paid Amount' only for non-rejected payments, and show paid_amount_total (status=paid) in the PAID AMOUNT column instead of the latest payment's actual_amount",
+    "Show the revised approved_amount on the quotation row after Revise Amount",
+    "Fix horizontal overflow in the Release Advance dialog (long bank account label)",
+    "Optional: hide 'Revise Amount' while a payment is pending; cascade-delete rejected payments on quotation delete; add a tooltip on the NEEDS REVIEW badge",
+    "To make the center-manager UI isolation checks testable, give a CM test account a company with the finance module active (cmtest_salary@x.com's company LPEKKN lacks it)"
+  ],
+  "critical_code_review_comments": [
+    "Quotations.jsx is 1345 lines and Advances.jsx is 998: split the dialogs (QuotationForm, PaymentForm, ReviseAmountModal) into separate components",
+    "submitPayment checks the ceiling against approved_amount rather than available_amount. That is fine with one payment per quotation, but use available_amount for consistency with the 4-box summary (the backend enforces it anyway)",
+    "Admin-raised requests show the requester as 'TEST_AttachStaff_a7a7d3 / EMP-2026-0043' in Pending Approvals (and on advances), probably because the admin user is linked to a test employee record left by earlier test data. Verify the admin's employee link."
+  ],
+  "updated_files": ["/app/tests/ui_setup_qp.py (new test helper, no app code changed)"],
+  "success_rate": {"backend": "not tested (frontend only requested)", "frontend": "94% (15/16 flows verified; CM UI flow blocked by module subscription)"},
+  "test_credentials": "admin@finance.app / Admin@123 works. cmtest_salary@x.com / Test@1234 logs in but its only company (Valeur Fabtex LPEKKN) has no finance module, so /quotations shows Not Authorised.",
+  "seed_data_creation": "Created and then deleted: vendor TEST_UI_Vendor_QP (00cc6f3a...), quotation 6901c3ae... (QRN TESTITER-QRN-0009), advance ADV-26-0164 (354cb7d1...). Two payment requests (b74ab662..., 5f2dd9f8...) were rejected via approvals and remain as orphaned rejected records. No payment was approved to the paid stage. No advance was released.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login as admin -> /quotations. Use center 'TEST_iter28_C_5f3eac' (10751714...) with WO 'DEMO Work Order' (0a2abee3-5205-464a-8863-4a8dadf60d9e). Sonner toasts: the newest is at index 0 of [data-sonner-toast]. The CSRF header X-CSRF-Token = csrf_token cookie is needed for API writes (see /app/tests/ui_setup_qp.py). Radix selects in the Advances dialogs have a placeholder option at index 0 ('— Select —'). Approvals page route: /pending-approvals (btn-approve-<id>, approval-remarks, confirm-act). Center-manager UI isolation is still untested in the UI.",
+  "rca of the issue": "Paid Amount / payment remarks on rejected payments: Quotations.jsx uses paymentFor(q.id) (latest payment regardless of status) for the remarks, attachment chips and the Paid Amount cell (L618 `p ? inr(p.actual_amount)`)."
+}
