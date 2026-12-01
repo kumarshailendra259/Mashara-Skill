@@ -36,6 +36,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId as _BsonObjectId
 from center_ops import iso_date as _iso_date
 from stored_files import stored_file_response as _stored_file_response
+from txn_mapping import build as _build_txn_mapping
 
 logger = logging.getLogger(__name__)
 
@@ -855,6 +856,8 @@ class TransactionIn(BaseModel):
     # Mandatory Work Order linkage for manual expense bookings (source of truth =
     # Batch Management db.work_orders). Validated against the selected center.
     work_order_id: Optional[str] = None
+    # Suggested from the date; only Admin / Accountant may send a different year.
+    financial_year: Optional[str] = None
     items: List[TransactionItem] = Field(default_factory=list)
     attachments: List[AttachmentRef] = Field(default_factory=list)
     source: Optional[str] = None        # e.g. "milestone" when auto-created from Programs
@@ -930,6 +933,10 @@ class TransactionOut(TransactionIn):
     mess_receipt_id: Optional[str] = None
     # Enriched Work Order number for display (from linked work_order_id).
     work_order_no: Optional[str] = None
+    work_order_name: Optional[str] = None
+    work_order_fy: Optional[str] = None
+    work_order_is_demo: Optional[bool] = None
+    fy_source: Optional[str] = None  # "date" | "manual"
 
 
 class RejectIn(BaseModel):
@@ -1383,6 +1390,18 @@ async def _derive_wo_for_txn(center_id: Optional[str], prefer_wo_id: Optional[st
     if demo:
         return demo["id"], demo.get("wo_number")
     return None, None
+
+
+_txn_map: dict = {}  # filled at the bottom of this file by txn_mapping.build()
+
+
+async def _txn_insert_one(doc: dict):
+    """Every system-made transaction is saved through here so it carries a Financial Year and a Work Order."""
+    return await _txn_map["insert_one"](doc)
+
+
+async def _txn_insert_many(docs: list):
+    return await _txn_map["insert_many"](docs)
 
 
 @api.get("/reports/work-order-pnl")
@@ -3956,7 +3975,7 @@ async def backfill_financial_year(user=Depends(require_role("admin")), dry_run: 
     to_update = 0
     updated = 0
     samples: list = []
-    cursor = db.transactions.find({}, {"_id": 0, "id": 1, "date": 1, "financial_year": 1})
+    cursor = db.transactions.find({}, {"_id": 0, "id": 1, "date": 1, "financial_year": 1, "fy_source": 1})
     async for d in cursor:
         scanned += 1
         raw = d.get("date")
@@ -3965,7 +3984,7 @@ async def backfill_financial_year(user=Depends(require_role("admin")), dry_run: 
         except Exception:
             nd = raw
         fyv = _fy_for_date(nd)
-        if fyv and d.get("financial_year") != fyv:
+        if fyv and d.get("financial_year") != fyv and d.get("fy_source") != "manual":
             to_update += 1
             if len(samples) < 10:
                 samples.append({"id": d["id"], "date": raw, "fy": fyv})
@@ -4007,9 +4026,8 @@ async def backfill_financial_year(user=Depends(require_role("admin")), dry_run: 
 # ---------- Transactions ----------
 
 # ---------- Transactions ----------
-@api.get("/transactions", response_model=List[TransactionOut])
-async def list_transactions(
-    user=Depends(require_finance_visible),
+async def _txn_list_query(
+    user: dict,
     type: Optional[str] = None,
     status: Optional[TxnStatus] = None,
     company_id: Optional[str] = None,
@@ -4021,7 +4039,8 @@ async def list_transactions(
     start: Optional[str] = None,
     end: Optional[str] = None,
     fy: Optional[str] = None,
-):
+    missing: Optional[str] = None,
+) -> dict:
     q: dict = {}
     await _enrich_user_with_associations(user)
     q.update(_txn_scope_for_user(user))
@@ -4058,20 +4077,59 @@ async def list_transactions(
         if end:
             rng["$lte"] = end
         q["date"] = rng
+    if missing:
+        q = {"$and": [q, await _txn_map["missing_query"](missing)]}
+    return q
+
+
+_TXN_FILTERS = ("type", "status", "company_id", "partner_id", "center_id", "project_id", "work_order_id", "payment_status", "start", "end", "fy", "missing")
+
+
+@api.get("/transactions/export")
+async def export_transactions(
+    request: Request, format: str = "csv", ids: Optional[str] = None, user=Depends(require_finance_visible),
+):
+    """Every authorised transaction matching the filters (not just the page on screen), FY and Work Order in their own columns."""
+    if format not in ("csv", "xlsx"):
+        raise HTTPException(400, "format must be csv or xlsx")
+    q = await _txn_list_query(user, **{k: request.query_params.get(k) or None for k in _TXN_FILTERS})
+    if ids:
+        q = {"$and": [q, {"id": {"$in": [i for i in ids.split(",") if i]}}]}
+    return await _txn_map["export"](q, format)
+
+
+@api.post("/transactions/export")
+async def export_selected_transactions(request: Request, body: dict = Body(default={}), format: str = "csv", user=Depends(require_finance_visible)):
+    """Same as the GET export, limited to the given ids (rows ticked or found by the on-screen search)."""
+    return await export_transactions(request, format=format, ids=",".join(body.get("ids") or []) or None, user=user)
+
+
+@api.get("/transactions", response_model=List[TransactionOut])
+async def list_transactions(
+    user=Depends(require_finance_visible),
+    type: Optional[str] = None,
+    status: Optional[TxnStatus] = None,
+    company_id: Optional[str] = None,
+    partner_id: Optional[str] = None,
+    center_id: Optional[str] = None,
+    project_id: Optional[str] = None,
+    work_order_id: Optional[str] = None,
+    payment_status: Optional[str] = None,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    fy: Optional[str] = None,
+    missing: Optional[str] = None,  # fy | wo | any | placeholder
+):
+    q = await _txn_list_query(user, type=type, status=status, company_id=company_id, partner_id=partner_id, center_id=center_id,
+                              project_id=project_id, work_order_id=work_order_id, payment_status=payment_status,
+                              start=start, end=end, fy=fy, missing=missing)
     docs = await db.transactions.find(q, {"_id": 0}).sort("date", -1).to_list(5000)
     await _attach_pending_at(docs)
     # Defensive per-row serialization: a single malformed/legacy document must
     # never 500 the entire list. Bad rows are logged and skipped rather than
     # taking the whole endpoint down.
     # Enrich linked Work Order number for display (batch-load, no N+1).
-    wo_ids = list({d.get("work_order_id") for d in docs if d.get("work_order_id")})
-    if wo_ids:
-        wo_map = {}
-        async for w in db.work_orders.find({"id": {"$in": wo_ids}}, {"_id": 0, "id": 1, "wo_number": 1}):
-            wo_map[w["id"]] = w.get("wo_number")
-        for d in docs:
-            if d.get("work_order_id"):
-                d["work_order_no"] = wo_map.get(d["work_order_id"])
+    await _txn_map["enrich"](docs)
     out = []
     for d in docs:
         try:
@@ -4188,20 +4246,11 @@ async def create_transaction(
     # Expense Booking: a Work Order is mandatory for manually-entered expenses
     # AND income (the New Transaction dialog). Auto-sourced rows (mess/quotation/
     # stock/milestone/fooding entries, which set `source`) are exempt.
-    if body.type in ("expense", "income") and not body.source and not body.work_order_id:
-        raise HTTPException(400, "Work Order is required for booking")
-    # Validate the Work Order exists and belongs to the selected center (reuse of
-    # Batch Management's Work Order master — never a duplicate).
-    if body.work_order_id:
-        wo = await db.work_orders.find_one({"id": body.work_order_id}, {"_id": 0, "id": 1, "center_id": 1, "wo_number": 1})
-        if not wo:
-            raise HTTPException(400, "Selected Work Order does not exist")
-        if body.center_id and wo.get("center_id") and wo["center_id"] != body.center_id:
-            raise HTTPException(400, "Selected Work Order does not belong to the chosen center")
-        doc["work_order_no"] = wo.get("wo_number")
-    # Stamp the Financial Year from the (normalized) transaction date so it is
-    # permanently saved with the record (used by FY reports / exports).
-    doc["financial_year"] = _fy_for_date(doc.get("date"))
+    # Financial Year + Work Order are mandatory on every transaction a person enters (all types).
+    # Rows another screen posts with a `source` and no Work Order take the center's Work Order.
+    if body.source and not body.work_order_id and body.center_id:
+        doc["work_order_id"], doc["work_order_no"] = await _derive_wo_for_txn(body.center_id, None)
+    doc.update(await _txn_map["check_manual"](doc, user))
     # Auto-derive company_id / partner_id from the center when caller left them blank
     # (e.g. Stock quick-add, income entries where the operator only picked a center).
     # Ensures the transaction row shows the correct Company + Partner in the ledger UI.
@@ -4294,21 +4343,9 @@ async def update_transaction(tid: str, body: TransactionIn, user=Depends(get_cur
         raise HTTPException(403, "Forbidden")
     update = body.model_dump()
     # Re-stamp Financial Year when the date changes on edit.
-    update["financial_year"] = _fy_for_date(update.get("date"))
-    # Validate Work Order linkage on edit (exists + center match). Not force-required
-    # here so legacy expenses without a WO remain editable.
-    if body.work_order_id:
-        wo = await db.work_orders.find_one({"id": body.work_order_id}, {"_id": 0, "id": 1, "center_id": 1, "wo_number": 1})
-        if not wo:
-            raise HTTPException(400, "Selected Work Order does not exist")
-        if body.center_id and wo.get("center_id") and wo["center_id"] != body.center_id:
-            raise HTTPException(400, "Selected Work Order does not belong to the chosen center")
-        update["work_order_no"] = wo.get("wo_number")
-    else:
-        # Caller omitted the WO (TransactionIn defaults it to None) — never silently
-        # wipe an existing mapping on a partial edit. Preserve what was stored.
-        update["work_order_id"] = existing.get("work_order_id")
-        update["work_order_no"] = existing.get("work_order_no")
+    # An edit must leave the row with a valid Financial Year and Work Order (older rows get mapped when edited).
+    update.update(await _txn_map["check_manual"](update, user, existing))
+    await _txn_map["audit"](tid, {k: update[k] for k in ("financial_year", "work_order_id")}, existing, user, "edit")
     # Editing an approved entry sets it back to pending (unless admin)
     if not is_admin and existing.get("status") == "approved":
         update["status"] = "pending"
@@ -4645,8 +4682,9 @@ async def delete_transaction(tid: str, _=Depends(require_role("admin"))):
 
 @api.post("/transactions/import")
 async def import_transactions(file: UploadFile = File(...), user=Depends(require_role("admin", "manager"))):
-    """CSV columns: type,amount,date,description,company,partner,center,project
-    company/partner/center/project can be name or id; if name not found it's created."""
+    """CSV columns: type,amount,date,financial_year,description,company,partner,center,project,work_order
+    center and work_order (number or id, of that center) are required on every row; financial_year is optional
+    (taken from the date). company/partner/project can be name or id; if a name is not found it is created."""
     raw = (await file.read()).decode("utf-8", errors="ignore")
     reader = csv.DictReader(io.StringIO(raw))
     inserted = 0
@@ -4683,6 +4721,23 @@ async def import_transactions(file: UploadFile = File(...), user=Depends(require
             if not date:
                 raise ValueError("missing date")
             date = _normalize_date(date)  # coerce DD-MM-YYYY etc → YYYY-MM-DD
+            cval, wval = (row.get("center") or "").strip(), (row.get("work_order") or row.get("work_order_number") or "").strip()
+            if not cval:
+                raise ValueError("center is required")
+            if not wval:
+                raise ValueError("work_order is required")
+            center = await db.centers.find_one({"$or": [{"id": cval}, {"name": {"$regex": f"^{re.escape(cval)}$", "$options": "i"}}]}, {"_id": 0, "id": 1})
+            if not center:
+                raise ValueError(f"center '{cval}' not found")
+            wos = await db.work_orders.find({"center_id": center["id"], "$or": [{"id": wval}, {"wo_number": {"$regex": f"^{re.escape(wval)}$", "$options": "i"}}]},
+                                            {"_id": 0, "id": 1}).to_list(5)
+            if len(wos) != 1:
+                raise ValueError(f"work_order '{wval}' " + ("not found for this center" if not wos else "matches more than one Work Order of this center; use its id"))
+            try:
+                mapped = await _txn_map["check_manual"]({"center_id": center["id"], "work_order_id": wos[0]["id"], "date": date,
+                                                         "financial_year": (row.get("financial_year") or "").replace("FY", "").strip()}, user)
+            except HTTPException as he:
+                raise ValueError(he.detail)
             doc = {
                 "id": str(uuid.uuid4()),
                 "type": ttype,
@@ -4691,8 +4746,9 @@ async def import_transactions(file: UploadFile = File(...), user=Depends(require
                 "description": row.get("description", "").strip(),
                 "company_id": await resolve("company", row.get("company", "")),
                 "partner_id": await resolve("partner", row.get("partner", "")),
-                "center_id": await resolve("center", row.get("center", "")),
+                "center_id": center["id"],
                 "project_id": await resolve("project", row.get("project", "")),
+                **mapped,
                 "items": [],
                 "attachments": [],
                 "created_by": user["id"],
@@ -8539,7 +8595,7 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 "status": "approved", "approved_by": user["id"], "approved_at": now,
                 "rejected_reason": None,
             }
-            await db.transactions.insert_one(txn)
+            await _txn_insert_one(txn)
             update = {
                 "current_level": 0,
                 "chain_history": history,
@@ -8603,7 +8659,7 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                     "rejected_reason": None,
                     "asset_id": asset["id"],
                 }
-                await db.transactions.insert_one(txn)
+                await _txn_insert_one(txn)
                 await db.assets.update_one({"id": asset["id"]}, {"$set": {"txn_id": txn["id"]}})
             update = {
                 "current_level": 0,
@@ -8747,7 +8803,7 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 txn["funded_by_advance_id"] = adv_id
                 txn["advance_no"] = rec.get("advance_no")
                 txn["is_advance_adjustment"] = True
-            await db.transactions.insert_one(txn)
+            await _txn_insert_one(txn)
             # Bank/Cash Reconciliation (Phase 29): debit the chosen bank/cash
             # account UNLESS this payment is funded by an already-released advance
             # (in which case the outflow was booked at advance-release time).
@@ -9688,7 +9744,7 @@ async def reimb_pay(rid: str, user=Depends(require_role("admin", "accountant", "
         "status": "approved", "approved_by": user["id"], "approved_at": now,
         "rejected_reason": None,
     }
-    await db.transactions.insert_one(txn)
+    await _txn_insert_one(txn)
     res = await db.reimbursements.find_one_and_update(
         {"id": rid},
         {"$set": {"status": "paid", "paid_at": now, "paid_by": user["id"], "txn_id": txn["id"]}},
@@ -12580,7 +12636,7 @@ async def payroll_pay(pid: str, user=Depends(require_role("admin", "accountant")
         "status": "approved", "approved_by": user["id"], "approved_at": now,
         "rejected_reason": None,
     }
-    await db.transactions.insert_one(txn)
+    await _txn_insert_one(txn)
     # Phase-3 Batch B: reduce open advance balances via the shared helper (same
     # logic used by the zero-net short-circuit path above).
     await _consume_advance_deductions(txn["id"])
@@ -13347,7 +13403,7 @@ async def pay_payroll_batch(batch_id: str, body: PayrollBatchPayIn, user=Depends
         "status": "approved", "approved_by": user["id"], "approved_at": now,
         "rejected_reason": None,
     }
-    await db.transactions.insert_one(txn)
+    await _txn_insert_one(txn)
     # Debit the bank account ledger.
     if acct and txn_amount > 0:
         await _post_bank_ledger(
@@ -13480,7 +13536,7 @@ async def reopen_payroll_batch(batch_id: str, body: PayrollBatchReopenIn, user=D
                 "status": "approved", "approved_by": user["id"], "approved_at": now,
                 "rejected_reason": body.reason or "Admin reopened payroll batch",
             }
-            await db.transactions.insert_one(rev)
+            await _txn_insert_one(rev)
             # Mark original transaction as reversed for audit clarity.
             await db.transactions.update_one(
                 {"id": batch["transaction_id"]},
@@ -13640,7 +13696,7 @@ async def reopen_payroll_row(pid: str, user=Depends(require_role("admin"))):
                 "status": "approved", "approved_by": user["id"], "approved_at": now,
                 "rejected_reason": "Admin reopened payroll row",
             }
-            await db.transactions.insert_one(rev)
+            await _txn_insert_one(rev)
             await db.transactions.update_one(
                 {"id": rec["txn_id"]}, {"$set": {"reversed_by_txn_id": rev["id"], "reversed_at": now, "reversed_by": user["id"]}},
             )
@@ -13685,7 +13741,7 @@ async def delete_payroll_row(pid: str, user=Depends(require_role("admin"))):
                     "status": "approved", "approved_by": user["id"], "approved_at": now,
                     "rejected_reason": "Admin deleted payroll row",
                 }
-                await db.transactions.insert_one(rev)
+                await _txn_insert_one(rev)
         # Also cancel any staff_payments row linked to this payroll id
         await db.staff_payments.update_many(
             {"source_id": pid, "status": "paid"},
@@ -14794,7 +14850,7 @@ async def regenerate_missing_milestone_txns(user=Depends(require_role("admin")),
 
         if this_created:
             if not dry_run:
-                await db.transactions.insert_many(this_created)
+                await _txn_insert_many(this_created)
             regenerated += 1
             txns_created += len(this_created)
 
@@ -15036,7 +15092,7 @@ async def receive_batch_payment(pid: str, body: ReceivePaymentIn = ReceivePaymen
             "rejected_reason": None,
         }
         try:
-            await db.transactions.insert_one(txn)
+            await _txn_insert_one(txn)
         except Exception as e:
             await _rollback(f"income insert failed: {e}")
             raise HTTPException(500, f"Failed to save income transactions — rolled back. {e}")
@@ -15071,7 +15127,7 @@ async def receive_batch_payment(pid: str, body: ReceivePaymentIn = ReceivePaymen
             "rejected_reason": None,
         }
         try:
-            await db.transactions.insert_one(rec_txn)
+            await _txn_insert_one(rec_txn)
         except Exception as e:
             await _rollback(f"recovery insert failed: {e}")
             raise HTTPException(500, f"Failed to save recovery transaction — rolled back. {e}")
@@ -15107,7 +15163,7 @@ async def receive_batch_payment(pid: str, body: ReceivePaymentIn = ReceivePaymen
             "rejected_reason": None,
         }
         try:
-            await db.transactions.insert_one(af_txn)
+            await _txn_insert_one(af_txn)
         except Exception as e:
             await _rollback(f"assessment_fee insert failed: {e}")
             raise HTTPException(500, f"Failed to save assessment fee transaction — rolled back. {e}")
@@ -15146,7 +15202,7 @@ async def receive_batch_payment(pid: str, body: ReceivePaymentIn = ReceivePaymen
                 "rejected_reason": None,
             }
             try:
-                await db.transactions.insert_one(tds_txn)
+                await _txn_insert_one(tds_txn)
             except Exception as e:
                 await _rollback(f"tds insert failed: {e}")
                 raise HTTPException(500, f"Failed to save TDS transaction — rolled back. {e}")
@@ -18000,7 +18056,7 @@ async def receive_fooding(fid: str, body: FoodingReceiveIn = FoodingReceiveIn(),
             "status": "approved", "approved_by": user["id"], "approved_at": now,
             "rejected_reason": None,
         }
-        await db.transactions.insert_one(txn)
+        await _txn_insert_one(txn)
         created_txn_ids.append(txn["id"])
 
     res = await db.fooding_entries.find_one_and_update(
@@ -19543,7 +19599,7 @@ async def release_advance(aid: str, body: AdvanceReleaseIn, user=Depends(require
         "approved_at": now_iso,
         "source": "advance_release",
     }
-    await db.transactions.insert_one(txn_doc)
+    await _txn_insert_one(txn_doc)
     # Bank/Cash Reconciliation (Phase 29): debit the chosen account for this
     # advance release. Backward compat: if no bank_accounts configured, skip.
     acct = await _require_bank_account_if_configured(body.bank_account_id)
@@ -19696,7 +19752,7 @@ async def settle_advance(
             "approved_at": now_iso,
         }
     if txn:
-        await db.transactions.insert_one(txn)
+        await _txn_insert_one(txn)
         entry["txn_id"] = txn["id"]
 
     # Recompute balances
@@ -26966,7 +27022,7 @@ async def _mess_post_receipt(rec: dict, user: dict) -> dict:
         "status": "approved", "approved_by": user["id"], "approved_at": now,
         "rejected_reason": None,
     }
-    await db.transactions.insert_one(txn)
+    await _txn_insert_one(txn)
     return {"expense_txn_id": txn["id"]}
 
 
@@ -29664,6 +29720,24 @@ _center_ops_deps = {
 _center_ops_router, _center_ops_core, _center_overview, _center_ops_indexes = _build_center_ops(_center_ops_deps)
 _center_ops = _build_center_ops_actions(_center_ops_deps, _center_ops_core, _center_ops_router)
 app.include_router(_center_ops_router)
+
+
+async def _txn_scope_dep(user: dict) -> dict:
+    await _enrich_user_with_associations(user)
+    return _txn_scope_for_user(user)
+
+
+async def _txn_centers_dep(user: dict):
+    await _enrich_user_with_associations(user)
+    return _scoped_center_ids(user)
+
+
+_txn_map.update(_build_txn_mapping({
+    "db": db, "require_role": require_role, "fy_for_date": _fy_for_date, "normalize_date": _normalize_date,
+    "fy_values": lambda: [o["value"] for o in _fy_options() if o["value"] != "all"],
+    "derive_wo": _derive_wo_for_txn, "scope_for": _txn_scope_dep, "center_ids_for": _txn_centers_dep,
+}))
+app.include_router(_txn_map["router"])
 
 
 @app.on_event("startup")

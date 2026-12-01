@@ -25,6 +25,14 @@ export function currentFY() {
   return value(sy);
 }
 
+// FY value ("2025-26") of a YYYY-MM-DD date; "" when the date is not usable.
+export function fyForDate(d) {
+  const m = /^(\d{4})-(\d{2})/.exec(d || "");
+  if (!m) return "";
+  const y = Number(m[2]) >= 4 ? Number(m[1]) : Number(m[1]) - 1;
+  return value(y);
+}
+
 export function fyShortLabel(v) {
   if (!v || v === FY_ALL) return "All FY";
   return `FY ${v}`;

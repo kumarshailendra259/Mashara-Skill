@@ -79,6 +79,7 @@ export default function Stock() {
   const quickAdd = async () => {
     if (!form.name.trim()) { toast.error("Item name required"); return; }
     if (!(amount > 0)) { toast.error("Qty × Rate must be > 0"); return; }
+    if (!form.center_id) { toast.error("Center select karna zaroori hai — entry usi center ke Work Order se judti hai"); return; }
     try {
       await api.post("/transactions", {
         type: form.txn_type,

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, formatError } from "@/lib/api";
 import { useSearchParams } from "react-router-dom";
 import { useFY } from "@/context/FYContext";
+import { fyForDate, fyOptions, FY_ALL } from "@/lib/fy";
+import { MappingReview, MISSING_LABEL } from "@/pages/txn/MappingReview";
 import { useLang } from "@/context/LangContext";
 import { inr } from "@/lib/i18n";
 import { useAuth } from "@/context/AuthContext";
@@ -95,6 +97,10 @@ export default function Transactions() {
   const canEdit = ["admin", "manager", "center_manager", "partner", "accountant"].includes(user?.role);
   const canDelete = user?.role === "admin";
   const isAdmin = user?.role === "admin";
+  const canPickFY = ["admin", "super_admin", "accountant"].includes(user?.role);
+  const canMap = ["admin", "accountant"].includes(user?.role);
+  const FYS = useMemo(() => fyOptions().filter((o) => o.value !== FY_ALL), []);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const isPartner = user?.role === "partner";
   const myPartnerId = user?.assigned_partner_id || null;
   const [entities, setEntities] = useState({ company: [], partner: [], center: [], project: [] });
@@ -103,7 +109,7 @@ export default function Transactions() {
   const [error, setError] = useState(null);        // last fetch error (surfaced, never silently swallowed)
   // Server-side filters (everything EXCEPT status, which we handle client-side
   // so the KPI counts stay accurate regardless of the active status card).
-  const [filters, setFilters] = useState({ type: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", payment_status: "", start: "", end: "" });
+  const [filters, setFilters] = useState({ type: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", payment_status: "", missing: "", start: "", end: "" });
   const [statusFilter, setStatusFilter] = useState(""); // "" | pending | approved | rejected
   const urlType = useSearchParams()[0].get("type") || "";
   useEffect(() => { setFilters((f) => (f.type === urlType ? f : { ...f, type: urlType })); }, [urlType]);
@@ -145,7 +151,7 @@ export default function Transactions() {
   useEffect(() => {
     api.get("/items/suggestions").then((r) => setItemSuggestions(r.data || [])).catch(() => {});
   }, [open]);
-  const emptyForm = { type: "expense", amount: "", date: new Date().toISOString().slice(0, 10), description: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", items: [], attachments: [] };
+  const emptyForm = { type: "expense", amount: "", date: new Date().toISOString().slice(0, 10), description: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", financial_year: "", items: [], attachments: [] };
   const [form, setForm] = useState(emptyForm);
   const fileRef = useRef(null);
   const attachRef = useRef(null);
@@ -155,8 +161,7 @@ export default function Transactions() {
   const [woLoading, setWoLoading] = useState(false);
   const [woPickerOpen, setWoPickerOpen] = useState(false);
   useEffect(() => {
-    const woNeeded = form.type === "expense" || form.type === "income";
-    if (!open || !woNeeded || !form.center_id) { setWorkOrders([]); return; }
+    if (!open || !form.center_id) { setWorkOrders([]); return; }
     let cancelled = false;
     setWoLoading(true);
     // ensure_demo=true → if the center has no WO yet, backend auto-creates a
@@ -166,7 +171,7 @@ export default function Transactions() {
       .catch(() => { if (!cancelled) setWorkOrders([]); })
       .finally(() => { if (!cancelled) setWoLoading(false); });
     return () => { cancelled = true; };
-  }, [open, form.type, form.center_id]);
+  }, [open, form.center_id]);
 
   // Work Orders for the Advanced Filters drawer — all accessible, optionally scoped to the center filter.
   const [filterWorkOrders, setFilterWorkOrders] = useState([]);
@@ -319,7 +324,7 @@ export default function Transactions() {
   };
 
   // Admin bulk-assign: fill chosen context fields on all selected rows (only where empty).
-  const EMPTY_BULK = { company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "" };
+  const EMPTY_BULK = { company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", financial_year: "" };
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
   const [bulkAssignBusy, setBulkAssignBusy] = useState(false);
   const [bulkAssign, setBulkAssign] = useState(EMPTY_BULK);
@@ -330,9 +335,17 @@ export default function Transactions() {
     if (Object.keys(fields).length === 0) { toast.error("Kam se kam ek field chunein"); return; }
     setBulkAssignBusy(true);
     try {
-      const { data } = await api.post("/transactions/bulk-assign", { ids, ...fields });
+      // Company / partner / center / project fill empty fields only; FY and Work Order go through the audited mapping route.
+      const { work_order_id, financial_year, ...entity } = fields;
+      let updated = 0; let skipped = {};
+      if (Object.keys(entity).length) updated = (await api.post("/transactions/bulk-assign", { ids, ...entity })).data.updated;
+      if (work_order_id || financial_year) {
+        const { data } = await api.post("/transactions/mapping/bulk", { ids, work_order_id: work_order_id || null, financial_year: financial_year || null });
+        updated = Math.max(updated, data.updated); skipped = data.skipped || {};
+      }
       setBulkAssignOpen(false); setBulkAssign(EMPTY_BULK); setSelected(new Set()); await load(true);
-      toast.success(`${data.updated} transaction${data.updated === 1 ? "" : "s"} updated — sirf khaali fields bhari gayi`);
+      const notes = Object.entries(skipped).map(([why, n]) => `${n} skipped: ${why}`).join("; ");
+      toast.success(`${updated} transaction${updated === 1 ? "" : "s"} updated${notes ? ` — ${notes}` : ""}`, { duration: notes ? 9000 : 4000 });
     } catch (e) { toast.error(formatError(e)); }
     finally { setBulkAssignBusy(false); }
   };
@@ -348,6 +361,7 @@ export default function Transactions() {
       company_id: it.company_id || "", partner_id: it.partner_id || "",
       center_id: it.center_id || "", project_id: it.project_id || "",
       work_order_id: it.work_order_id || "",
+      financial_year: it.fy_source === "manual" ? it.financial_year || "" : "",
       items: it.items || [], attachments: it.attachments || [],
     });
     setDrawer(null);
@@ -387,11 +401,10 @@ export default function Transactions() {
     try {
       const computedAmount = form.items.length ? itemsTotal : parseFloat(form.amount);
       if (!(computedAmount > 0)) { toast.error("Amount must be > 0"); return; }
-      if ((form.type === "expense" || form.type === "income") && !editing) {
-        if (!form.center_id) { toast.error(`${t(form.type)} ke liye Center select karein`); return; }
-        if (!form.work_order_id) { toast.error("Work Order select karna zaroori hai"); return; }
-      }
-      const payload = { ...form, amount: computedAmount };
+      if (!form.center_id) { toast.error("Center select karna zaroori hai (Head Office ke kharche ke liye Head Office center chunein)"); return; }
+      if (!form.work_order_id) { toast.error("Work Order select karna zaroori hai"); return; }
+      if (!fyForDate(form.date)) { toast.error("Date sahi nahi hai — Financial Year nahi nikal paya"); return; }
+      const payload = { ...form, amount: computedAmount, financial_year: canPickFY && form.financial_year ? form.financial_year : null };
       ENTITY_TYPES.forEach((et) => { if (!payload[`${et}_id`]) payload[`${et}_id`] = null; });
       if (editing) await api.put(`/transactions/${editing.id}`, payload);
       else await api.post("/transactions", payload);
@@ -411,20 +424,19 @@ export default function Transactions() {
     finally { setDeleting((s) => { const n = new Set(s); n.delete(it.id); return n; }); }
   };
 
-  const exportCsv = () => {
-    const header = ["type", "amount", "date", "financial_year", "description", "company", "partner", "center", "project"];
-    const src = selected.size > 0 ? filtered.filter((i) => selected.has(i.id)) : filtered;
-    const rows = src.map((it) => [
-      it.type, it.amount, it.date, it.financial_year || "", (it.description || "").replace(/"/g, '""'),
-      nameOf("company", it.company_id), nameOf("partner", it.partner_id),
-      nameOf("center", it.center_id), nameOf("project", it.project_id),
-    ]);
-    const csv = [header, ...rows].map((r) => r.map((c) => `"${String(c ?? "")}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `transactions_${Date.now()}.csv`; a.click();
-    URL.revokeObjectURL(url);
+  // Server-side export: every authorised row matching the filters (all pages), with FY and Work Order columns.
+  const exportFile = async (format = "csv") => {
+    const narrowed = selected.size > 0 || search.trim();
+    const ids = narrowed ? (selected.size > 0 ? filtered.filter((i) => selected.has(i.id)) : filtered).map((i) => i.id) : [];
+    if (narrowed && ids.length === 0) { toast.error("Export ke liye koi transaction nahi hai"); return; }
+    try {
+      const { data } = await api.post("/transactions/export", { ids }, { params: { ...params, ...(statusFilter ? { status: statusFilter } : {}), format }, responseType: "blob" });
+      const url = URL.createObjectURL(data);
+      const a = document.createElement("a"); a.href = url; a.download = `transactions_${new Date().toISOString().slice(0, 10)}.${format}`; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { toast.error("Export failed"); }
   };
+  const exportCsv = () => exportFile("csv");
   const importCsv = async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
     const fd = new FormData(); fd.append("file", f);
@@ -445,12 +457,13 @@ export default function Transactions() {
     filters.center_id && { k: "center", label: `${t("center")}: ${nameOf("center", filters.center_id)}`, clear: () => setF("center_id", "") },
     filters.project_id && { k: "project", label: `${t("project")}: ${nameOf("project", filters.project_id)}`, clear: () => setF("project_id", "") },
     filters.work_order_id && { k: "work_order", label: `Work Order: ${(filterWorkOrders.find((w) => w.id === filters.work_order_id)?.wo_number) || filters.work_order_id}`, clear: () => setF("work_order_id", "") },
+    filters.missing && { k: "missing", label: MISSING_LABEL[filters.missing], clear: () => setF("missing", "") },
     filters.payment_status && { k: "payment_status", label: `Payment: ${filters.payment_status === "partially_paid" ? "Partially Paid" : filters.payment_status.charAt(0).toUpperCase() + filters.payment_status.slice(1)}`, clear: () => setF("payment_status", "") },
     filters.start && { k: "start", label: `From: ${filters.start}`, clear: () => setF("start", "") },
     filters.end && { k: "end", label: `To: ${filters.end}`, clear: () => setF("end", "") },
     search && { k: "search", label: `“${search}”`, clear: () => setSearch("") },
   ].filter(Boolean);
-  const clearAll = () => { setFilters({ type: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", payment_status: "", start: "", end: "" }); setStatusFilter(""); setSearch(""); };
+  const clearAll = () => { setFilters({ type: "", company_id: "", partner_id: "", center_id: "", project_id: "", work_order_id: "", payment_status: "", missing: "", start: "", end: "" }); setStatusFilter(""); setSearch(""); };
 
   const KPI = ({ id, icon: Icon, label, value, tone, active, onClick, sub }) => (
     <button
@@ -502,11 +515,20 @@ export default function Transactions() {
             </div>
           )}
         </td>
+        <td className={`${rowPad} whitespace-nowrap`} data-testid={`txn-fy-${it.id}`}>
+          {it.financial_year
+            ? <span className="text-[12px] font-semibold text-slate-700 num" title={it.fy_source === "manual" ? "Chosen by Admin / Accountant" : ""}>FY {it.financial_year}{it.fy_source === "manual" ? " *" : ""}</span>
+            : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700" data-testid={`txn-fy-missing-${it.id}`}>Missing FY</span>}
+        </td>
         <td className={`${rowPad} text-slate-700`}>{nameOf("company", it.company_id)}</td>
         <td className={rowPad} data-testid={`txn-wo-${it.id}`}>
-          {it.work_order_no
-            ? <span className="font-mono text-[11px] px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded whitespace-nowrap">{it.work_order_no}</span>
-            : <span className="text-slate-300">—</span>}
+          {it.work_order_no ? (
+            <div className="max-w-[170px]">
+              <span className="font-mono text-[11px] px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded whitespace-nowrap">{it.work_order_no}</span>
+              {it.work_order_name && <div className="text-[10px] text-slate-500 truncate mt-0.5" title={it.work_order_name}>{it.work_order_name}</div>}
+              {it.work_order_is_demo && <div className="text-[10px] font-semibold text-amber-700 mt-0.5" data-testid={`txn-wo-placeholder-${it.id}`}>Placeholder</div>}
+            </div>
+          ) : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 whitespace-nowrap" data-testid={`txn-wo-missing-${it.id}`}>Missing Work Order</span>}
         </td>
         <td className={`${rowPad} text-right whitespace-nowrap`}>
           <span className={`text-base font-heading font-black tracking-tight ${dt === "income" ? "text-emerald-600" : dt === "deduction" ? "text-amber-600" : dt === "expense" ? "text-rose-600" : "text-slate-800"}`}>{inr(it.amount)}</span>
@@ -552,7 +574,7 @@ export default function Transactions() {
     );
   };
 
-  const colCount = 6 + (isAdmin ? 1 : 0) + (view !== "compact" ? 1 : 0) + (canEdit ? 1 : 0);
+  const colCount = 7 + (isAdmin ? 1 : 0) + (view !== "compact" ? 1 : 0) + (canEdit ? 1 : 0);
   const kpiLoading = loading && items.length === 0;
   const hasActiveFilters = activeChips.length > 0 || pendingMyApproval || (fy && fy !== "all");
   const Skel = ({ w = "w-10" }) => <span className={`inline-block h-5 ${w} bg-slate-200 rounded animate-pulse align-middle`} />;
@@ -581,7 +603,9 @@ export default function Transactions() {
           <FYSwitcher variant="inline" />
           <PrintButton />
           {isAdmin && <Button variant="outline" onClick={() => setAuditOpen(true)} className="rounded-lg gap-2 text-amber-700 border-amber-300 hover:bg-amber-50" data-testid="btn-partner-audit"><ShieldAlert size={14} /> Partner Audit</Button>}
+{canMap && <Button variant="outline" onClick={() => setReviewOpen(true)} className="rounded-lg gap-2" data-testid="btn-mapping-review"><ListChecks size={14} /> FY / Work Order Review</Button>}
           <Button variant="outline" onClick={exportCsv} className="rounded-lg gap-2" data-testid="btn-export"><Download size={14} /> {t("export_csv")}</Button>
+          <Button variant="outline" onClick={() => exportFile("xlsx")} className="rounded-lg gap-2" data-testid="btn-export-xlsx"><Download size={14} /> Excel</Button>
           {canEdit && (
             <>
               <input ref={fileRef} type="file" accept=".csv" hidden onChange={importCsv} data-testid="csv-file" />
@@ -654,6 +678,13 @@ export default function Transactions() {
               <SelectItem value="deduction">{t("deduction")}</SelectItem>
             </SelectContent>
           </Select>
+<Select value={filters.missing || "__all"} onValueChange={(v) => setF("missing", v === "__all" ? "" : v)}>
+            <SelectTrigger className="rounded-lg h-9 w-[190px]" data-testid="filter-missing"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">FY / Work Order: {t("all")}</SelectItem>
+              {Object.entries(MISSING_LABEL).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Button variant="outline" onClick={() => setFiltersOpen(true)} className="rounded-lg h-9 gap-2" data-testid="btn-advanced-filters"><Filter size={14} /> Advanced Filters</Button>
 
           {/* View options */}
@@ -703,6 +734,7 @@ export default function Transactions() {
                 {isAdmin && <th className="text-left py-3 px-4 w-10"><input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={pageIds.length === 0} className="cursor-pointer" data-testid="select-all-txn" /></th>}
                 <th className="text-left py-3 px-4"><button onClick={() => toggleSort("date")} className="inline-flex items-center gap-1" data-testid="sort-date">{t("date")} <span className={sort.field === "date" ? "text-[var(--brand)]" : "opacity-40"}>{sortIcon("date")}</span></button></th>
                 <th className="text-left py-3 px-4">Transaction</th>
+                <th className="text-left py-3 px-4 whitespace-nowrap">Financial Year (FY)</th>
                 <th className="text-left py-3 px-4">Organization</th>
                 <th className="text-left py-3 px-4">Work Order</th>
                 <th className="text-right py-3 px-4"><button onClick={() => toggleSort("amount")} className="inline-flex items-center gap-1" data-testid="sort-amount">{t("amount")} <span className={sort.field === "amount" ? "text-[var(--brand)]" : "opacity-40"}>{sortIcon("amount")}</span></button></th>
@@ -806,11 +838,12 @@ export default function Transactions() {
                     <div className="grid grid-cols-2 gap-3 text-sm">
                       <DField label={t("date")} value={drawer.date} />
                       <DField label={t("type")} value={t(txnDispType(drawer))} />
+                      <DField label="Financial Year" value={drawer.financial_year ? `FY ${drawer.financial_year}` : "Missing"} />
                       <DField label={t("company")} value={nameOf("company", drawer.company_id)} />
                       <DField label={t("partner")} value={nameOf("partner", drawer.partner_id)} />
                       <DField label={t("center")} value={nameOf("center", drawer.center_id)} />
                       <DField label={t("project")} value={nameOf("project", drawer.project_id)} />
-                      {(drawer.work_order_no || drawer.work_order_id) && <DField label="Work Order" value={drawer.work_order_no || drawer.work_order_id} />}
+                      <DField label="Work Order" value={drawer.work_order_no ? `${drawer.work_order_no}${drawer.work_order_name ? " · " + drawer.work_order_name : ""}${drawer.work_order_is_demo ? " (Placeholder)" : ""}` : "Missing"} />
                       {drawer.payment_status && <DField label="Payment Status" value={drawer.payment_status === "partially_paid" ? "Partially Paid" : drawer.payment_status.charAt(0).toUpperCase() + drawer.payment_status.slice(1)} />}
                       {drawer.payment_status && <DField label="Paid / Balance" value={`${inr(drawer.paid_amount || 0)} / ${inr(drawer.balance != null ? drawer.balance : drawer.amount)}`} />}
                     </div>
@@ -1024,13 +1057,21 @@ export default function Transactions() {
               <Label>{t("amount")} {form.items.length > 0 && <span className="text-xs text-slate-400">(auto from items)</span>}</Label>
               <Input type="number" step="0.01" value={form.items.length ? itemsTotal : form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} disabled={form.items.length > 0} className="rounded-lg" data-testid="txn-amount" />
             </div>
-            <div className="col-span-2">
+            <div>
               <Label>{t("date")}</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="rounded-lg" data-testid="txn-date" />
+              <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, financial_year: "" })} className="rounded-lg" data-testid="txn-date" />
+            </div>
+            <div>
+              <Label>Financial Year <span className="text-rose-500">*</span></Label>
+              <Select value={form.financial_year || fyForDate(form.date) || undefined} disabled={!canPickFY} onValueChange={(v) => setForm({ ...form, financial_year: v === fyForDate(form.date) ? "" : v })}>
+                <SelectTrigger className="rounded-lg" data-testid="txn-fy"><SelectValue placeholder="Date chunein" /></SelectTrigger>
+                <SelectContent>{FYS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}{o.value === fyForDate(form.date) ? " (date ke hisaab se)" : ""}</SelectItem>)}</SelectContent>
+              </Select>
+              {!canPickFY && <div className="text-[10px] text-slate-400 mt-1">Date se apne aap. Sirf Admin / Accountant badal sakte hain.</div>}
             </div>
             {ENTITY_TYPES.map((etype) => (
               <div key={etype}>
-                <Label>{t(etype)}</Label>
+                <Label>{t(etype)}{etype === "center" && <span className="text-rose-500"> *</span>}</Label>
                 <Select value={form[`${etype}_id`] || "__none"} onValueChange={(v) => setForm({ ...form, [`${etype}_id`]: v === "__none" ? "" : v, ...(etype === "center" ? { work_order_id: "" } : {}) })}>
                   <SelectTrigger className="rounded-lg" data-testid={`txn-${etype}`}><SelectValue placeholder={t("all")} /></SelectTrigger>
                   <SelectContent>
@@ -1040,7 +1081,7 @@ export default function Transactions() {
                 </Select>
               </div>
             ))}
-            {(form.type === "expense" || form.type === "income") && (
+            {(
               <div className="col-span-2">
                 <Label>Select Work Order <span className="text-rose-500">*</span></Label>
                 {!form.center_id ? (
@@ -1054,7 +1095,7 @@ export default function Transactions() {
                     <PopoverTrigger asChild>
                       <Button type="button" variant="outline" role="combobox" className="w-full justify-between rounded-lg font-normal" data-testid="txn-work-order">
                         {form.work_order_id
-                          ? (() => { const w = workOrders.find((x) => x.id === form.work_order_id); return w ? `${w.wo_number}${w.scheme || w.project_name ? " · " + (w.scheme || w.project_name) : ""}` : "Select work order…"; })()
+                          ? (() => { const w = workOrders.find((x) => x.id === form.work_order_id); return w ? `${w.wo_number}${w.scheme || w.project_name ? " · " + (w.scheme || w.project_name) : ""}${w.is_demo ? " (Placeholder)" : ""}` : "Select work order…"; })()
                           : <span className="text-slate-400">Select work order…</span>}
                         <ChevronDown size={15} className="opacity-50" />
                       </Button>
@@ -1075,7 +1116,7 @@ export default function Transactions() {
                                 <Check size={15} className={`mr-2 ${form.work_order_id === w.id ? "opacity-100" : "opacity-0"}`} />
                                 <div className="min-w-0">
                                   <div className="font-medium text-slate-800 truncate">{w.wo_number}</div>
-                                  <div className="text-[11px] text-slate-500 truncate">{w.scheme || w.project_name || "—"}{w.effective_status && w.effective_status !== "active" ? ` · ${w.effective_status}` : ""}</div>
+                                  <div className="text-[11px] text-slate-500 truncate">{w.scheme || w.project_name || "—"}{w.fy ? ` · FY ${w.fy}` : ""}{w.is_demo ? " · Placeholder" : ""}{w.effective_status && w.effective_status !== "active" ? ` · ${w.effective_status}` : ""}</div>
                                 </div>
                               </CommandItem>
                             ))}
@@ -1166,6 +1207,9 @@ export default function Transactions() {
         warning="Approved transactions will also be deleted — re-running 'mark received' on a milestone will recreate them."
       />
 
+      <MappingReview open={reviewOpen} onClose={() => setReviewOpen(false)} onChanged={() => load(true)}
+        onShow={(k) => { setF("missing", k); setReviewOpen(false); }} />
+
       {/* Admin bulk-assign dialog */}
       <Dialog open={bulkAssignOpen} onOpenChange={setBulkAssignOpen}>
         <DialogContent className="rounded-lg max-w-lg" data-testid="bulk-assign-dialog">
@@ -1197,7 +1241,17 @@ export default function Transactions() {
                   {filterWorkOrders.map((w) => <SelectItem key={w.id} value={w.id}>{w.wo_number}{w.center_name ? ` · ${w.center_name}` : ""}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <div className="text-[10px] text-slate-400 mt-1">Center filter chalu ho to sirf us center ke Work Orders dikhte hain.</div>
+              <div className="text-[10px] text-slate-400 mt-1">Work Order sirf usi center ki transactions par lagta hai; asli Work Order ko badla nahi jaata, Placeholder ko badal diya jaata hai.</div>
+            </div>
+            <div className="col-span-2">
+              <Label className="text-xs">Financial Year</Label>
+              <Select value={bulkAssign.financial_year || "__none"} onValueChange={(v) => setBulkAssign((s) => ({ ...s, financial_year: v === "__none" ? "" : v }))}>
+                <SelectTrigger className="rounded-lg" data-testid="bulk-assign-fy"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">— leave unchanged —</SelectItem>
+                  {FYS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <DialogFooter>
