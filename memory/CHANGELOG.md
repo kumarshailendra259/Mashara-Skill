@@ -294,3 +294,50 @@ Advance Request, Advance Release/Settlement and Mess supplier payment.
   payment is in approval; deleting a quotation leaves rejected payment rows orphaned; NEEDS REVIEW badge does not say which field is missing.
 - Stale legacy tests (old contract, not updated): `test_mess_module.py`, `test_mess_phase2_approval.py`, `test_iter34_quotation_payment.py`,
   `test_iter38/39/41/42/43/44` (these also fail on a pre-existing CSRF-header issue in their own harness).
+
+## 2026-12-01 — Income & Billing Management System (Phases 1-12)
+New backend package `/app/backend/income/` (core, ledger, billing, fooding, receipts, analytics,
+migration, router) mounted from `server.py`; all routes under `/api/income`. Reuses the existing
+Work Orders, Batches, Candidates, Attendance, Assessment, Placement, approval chains, invoices and
+transaction ledger — no duplicate masters, no parallel approval engine.
+- Work Order Billing Configuration with versioned, date-effective policies (`wo_billing_policies` +
+  `wo_billing_policy_versions`): training method, milestone split (validated to 100%), eligibility
+  rules, recovery rules, uniform, assessment fee, fooding/residential rates + manday cap, GST/TDS
+  per component, payment due days. Finalized bills keep an immutable policy snapshot.
+- Candidate Billing Ledger (`candidate_billing_ledger`) built from real batch data; per candidate
+  stage, attendance %, result, placement verification, eligible vs billed per component, recovery.
+- Milestone billing engine: 1st/2nd/3rd + uniform + assessment, failed-candidate recovery against the
+  actual 1st-milestone billed amount, GST/TDS split, Work Order value guard, supplementary bills.
+- Duplicate prevention: unique `candidate_billing_claims (candidate_id, claim_key)` and
+  `manday_claims (candidate_id, date, component)` + open-draft reservation, so a candidate/manday
+  can never be billed twice, even by two users at once.
+- Attendance-driven fooding/residential: Daily Mandays Register, day verification gate, manday cap,
+  shortfall vs maximum possible.
+- Draft -> submit -> existing configurable approval chain (`income_invoice`) -> invoice of record.
+  Remarks + attachment mandatory on every bill and receipt.
+- Payment Received: receipts with multi-invoice allocation, actual TDS/GST-TDS/other deductions,
+  outstanding = gross - bank - actual TDS - deductions, aging buckets, follow-ups, reversal that
+  rolls back invoice balances, TDS rows and the finance transaction.
+- TDS Receivable register with Form 16A / 26AS reconciliation; recovery register with authorised
+  reversal; credit/debit notes; invoice cancellation that releases candidate claims.
+- Dashboard (18 KPIs, 10 charts), profitability by company/project/WO/center/batch, 25 CSV reports,
+  audit trail of every action.
+- Historical migration (`/income/migration/*`): preview of legacy `batch_payments` / legacy invoices,
+  locks already-billed milestones (claims + ledger) so history is never re-billed, flags mismatches
+  as "Verification Required" with a CSV exception report. Nothing historical is edited or deleted.
+- Frontend: new `/income` module (`/app/frontend/src/pages/income/`) with 14 tabs — Dashboard,
+  Milestone Billing (+ bill wizard), Fooding & Mandays, Bills & Approvals, Invoice Register,
+  Payment Received, Outstanding, TDS Receivable, Recovery, Candidate Ledger, Billing Setup,
+  MIS & Reports, Data Migration, Audit Trail. Registered in `erp/registry.js` under Finance ->
+  Income & Billing (menu key `finance.income_billing`) and in Center -> Milestone Readiness.
+- Tests: `tests/test_income_billing.py` (23 pass — all five mandated calculation cases, duplicate and
+  Work-Order guards, approvals, receipts/TDS, migration) and `tests/test_income_security.py` (4 pass —
+  anonymous block, no-center isolation, role restrictions, centre filter validation).
+- Testing agent iteration_101 (frontend): all 14 tabs render, full billing -> approval -> invoice ->
+  receipt -> TDS flow verified with exact figures. Fixed from that report: duplicate fooding bill while
+  the first was still in approval (now reserved by open drafts), income bills showing no amount/purpose
+  on Pending Approvals (summary now carries amount, purpose, description + an "Income Bills" tab), and
+  unmarked attendance days being counted as absences in the mandays shortfall.
+- Known / not fixed: MIS group-by dropdown lists "Work Order" twice; one center row in profitability
+  shows a UUID instead of a name; readiness amounts stay ₹0 until a batch ledger is built; income tab
+  bar clips on narrow screens; invoice type column shows the raw key; receipt numbers read "RC/RCPT/...".

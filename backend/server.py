@@ -9122,6 +9122,33 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
     return {"ok": True, "status": "in_progress", "current_level": next_level}
 
 
+def _income_bill_purpose(rec: dict) -> str:
+    """One-line 'what am I approving' label for an income billing draft."""
+    kind = {"training_milestone": f"{rec.get('milestone_type') or ''} Milestone Bill",
+            "supplementary": f"Supplementary {rec.get('milestone_type') or ''} Bill",
+            "fooding": f"Fooding Bill {rec.get('billing_period') or ''}",
+            "residential": f"Residential Bill {rec.get('billing_period') or ''}",
+            }.get(rec.get("billing_type") or "", "Income Bill")
+    parts = [kind.strip(), rec.get("batch_name"), rec.get("work_order_no")]
+    return " · ".join(p for p in parts if p)
+
+
+def _income_bill_description(rec: dict) -> str:
+    bits = []
+    if rec.get("total_candidates"):
+        bits.append(f"{int(rec['total_candidates'])} candidates")
+    if rec.get("total_mandays"):
+        bits.append(f"{int(rec['total_mandays'])} mandays")
+    bits.append(f"Gross ₹{float(rec.get('gross_amount') or 0):,.2f}")
+    if float(rec.get("expected_tds") or 0):
+        bits.append(f"TDS ₹{float(rec['expected_tds']):,.2f}")
+    if float((rec.get("recovery") or {}).get("applied") or 0):
+        bits.append(f"Recovery −₹{float(rec['recovery']['applied']):,.2f}")
+    bits.append(f"Net ₹{float(rec.get('net_receivable') or 0):,.2f}")
+    return " · ".join(bits)
+
+
+
 @api.get("/approvals/pending")
 async def list_pending_approvals(user=Depends(get_current_user)):
     """Return all requests across types where the current user is the resolved approver
@@ -9224,8 +9251,8 @@ async def list_pending_approvals(user=Depends(get_current_user)):
                 "center_id_of_request": rec.get("center_id"),
                 "center_name_of_request": rec.get("center_name"),
                 "summary": {
-                    "amount": rec.get("amount") or rec.get("est_amount") or rec.get("actual_amount") or rec.get("estimated_amount") or (rec.get("net_payable") if req_type == "payroll" else None),
-                    "date": rec.get("date") or rec.get("start_date") or rec.get("required_date") or rec.get("effective_date") or rec.get("payment_date"),
+                    "amount": rec.get("amount") or rec.get("est_amount") or rec.get("actual_amount") or rec.get("estimated_amount") or (rec.get("net_payable") if req_type == "payroll" else None) or (rec.get("net_receivable") if req_type == "income_invoice" else None),
+                    "date": rec.get("date") or rec.get("start_date") or rec.get("required_date") or rec.get("effective_date") or rec.get("payment_date") or (str(rec.get("created_at") or "")[:10] if req_type == "income_invoice" else None),
                     # Leave / tour span — approver needs to see "from → to".
                     "start_date": rec.get("start_date"),
                     "end_date": rec.get("end_date"),
@@ -9236,6 +9263,7 @@ async def list_pending_approvals(user=Depends(get_current_user)):
                             if req_type in ("payment", "quotation") and rec.get("qrn") else None)
                         or (f"Payroll Batch · {int(rec.get('month') or 0):02d}/{rec.get('year')}"
                             if req_type == "payroll" else None)
+                        or (_income_bill_purpose(rec) if req_type == "income_invoice" else None)
                         or None
                     ),
                     "description": (
@@ -9249,6 +9277,7 @@ async def list_pending_approvals(user=Depends(get_current_user)):
                             if req_type == "regularisation" else None)
                         or (f"{rec.get('staff_count') or 0} staff · Net payable ₹{float(rec.get('net_payable') or 0):,.0f}"
                             if req_type == "payroll" else None)
+                        or (_income_bill_description(rec) if req_type == "income_invoice" else None)
                     ),
                     "vendor_name": rec.get("vendor_name") or (rec.get("employee_name") if req_type == "advance_request" else None),
                     "qrn": rec.get("qrn") or (rec.get("advance_no") if req_type == "advance_request" else None),

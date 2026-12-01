@@ -3230,3 +3230,39 @@ Request: redesign the Finance page (`/programs`, `pages/Programs.jsx`) to match 
 - 1 Dec 2026: FY + Work Order mandatory on transactions — phase 1 built in preview (`backend/txn_mapping.py`, Transactions page). Phase 2 (source forms, split payments, reports) not built — see ROADMAP.md / CHANGELOG.md.
 - 1 Dec 2026: Mess goods receipt — Work Order, Remarks and Financial Year mandatory and carried into the generated transaction (preview; see CHANGELOG.md). Other source forms of phase 2 still not built — see ROADMAP.md.
 
+
+---
+
+## Income & Billing Management System (requested 1 Dec 2026, built 1 Dec 2026)
+
+**Problem statement (user, verbatim intent):** a production-ready Smart Income & Billing Management
+System for JSDMS-style training projects, extensible to BOCWW, EXCEL, BIRSA, MEGA, SJKVY and future
+projects through configurable policies — real backend-driven functionality, no mock data, no duplicate
+modules or master data, nothing existing broken, historical/production data preserved, strict
+company/center/RBAC isolation, all financial calculations on the backend, backward-compatible
+migration, full auditability, duplicate prevention, phase-by-phase delivery with testing.
+
+**Where it lives:** backend `/app/backend/income/` (mounted in `server.py`, routes under `/api/income`),
+frontend `/app/frontend/src/pages/income/` (route `/income`, 14 tabs), navigation in
+`/app/frontend/src/erp/registry.js` under Finance -> Income & Billing (RBAC menu key
+`finance.income_billing`, prefixes `/api/income` already registered in `server.py` MENU metadata).
+
+**Collections added:** `wo_billing_policies`, `wo_billing_policy_versions`, `candidate_billing_ledger`,
+`candidate_billing_claims` (unique candidate+claim_key), `manday_claims` (unique candidate+date+component),
+`manday_verifications`, `billing_drafts`, `recovery_ledger`, `income_receipts`, `tds_receivable`,
+`income_audit`, `income_migration`. Invoices are written into the existing `invoices` collection with
+`billing_source: "income_billing"`; receipts post one income row through the existing
+`_txn_insert_one` transaction ledger.
+
+**Reused (not duplicated):** Work Orders, Batches, Candidates, Attendance, Assessment, Placement,
+`approval_chains` + `/api/approvals/act` (`request_type: income_invoice`), invoices, transactions,
+financial-year helpers, center scoping and the Vendor/Company/Project masters.
+
+**Delivered phases:** 1 audit · 2 Work Order billing configuration + versioning · 3 candidate ledger ·
+4 milestone billing · 5 uniform/assessment/recovery · 6 fooding & residential mandays · 7 invoice +
+approval · 8 payments, TDS, outstanding/aging · 9 dashboard/MIS/profitability/reports ·
+10 historical migration with exception report · 11 RBAC/security tests · 12 acceptance tests.
+
+**Verification:** `backend/tests/test_income_billing.py` (23 pass) covers the five mandated calculation
+cases and the duplicate/Work-Order/approval guards; `backend/tests/test_income_security.py` (4 pass)
+covers access control; testing agent iteration_101 verified the UI end to end.

@@ -30,6 +30,16 @@
 - Administrator review of the modular ERP shell in preview, then production deploy (user approval required; nothing deployed yet).
 - Finish UI checks not covered in iteration_97: module switcher, FY switch on dashboards, favorites, collapsed rail, company_admin / manager views, Roles & Permissions module rows.
 
+## P0 — Income & Billing follow-ups (from testing agent iteration_101, not yet fixed)
+- MIS & Reports: "Work Order" appears twice in the group-by dropdown (SelectBox always adds an "all" entry).
+- Profitability by center: one row renders a raw UUID instead of the center name.
+- Milestone Readiness: eligible/billed/unbilled read ₹0 until each batch ledger is opened once — build the ledger on demand (or a nightly job) so the first load is meaningful.
+- Income tab bar clips "Data Migration" / "Audit Trail" at 1920px with no scroll affordance.
+- Invoice Register shows the raw type key ("training_milestone · 1st"); receipt numbers read "RC/RCPT/202627/0016" (double prefix).
+- Income screens use native date/month inputs instead of the shadcn calendar.
+- A bill stuck in "submitted" can only be removed by rejecting it in Pending Approvals — no cancel action on the bill itself.
+- Center-manager UI isolation could not be verified end to end: that test account's company has no "finance" module subscription.
+
 ## P1 — "Planned" screens requested by the user (currently greyed out)
 - Center: Accreditation & Inspection.
 - Finance: GST Register.

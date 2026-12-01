@@ -55,6 +55,7 @@ const TYPE_META = {
   payroll:           { icon: Users,          label: "Payroll Batch",      color: "bg-purple-50 text-purple-800" },
   mess_receipt:      { icon: Receipt,        label: "Mess Receipt",       color: "bg-lime-50 text-lime-700" },
   mess_payment:      { icon: IndianRupee,    label: "Mess Payment",       color: "bg-green-50 text-green-700" },
+  income_invoice:    { icon: IndianRupee,    label: "Income Bill",        color: "bg-emerald-50 text-emerald-800" },
 };
 const FALLBACK_META = { icon: Inbox, label: "Approval", color: "bg-gray-100 text-gray-700" };
 
@@ -133,6 +134,7 @@ export default function PendingApprovals() {
         const hay = [
           i.requester_name, i.requester?.name, i.requester?.employee_code,
           i.summary?.purpose, i.summary?.description, i.summary?.vendor_name,
+          i.summary?.work_order_no, i.summary?.remarks, i.summary?.qrn,
           i.center_name_of_request, (TYPE_META[i.request_type] || {}).label,
         ].filter(Boolean).join(" ").toLowerCase();
         return hay.includes(q);
@@ -646,7 +648,7 @@ export default function PendingApprovals() {
           { key: "asset_purchase", label: "Assets" }, { key: "employee_transfer", label: "Transfers" },
           { key: "regularisation", label: "Regularisations" }, { key: "quotation", label: "Quotations" },
           { key: "payment", label: "Payments" }, { key: "advance_request", label: "Advances" },
-          { key: "payroll", label: "Payrolls" },
+          { key: "payroll", label: "Payrolls" }, { key: "income_invoice", label: "Income Bills" },
         ].map((t) => {
           const active = filterType === t.key;
           return (

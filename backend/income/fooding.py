@@ -67,6 +67,21 @@ class FoodingService:
                             "dropped": (c.get("status") or "").lower() in ("dropout", "withdrawn")}
         return out
 
+    async def _reserved(self, batch_id: str, component: str,
+                        exclude_draft: Optional[str] = None) -> dict:
+        """{date: set(candidate_id)} sitting inside a fooding/residential bill that
+        is raised but not yet finalized — so one month can't be billed twice."""
+        q = {"batch_id": batch_id, "billing_type": component,
+             "status": {"$in": ["draft", "submitted", "approved"]}}
+        if exclude_draft:
+            q["id"] = {"$ne": exclude_draft}
+        out: dict = {}
+        async for d in self.db.billing_drafts.find(q, {"_id": 0, "candidate_lines": 1}):
+            for ln in d.get("candidate_lines") or []:
+                for dt in ln.get("dates") or []:
+                    out.setdefault(dt, set()).add(ln["candidate_id"])
+        return out
+
     async def register(self, batch_id: str, month: str, user: dict, component: str = "fooding") -> dict:
         """Daily Mandays Register for one batch & month."""
         if component not in COMPONENTS:
@@ -94,6 +109,7 @@ class FoodingService:
                  "date": {"$gte": month + "-01", "$lte": month + "-31"}},
                 {"_id": 0, "date": 1, "candidate_id": 1, "bill_id": 1}):
             claimed.setdefault(c["date"], set()).add(c["candidate_id"])
+        reserved = await self._reserved(batch_id, component)
 
         rows, total_present, total_eligible, total_billable = [], 0, 0, 0
         for d in days:
@@ -107,18 +123,21 @@ class FoodingService:
             if policy.get("bill_holidays"):
                 billable += holiday
             already = claimed.get(d) or set()
-            fresh = [cid for cid in billable if cid not in already]
+            pending = reserved.get(d) or set()
+            fresh = [cid for cid in billable if cid not in already and cid not in pending]
             rows.append({
                 "date": d, "eligible": len(eligible), "present": len(present),
                 "absent": len(absent), "holiday": len(holiday),
                 "mandays": len(billable), "unbilled_mandays": len(fresh),
                 "rate": rate, "amount": money(D(len(fresh)) * D(rate)),
                 "verified": d in verified,
-                "billing_status": "Billed" if already and not fresh else ("Partly billed" if already else "Not billed"),
+                "billing_status": ("Billed" if already and not fresh and not pending else
+                                   "In approval" if pending and not fresh else
+                                   "Partly billed" if already or pending else "Not billed"),
                 "marked": bool(day_marks),
             })
             total_present += len(present)
-            total_eligible += len(eligible)
+            total_eligible += len(eligible) if day_marks else 0
             total_billable += len(fresh)
         return {
             "batch": {"id": batch["id"], "name": batch.get("name"), "center_id": batch.get("center_id"),
@@ -177,6 +196,9 @@ class FoodingService:
                  "date": {"$gte": month + "-01", "$lte": month + "-31"}},
                 {"_id": 0, "date": 1, "candidate_id": 1}):
             claimed.setdefault(c["candidate_id"], set()).add(c["date"])
+        for dt, cids in (await self._reserved(batch_id, component)).items():
+            for cid in cids:
+                claimed.setdefault(cid, set()).add(dt)
         billable_dates = [r["date"] for r in reg["rows"] if r["verified"]]
         per_cand: dict = {}
         if billable_dates:

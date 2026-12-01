@@ -364,6 +364,11 @@ def test_case_4_fooding_billing(ctx):
         "attachments": [ctx["att"]], "remarks": f"{TAG} fooding bill"})
     assert r.status_code in (200, 201), r.text
     draft = r.json()
+    # A second bill for the same month must be refused while the first is still in approval.
+    dup = s.post(f"{API}/income/fooding-drafts", json={
+        "batch_id": bid, "month": MONTH, "component": "fooding",
+        "attachments": [ctx["att"]], "remarks": f"{TAG} duplicate while in approval"})
+    assert dup.status_code == 400, dup.text
     assert s.post(f"{API}/income/drafts/{draft['id']}/submit", json={}).status_code == 200
     for _ in range(6):
         if s.get(f"{API}/income/drafts/{draft['id']}").json()["status"] == "finalized":
