@@ -51,6 +51,7 @@ const MISDashboard = lazy(() => import("@/pages/mis/MISDashboard"));
 const PaymentDashboard = lazy(() => import("@/pages/PaymentDashboard"));
 const BankReconciliation = lazy(() => import("@/pages/BankReconciliation"));
 const Invoices = lazy(() => import("@/pages/Invoices"));
+const IncomeBilling = lazy(() => import("@/pages/income/IncomeBilling"));
 const InvoiceDetail = lazy(() => import("@/pages/InvoiceDetail"));
 const StaffFinancialHistory = lazy(() => import("@/pages/StaffFinancialHistory"));
 const Notifications = lazy(() => import("@/pages/Notifications"));
@@ -169,6 +170,7 @@ function App() {
             <Route path="/payment-dashboard" element={<ProtectedRoute requireFinance><Shell><PaymentDashboard /></Shell></ProtectedRoute>} />
             <Route path="/bank-reconciliation" element={<ProtectedRoute><Shell><BankReconciliation /></Shell></ProtectedRoute>} />
             <Route path="/invoices" element={<ProtectedRoute><Shell><Invoices /></Shell></ProtectedRoute>} />
+            <Route path="/income" element={<ProtectedRoute><Shell><IncomeBilling /></Shell></ProtectedRoute>} />
             <Route path="/invoices/:id" element={<ProtectedRoute><Shell><InvoiceDetail /></Shell></ProtectedRoute>} />
             <Route path="/hrms/financial-history" element={<ProtectedRoute><Shell><StaffFinancialHistory /></Shell></ProtectedRoute>} />
             <Route path="/vendors" element={<ProtectedRoute><Shell><Vendors /></Shell></ProtectedRoute>} />

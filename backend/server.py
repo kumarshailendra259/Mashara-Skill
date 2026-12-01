@@ -242,6 +242,13 @@ MENU_REGISTRY = [
     {"id": "finance", "label": "Finance & Accounting", "parent": None, "prefixes": []},
     {"id": "finance.dashboard", "label": "Finance Dashboard", "parent": "finance", "prefixes": []},
     {"id": "finance.income", "label": "Income", "parent": "finance", "prefixes": []},
+    {"id": "finance.income_billing", "label": "Income & Billing Management", "parent": "finance", "prefixes": ["/api/income"]},
+    {"id": "finance.billing_config", "label": "Work Order Billing Configuration", "parent": "finance", "prefixes": []},
+    {"id": "finance.milestone_billing", "label": "Training Milestone Billing", "parent": "finance", "prefixes": []},
+    {"id": "finance.fooding_billing", "label": "Fooding & Residential Billing", "parent": "finance", "prefixes": []},
+    {"id": "finance.receivables", "label": "Payments Received & Receivables", "parent": "finance", "prefixes": []},
+    {"id": "finance.tds_receivable", "label": "TDS Receivable", "parent": "finance", "prefixes": []},
+    {"id": "finance.income_reports", "label": "Income MIS & Reports", "parent": "finance", "prefixes": []},
     {"id": "finance.expense", "label": "Expense", "parent": "finance", "prefixes": []},
     {"id": "finance.investment", "label": "Investment", "parent": "finance", "prefixes": []},
     {"id": "finance.accounts", "label": "Accounts", "parent": "finance", "prefixes": []},
@@ -402,6 +409,7 @@ _ACTION_PREFIX_MENU = sorted([
     ("/api/salary-slip-templates", "finance.salary"),
     ("/api/staff-payments", "finance.salary"),
     ("/api/fooding-entries", "finance"),
+    ("/api/income", "finance.income"),
     ("/api/quotations", "procurement"),
     ("/api/vendors", "procurement.vendors"),
     ("/api/asset-purchase-requests", "procurement.purchase_requests"),
@@ -947,7 +955,7 @@ class RejectIn(BaseModel):
 # ============================================================================
 # Approval Chains — configurable multi-level approval workflows
 # ============================================================================
-ApprovalType = Literal["reimbursement", "leave", "transaction", "asset_purchase", "employee_transfer", "regularisation", "quotation", "payment", "advance_request", "advance_settlement", "payroll", "mess_receipt", "mess_payment"]
+ApprovalType = Literal["reimbursement", "leave", "transaction", "asset_purchase", "employee_transfer", "regularisation", "quotation", "payment", "advance_request", "advance_settlement", "payroll", "mess_receipt", "mess_payment", "income_invoice"]
 ApproverKind = Literal["role", "staff", "user", "reports_to"]
 
 # Central mapping from approval-type → backing collection. Used by /approvals/act, /approvals/pending,
@@ -967,6 +975,7 @@ APPROVAL_TYPE_COLL: dict = {
     "payroll":           "payroll_batches",
     "mess_receipt":      "mess_receipts",
     "mess_payment":      "mess_payments",
+    "income_invoice":    "billing_drafts",
 }
 
 
@@ -1011,7 +1020,7 @@ class ApprovalChainOut(ApprovalChainIn):
 
 
 class ApprovalActionIn(BaseModel):
-    request_type: Literal["reimbursement", "leave", "transaction", "asset_purchase", "employee_transfer", "regularisation", "quotation", "payment", "advance_request", "advance_settlement", "payroll", "mess_receipt", "mess_payment"]
+    request_type: Literal["reimbursement", "leave", "transaction", "asset_purchase", "employee_transfer", "regularisation", "quotation", "payment", "advance_request", "advance_settlement", "payroll", "mess_receipt", "mess_payment", "income_invoice"]
     request_id: str
     action: Literal["approve", "reject", "send_back"]
     remarks: str = Field(min_length=3, description="Mandatory note explaining the decision (min 3 chars)")
@@ -1394,6 +1403,7 @@ async def _derive_wo_for_txn(center_id: Optional[str], prefer_wo_id: Optional[st
 
 
 _txn_map: dict = {}  # filled at the bottom of this file by txn_mapping.build()
+_income: dict = {}   # filled at the bottom of this file by income.build()
 
 
 async def _require_work_order(work_order_id: Optional[str], center_id: Optional[str]) -> dict:
@@ -7994,6 +8004,16 @@ DEFAULT_CHAINS: List[dict] = [
             {"level": 3, "kind": "role", "value": "accountant",     "label": "Accountant (Final)", "optional": False},
         ],
     },
+    {
+        "name": "Income Invoice — Default (3 levels; Accountant finalises)",
+        "type": "income_invoice",
+        "active": True,
+        "steps": [
+            {"level": 1, "kind": "role", "value": "center_manager", "label": "Center Manager (verification)", "optional": True},
+            {"level": 2, "kind": "role", "value": "senior_manager", "label": "Senior Manager (review)",       "optional": False},
+            {"level": 3, "kind": "role", "value": "accountant",     "label": "Accountant (finalise invoice)", "optional": False},
+        ],
+    },
 ]
 
 
@@ -8225,6 +8245,7 @@ def _approval_link(req_type: str) -> str:
         "payment":           "/quotations",
         "advance_request":   "/advances",
         "advance_settlement":"/advances",
+        "income_invoice":    "/income/billing",
     }.get(req_type, "/pending-approvals")
 
 
@@ -9032,6 +9053,24 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 "bank_txn_id": bank_txn_id,
                 "bill_pdf_path": (_bill or {}).get("file_path"),
                 "bill_no": (_bill or {}).get("bill_no"),
+            }
+        elif body.request_type == "income_invoice":
+            now = datetime.now(timezone.utc).isoformat()
+            _svc = _income.get("billing")
+            if not _svc:
+                raise HTTPException(500, "Income billing service is not available")
+            if rec.get("billing_type") in ("fooding", "residential"):
+                await _income["fooding"].finalize_claims(rec)
+            _inv = await _svc.finalize(rec, user)
+            update = {
+                "current_level": 0,
+                "chain_history": history,
+                "status": "finalized",
+                "approved_by": user["id"],
+                "approved_by_name": user.get("name") or user.get("email"),
+                "approved_at": now,
+                "invoice_id": _inv["id"], "invoice_no": _inv["invoice_no"],
+                "rejected_reason": None,
             }
         else:  # transaction OR advance_request (both share the generic approved+audit path)
             update = {
@@ -30086,3 +30125,19 @@ app.include_router(_build_erp_router({
     "CANDIDATE_ROLES": set(CANDIDATE_ROLES), "FINANCE_VISIBLE_ROLES": FINANCE_VISIBLE_ROLES,
     "SALARY_VISIBLE_ROLES": SALARY_VISIBLE_ROLES, "center_overview": _center_overview,
 }))
+
+
+# ---------- Income & Billing Management (milestones, fooding, invoices, receipts) ----------
+from income import build as _build_income  # noqa: E402
+
+_income.update(_build_income({
+    "db": db, "get_current_user": get_current_user, "require_role": require_role,
+    "enrich_user": _enrich_user_with_associations, "scoped_center_ids": _scoped_center_ids,
+    "assert_center_access": _assert_center_access, "json_safe": _json_safe,
+    "attach_chain": _attach_chain_to_request, "txn_insert_one": _txn_insert_one,
+    "derive_context": _derive_context_for_center, "fy_for_date": _fy_for_date,
+    "fy_options": _fy_options, "current_fy": _current_fy_value,
+    "wo_effective_status": _wo_effective_status, "notify": _notify,
+}))
+app.include_router(_income["router"])
+app.add_event_handler("startup", _income["startup"])

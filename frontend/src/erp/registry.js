@@ -82,7 +82,7 @@ export const MODULES = [
       ] },
       { key: "c-candidates", flat: true, items: [
         { id: "c-candidates", label: "Candidate Management", to: "/candidates", icon: GraduationCap, roles: R.candidate, gm: "candidates", sm: "candidates.list" },
-        { id: "c-milestones", label: "Milestone Readiness", to: "/programs", icon: Target, roles: R.programs, gm: "finance", sub: "finance" },
+        { id: "c-milestones", label: "Milestone Readiness", to: "/income?tab=readiness", icon: Target, roles: R.programs, gm: "finance", sm: "finance.income_billing", sub: "finance" },
         { id: "c-portal", label: "SIDH / Sankalp / JSDMS Sync", to: "/portal-sync", icon: Network, roles: R.anyAdmin, gm: "batch" },
       ] },
       { key: "c-reports", label: "Reports & MIS", icon: BarChart3, items: [
@@ -100,13 +100,18 @@ export const MODULES = [
     quick: [
       { item: "f-payment-requests", label: "Raise Payment", icon: FileSignature },
       { item: "f-expense", label: "Book Expense", icon: Receipt },
-      { item: "f-milestones", label: "Process Billing", icon: IndianRupee },
-      { item: "f-bank-recon", label: "Bank Reconciliation", icon: Landmark },
+      { item: "f-income-milestone", label: "Raise Income Bill", icon: IndianRupee },
+      { item: "f-income-receipts", label: "Payment Received", icon: Banknote },
       { item: "f-reports", label: "View Reports", icon: FileBarChart2 },
     ],
     categories: [
       { key: "f-income", label: "Income & Billing", icon: IndianRupee, items: [
-        { id: "f-milestones", label: "Income & Milestone Billing", to: "/programs", icon: Layers, roles: R.programs, gm: "finance", sub: "finance" },
+        { id: "f-income-billing", label: "Income & Billing Management", to: "/income", icon: IndianRupee, roles: R.programs, gm: "finance", sm: "finance.income_billing", sub: "finance" },
+        { id: "f-income-milestone", label: "Milestone & Component Billing", to: "/income?tab=readiness", icon: Target, roles: R.programs, gm: "finance", sm: "finance.income_billing", sub: "finance" },
+        { id: "f-income-fooding", label: "Fooding & Mandays Billing", to: "/income?tab=mandays", icon: UtensilsCrossed, roles: R.programs, gm: "finance", sm: "finance.income_billing", sub: "finance" },
+        { id: "f-income-receipts", label: "Payment Received & Outstanding", to: "/income?tab=receipts", icon: Banknote, roles: R.finance, gm: "finance", sm: "finance.income_billing", sub: "finance" },
+        { id: "f-income-setup", label: "Work Order Billing Setup", to: "/income?tab=config", icon: Settings2, roles: R.adminAccountant, gm: "finance", sm: "finance.income_billing", sub: "finance" },
+        { id: "f-milestones", label: "Income & Milestone Billing (legacy)", to: "/programs", icon: Layers, roles: R.programs, gm: "finance", sub: "finance" },
         { id: "f-invoices", label: "Invoices", to: "/invoices", icon: FileText, roles: R.invoice, gm: "finance", sub: "finance" },
         { id: "f-tracking", label: "Income & Payment Tracking", to: "/payment-dashboard", icon: PieChart, roles: R.finance, gm: "finance", sm: "finance.payment_tracker" },
       ] },
