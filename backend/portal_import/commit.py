@@ -8,7 +8,9 @@ never post anything: they produce a reconciliation against Mashara's own figures
 from datetime import datetime, timezone
 
 from . import catalog
-from .validate import ERP_FIELDS
+from .mapping import norm
+from .masters import KIND_LABEL
+from .validate import ERP_FIELDS, STAGED_PARENTS as STAGED_FIELD
 
 
 def now_iso() -> str:
@@ -44,6 +46,59 @@ class Committer:
         self.user = user
         self.job = job
         self.touched_batches = set()
+        self.made: dict = {}          # (kind, normalised id) -> record saved in this run
+
+    # ------------------------------------------------------------------ in-import parents
+    async def _parent_id(self, kind: str, value: str, portal: str) -> str:
+        hit = self.made.get((kind, norm(value)))
+        if hit:
+            return hit
+        if kind == "work_order":
+            d = await self.db.work_orders.find_one({"wo_number": value}, {"_id": 0, "id": 1})
+        elif kind == "batch":
+            d = await self.db.batches.find_one(
+                {"$or": [{"sdms_batch_id": value}, {f"external_ids.{portal}": value}]},
+                {"_id": 0, "id": 1})
+        elif kind == "candidate":
+            d = await self.db.candidates.find_one(
+                {"$or": [{"candidate_id": value}, {f"external_ids.{portal}": value}],
+                 "is_deleted": {"$ne": True}}, {"_id": 0, "id": 1})
+        else:
+            d = None
+        return (d or {}).get("id", "")
+
+    async def resolve_links(self, row: dict) -> str:
+        """Point a row at the parent that was saved earlier in this same approval."""
+        for lk in row.get("linked_in_import") or []:
+            kind, value = lk["kind"], lk["value"]
+            iid = await self._parent_id(kind, value, row["portal"])
+            if not iid:
+                return (f"{KIND_LABEL.get(kind, kind)} “{value}” was not saved in this import, so "
+                        "this row was left out. Approve its row first, or correct it.")
+            row["refs"][f"{kind}_id"] = iid
+            if kind == "work_order" and row["entity"] == "wo_target":
+                wo = await self.db.work_orders.find_one({"id": iid}, {"_id": 0})
+                for k, src in (("project_id", "project_id"), ("center_id", "center_id"),
+                               ("company_id", "company_id"), ("fy", "fy")):
+                    if not row["refs"].get(k) and (wo or {}).get(src):
+                        row["refs"][k] = wo[src]
+                if not row["data"].get("target_year"):
+                    row["data"]["target_year"] = str((wo or {}).get("fy") or "")
+            if kind == "batch":
+                row["refs"]["batch_id"] = iid
+                b = await self.db.batches.find_one({"id": iid}, {"_id": 0, "center_id": 1,
+                                                                 "project_id": 1})
+                for k in ("center_id", "project_id"):
+                    if not row["refs"].get(k) and (b or {}).get(k):
+                        row["refs"][k] = b[k]
+            if kind == "candidate":
+                row["refs"]["candidate_id"] = iid
+        return ""
+
+    def remember(self, row: dict, internal_id: str):
+        kf = STAGED_FIELD.get(row["entity"])
+        if kf and internal_id:
+            self.made[(kf[0], norm(row["data"].get(kf[1])))] = internal_id
 
     # ------------------------------------------------------------------ helpers
     async def _identity(self, row: dict, internal_id: str, created: bool):
@@ -425,6 +480,7 @@ async def commit(db, deps, user: dict, job: dict, rows: list) -> dict:
         else:
             counters["updated"] += 1
         await c._identity(row, internal_id, created)
+        c.remember(row, internal_id)
         await db.pi_rows.update_one({"id": row["id"]}, {"$set": {
             "decision": "committed",
             "commit": {"internal_id": internal_id, "created": created, "before": before,
@@ -445,12 +501,23 @@ async def commit(db, deps, user: dict, job: dict, rows: list) -> dict:
         entity = key[1]
         group = by_entity[key]
         if entity in GROUPED:
-            for row, internal_id, err in await getattr(c, GROUPED[entity])(group):
+            ok_rows = []
+            for row in group:
+                blocked = await c.resolve_links(row)
+                if blocked:
+                    await finish(row, "", False, {}, {}, blocked)
+                else:
+                    ok_rows.append(row)
+            for row, internal_id, err in await getattr(c, GROUPED[entity])(ok_rows):
                 after = {k: v for k, v in row["data"].items() if k in ERP_FIELDS.get(entity, {})}
                 await finish(row, internal_id or "", row["status"] == "new", {}, after, err)
             continue
         for row in group:
             try:
+                blocked = await c.resolve_links(row)
+                if blocked:
+                    await finish(row, "", False, {}, {}, blocked)
+                    continue
                 internal_id, created, before, after = await getattr(c, SINGLE[entity])(row)
                 await finish(row, internal_id, created, before, after)
             except Exception as e:  # noqa: BLE001

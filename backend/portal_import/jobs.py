@@ -19,7 +19,14 @@ JOB_TTL_DAYS = 120
 
 EMPTY = {"files": 0, "rows": 0, "new": 0, "update": 0, "unchanged": 0, "duplicate": 0,
          "conflict": 0, "invalid": 0, "pending_mapping": 0, "created": 0, "updated": 0,
-         "skipped": 0, "failed": 0, "reconciled": 0}
+         "skipped": 0, "failed": 0, "reconciled": 0, "linked": 0}
+
+
+def _scope(job: dict) -> list:
+    """Companies this job's values may resolve against (empty = every company)."""
+    if "scope_company_ids" in job:
+        return list(job.get("scope_company_ids") or [])
+    return [job["company_id"]] if job.get("company_id") else []
 
 
 def now_iso() -> str:
@@ -228,8 +235,9 @@ async def analyze(db, deps, user: dict, job_id: str):
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {"status": "validating"}})
         await db.pi_rows.delete_many({"job_id": job_id, "decision": {"$in": ["pending", "rejected"]}})
         settings = await db.pi_settings.find_one({"company_id": job.get("company_id")}, {"_id": 0}) or {}
-        comp = [job["company_id"]] if job.get("company_id") else []
+        comp = _scope(job)
         m = masters_mod.Masters(db, comp, deps["scoped_center_ids"](user), deps["fy_values"]())
+        staged: dict = {}
         counters = dict(EMPTY)
         counters["files"] = len(job["files"])
         ready = sorted([f for f in job["files"] if f["state"] == "ready"],
@@ -242,12 +250,13 @@ async def analyze(db, deps, user: dict, job_id: str):
             if loaded_portal != rep["portal"]:
                 await m.load(rep["portal"])
                 loaded_portal = rep["portal"]
-            ctx = validate.Context(db, m, user, settings, rep["portal"])
+            ctx = validate.Context(db, m, user, settings, rep["portal"], staged=staged,
+                                   job_id=job_id)
             cols = mapping.applied(f["mapping"])
             raw_rows = await _raw_rows(db, job_id, f["idx"])
             wide = parsing.wide_date_columns(f["headers"], set(cols.values())) \
                 if rep["entity"] == "attendance" and "attendance_date" not in cols else []
-            staged = []
+            pending_rows = []
             for n, r in enumerate(raw_rows, start=1):
                 base_raw = {f["headers"][i]: (r[i] if i < len(r) else "")
                             for i in range(len(f["headers"]))}
@@ -265,19 +274,22 @@ async def analyze(db, deps, user: dict, job_id: str):
                     row = await validate.validate_row(ctx, rep, base_raw, v, n, f["idx"])
                     row.update(id=new_id(), job_id=job_id, company_id=job.get("company_id"),
                                created_at=now_iso())
-                    staged.append(row)
+                    validate.stage_row(staged, job_id, row)
+                    pending_rows.append(row)
                     counters[row["status"]] = counters.get(row["status"], 0) + 1
                     counters["rows"] += 1
-                if len(staged) >= CHUNK:
-                    await db.pi_rows.insert_many(staged)
-                    staged = []
+                    if row.get("linked_in_import"):
+                        counters["linked"] = counters.get("linked", 0) + 1
+                if len(pending_rows) >= CHUNK:
+                    await db.pi_rows.insert_many(pending_rows)
+                    pending_rows = []
                 done += 1
                 if done % 200 == 0:
                     await set_progress(db, job_id, "validating",
                                        f"Checking {f['filename']} · {f['report_label']}", done, total)
                     await asyncio.sleep(0)
-            if staged:
-                await db.pi_rows.insert_many(staged)
+            if pending_rows:
+                await db.pi_rows.insert_many(pending_rows)
         auto = set((settings.get("auto_approve_reports") or []))
         impact = validate.financial_impact(
             await db.pi_rows.find({"job_id": job_id}, {"_id": 0, "entity": 1, "status": 1,
@@ -347,7 +359,9 @@ async def revalidate(db, deps, user: dict, job_ids=None, kinds=None) -> dict:
     """Re-run the checks on rows waiting in Pending Mapping, without the file being
     uploaded again. Called after an administrator links a master or creates the missing
     parent record."""
-    q = {"status": {"$in": ["pending_mapping", "invalid"]}, "decision": "pending"}
+    q = {"decision": "pending",
+         "$or": [{"status": {"$in": ["pending_mapping", "invalid"]}},
+                 {"linked_in_import.0": {"$exists": True}}]}
     if job_ids:
         q["job_id"] = {"$in": list(job_ids)}
     rows = await db.pi_rows.find(q, {"_id": 0}).to_list(20000)
@@ -359,15 +373,16 @@ async def revalidate(db, deps, user: dict, job_ids=None, kinds=None) -> dict:
         jobs[j["id"]] = j
     settings = await db.pi_settings.find_one(
         {"company_id": rows[0].get("company_id")}, {"_id": 0}) or {}
+    staged = await validate.load_staged(db, {r["job_id"] for r in rows})
     cleared = 0
-    by_portal: dict = {}
+    by_job: dict = {}
     for r in rows:
-        by_portal.setdefault(r["portal"], []).append(r)
-    for portal, group in by_portal.items():
-        comp = [group[0].get("company_id")] if group[0].get("company_id") else []
-        m = masters_mod.Masters(db, comp, deps["scoped_center_ids"](user), deps["fy_values"]())
+        by_job.setdefault((r["job_id"], r["portal"]), []).append(r)
+    for (jid, portal), group in by_job.items():
+        m = masters_mod.Masters(db, _scope(jobs.get(jid) or {}),
+                                deps["scoped_center_ids"](user), deps["fy_values"]())
         await m.load(portal)
-        ctx = validate.Context(db, m, user, settings, portal)
+        ctx = validate.Context(db, m, user, settings, portal, staged=staged, job_id=jid)
         for r in group:
             rep = catalog.BY_KEY.get(r["report_key"])
             if not rep:
@@ -380,13 +395,20 @@ async def revalidate(db, deps, user: dict, job_ids=None, kinds=None) -> dict:
             await db.pi_rows.update_one({"id": r["id"]}, {"$set": {
                 "status": fresh["status"], "errors": fresh["errors"], "refs": fresh["refs"],
                 "unresolved": fresh["unresolved"], "diffs": fresh["diffs"],
+                "linked_in_import": fresh["linked_in_import"],
                 "existing_id": fresh["existing_id"], "existing_label": fresh["existing_label"],
                 "revalidated_at": now_iso()}})
     for jid in {r["job_id"] for r in rows}:
-        agg = {k: 0 for k in validate.STATUSES}
-        async for g in db.pi_rows.aggregate([{"$match": {"job_id": jid}},
-                                             {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
-            agg[g["_id"]] = g["n"]
-        await db.pi_jobs.update_one({"id": jid}, {"$set": {
-            **{f"counters.{k}": v for k, v in agg.items() if k in EMPTY}}})
+        await recount(db, jid)
     return {"checked": len(rows), "cleared": cleared}
+
+
+async def recount(db, jid: str):
+    agg = {k: 0 for k in validate.STATUSES}
+    async for g in db.pi_rows.aggregate([{"$match": {"job_id": jid}},
+                                         {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
+        agg[g["_id"]] = g["n"]
+    agg["linked"] = await db.pi_rows.count_documents(
+        {"job_id": jid, "linked_in_import.0": {"$exists": True}})
+    await db.pi_jobs.update_one({"id": jid}, {"$set": {
+        **{f"counters.{k}": v for k, v in agg.items() if k in EMPTY}}})

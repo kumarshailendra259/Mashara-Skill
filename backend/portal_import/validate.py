@@ -147,7 +147,7 @@ def _same(a, b) -> bool:
 class Context:
     """Everything the row validator needs, loaded once per import job."""
 
-    def __init__(self, db, masters, user, settings: dict, portal: str):
+    def __init__(self, db, masters, user, settings: dict, portal: str, staged=None, job_id: str = ""):
         self.db = db
         self.m = masters
         self.user = user
@@ -157,10 +157,59 @@ class Context:
         self.seen: dict = {}          # identity key -> first row number in this job
         self.batch_fill: dict = {}    # batch id -> extra candidates queued in this job
         self.cert_numbers: dict = {}
+        self.staged: dict = staged if staged is not None else {}
+        self.job_id = job_id
 
     def rank(self, field: str, portal: str) -> int:
         order = self.priority.get(field) or self.default_priority
         return order.index(portal) if portal in order else len(order)
+
+    def staged_parent(self, kind: str, value) -> dict:
+        """A parent record that arrived in the same import session but is not saved yet."""
+        v = norm(value)
+        return self.staged.get((self.job_id, kind, v)) or {} if v else {}
+
+
+# Records other sheets of the same upload may point at before they are saved:
+# entity -> (kind, the field holding its identifier).
+STAGED_PARENTS = {"work_order": ("work_order", "work_order_no"),
+                  "batch": ("batch", "ext_batch_id"),
+                  "candidate": ("candidate", "ext_candidate_id")}
+STAGEABLE = {k: e for e, (k, _f) in STAGED_PARENTS.items()}
+
+
+def stage_row(staged: dict, job_id: str, row: dict):
+    """Register a validated parent row so later sheets of the same import can point at it."""
+    kf = STAGED_PARENTS.get(row["entity"])
+    if not kf or row["status"] not in ("new", "update", "unchanged"):
+        return
+    v = norm(row["data"].get(kf[1]))
+    if not v:
+        return
+    staged[(job_id, kf[0], v)] = {
+        "row_id": row.get("id", ""), "row_no": row["row_no"], "file_idx": row["file_idx"],
+        "report_key": row["report_key"], "label": row["data"].get(kf[1]),
+        "existing_id": row.get("existing_id", ""),
+        "refs": dict(row.get("refs") or {}), "data": dict(row.get("data") or {}),
+    }
+
+
+async def load_staged(db, job_ids) -> dict:
+    """Rebuild the staging registry of one or more import jobs from what is already staged."""
+    staged: dict = {}
+    if not job_ids:
+        return staged
+    cur = db.pi_rows.find({"job_id": {"$in": list(job_ids)},
+                           "entity": {"$in": list(STAGED_PARENTS)},
+                           "decision": {"$in": ["pending", "committed"]},
+                           "status": {"$in": ["new", "update", "unchanged"]}}, {"_id": 0})
+    async for r in cur:
+        stage_row(staged, r["job_id"], r)
+    return staged
+
+
+def _staged(refs: dict, kind: str) -> bool:
+    return kind in (refs.get("_staged") or {})
 
 
 async def _find_identity(ctx, entity: str, ext_key: str):
@@ -264,7 +313,7 @@ async def _rules(ctx, entity: str, data: dict, refs: dict, existing, errors: lis
                               "already allocated to batches at this center.")
 
     elif entity == "wo_target":
-        if not refs.get("work_order_id"):
+        if not refs.get("work_order_id") and not _staged(refs, "work_order"):
             holds.append(("work_order", data.get("work_order_no") or "", "work_order_no"))
         elif not (refs.get("project_id") and refs.get("center_id")):
             errors.append("The Work Order this job role belongs to has no project or training "
@@ -277,7 +326,8 @@ async def _rules(ctx, entity: str, data: dict, refs: dict, existing, errors: lis
             holds.append(("center", data.get("center_code") or "", "center_code"))
         if not refs.get("project_id") and not existing:
             holds.append(("project", data.get("project_code") or "", "project_code"))
-        if data.get("work_order_no") and not refs.get("work_order_id"):
+        if data.get("work_order_no") and not refs.get("work_order_id") \
+                and not _staged(refs, "work_order"):
             holds.append(("work_order", data["work_order_no"], "work_order_no"))
         if data.get("start_date") and data.get("end_date") and data["end_date"] < data["start_date"]:
             errors.append("End Date is before the Start Date.")
@@ -376,7 +426,7 @@ async def _rules(ctx, entity: str, data: dict, refs: dict, existing, errors: lis
             errors.append("Attendance Status is empty or not one of Present / Absent / Holiday.")
 
     elif entity == "bank_guarantee":
-        if not refs.get("work_order_id"):
+        if not refs.get("work_order_id") and not _staged(refs, "work_order"):
             holds.append(("work_order", data.get("work_order_no") or "", "work_order_no"))
         if (data.get("amount") or 0) <= 0:
             errors.append("BG Amount must be more than 0.")
@@ -403,7 +453,8 @@ async def _rules(ctx, entity: str, data: dict, refs: dict, existing, errors: lis
             errors.append("Milestone must be 1st, 2nd, 3rd or supplementary.")
 
     elif entity == "payment":
-        if not refs.get("work_order_id") and not refs.get("_batch"):
+        if not refs.get("work_order_id") and not refs.get("_batch") \
+                and not _staged(refs, "work_order"):
             holds.append(("work_order", data.get("work_order_no") or "", "work_order_no"))
         if (data.get("amount_received") or 0) <= 0:
             errors.append("Payment Received must be more than 0.")
@@ -441,7 +492,14 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
             errors.append(f"{f['label']} is required but this row leaves it empty.")
 
     # ---- masters
-    refs = {}
+    refs, linked = {}, []
+
+    def _link(kind: str, value, st: dict, field: str):
+        refs.setdefault("_staged", {})[kind] = value
+        linked.append({"kind": kind, "value": value, "field": field,
+                       "label": st.get("label") or value, "row_no": st.get("row_no"),
+                       "row_id": st.get("row_id", ""), "report_key": st.get("report_key", "")})
+
     for f in report["fields"]:
         if not f["master"] or data.get(f["key"]) in (None, ""):
             continue
@@ -455,6 +513,10 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
         got = ctx.m.resolve(kind, data[f["key"]])
         if got:
             refs[f"{kind}_id"] = got
+            continue
+        st = ctx.staged_parent(kind, data[f["key"]]) if STAGEABLE.get(kind) != entity else {}
+        if st:
+            _link(kind, data[f["key"]], st, f["key"])
         elif ctx.m.links.get((kind, norm(data[f["key"]]))) == IGNORE and not f["required"]:
             data.pop(f["key"], None)
         else:
@@ -467,6 +529,22 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
             refs["batch_id"] = b["id"]
             refs.setdefault("center_id", b.get("center_id"))
             refs.setdefault("project_id", b.get("project_id"))
+    if data.get("ext_batch_id") and not refs.get("_batch") and entity != "batch":
+        st = ctx.staged_parent("batch", data["ext_batch_id"])
+        if st:
+            refs["_batch"] = {"id": f"staged:{norm(data['ext_batch_id'])}",
+                              "name": st["data"].get("batch_name") or data["ext_batch_id"],
+                              "total_beneficiaries": st["data"].get("batch_size") or 0,
+                              "center_id": st["refs"].get("center_id") or "",
+                              "project_id": st["refs"].get("project_id") or "",
+                              "start_date": st["data"].get("start_date") or "",
+                              "end_date": st["data"].get("end_date") or "", "_staged": True}
+            if refs["_batch"]["center_id"]:
+                refs.setdefault("center_id", refs["_batch"]["center_id"])
+            if refs["_batch"]["project_id"]:
+                refs.setdefault("project_id", refs["_batch"]["project_id"])
+            _link("batch", data["ext_batch_id"], st, "ext_batch_id")
+
     if data.get("ext_candidate_id") and entity not in ("candidate",):
         c = await _candidate_by_ext(ctx, data["ext_candidate_id"], refs.get("_batch"))
         if c:
@@ -475,6 +553,24 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
             refs.setdefault("batch_id", c.get("batch_id"))
             if not refs.get("_batch") and c.get("batch_id"):
                 refs["_cand_batch"] = await ctx.db.batches.find_one({"id": c["batch_id"]}, {"_id": 0})
+
+    if data.get("ext_candidate_id") and entity == "attendance" and not refs.get("_candidate"):
+        st = ctx.staged_parent("candidate", data["ext_candidate_id"])
+        if st:
+            refs["_candidate"] = {"id": f"staged:{norm(data['ext_candidate_id'])}",
+                                  "name": st["data"].get("candidate_name") or data["ext_candidate_id"],
+                                  "batch_id": "", "_staged": True}
+            _link("candidate", data["ext_candidate_id"], st, "ext_candidate_id")
+
+    if entity == "wo_target" and not refs.get("work_order_id") and _staged(refs, "work_order"):
+        st = ctx.staged_parent("work_order", data.get("work_order_no"))
+        for k in ("project_id", "center_id", "company_id"):
+            if st.get("refs", {}).get(k):
+                refs.setdefault(k, st["refs"][k])
+        if st.get("refs", {}).get("fy"):
+            refs.setdefault("fy", st["refs"]["fy"])
+        if not data.get("target_year"):
+            data["target_year"] = str(st.get("data", {}).get("fy") or "")
 
     if entity == "wo_target" and refs.get("work_order_id"):
         wo = await ctx.db.work_orders.find_one({"id": refs["work_order_id"]}, {"_id": 0})
@@ -580,8 +676,9 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
         "status": status,
         "note": note,
         "errors": errors[:8],
-        "unresolved": [{"kind": k, "value": v, "field": f, "label": LABELS.get(f, f)}
-                       for k, v, f in dict.fromkeys(holds)],
+        "unresolved": [{"kind": k, "value": v, "field": f, "label": LABELS.get(f, f),
+                        "reason": ctx.m.why(k, v)} for k, v, f in dict.fromkeys(holds)],
+        "linked_in_import": linked,
         "diffs": diffs,
         "existing_id": (existing or {}).get("id") or "",
         "existing_label": (existing or {}).get("name") or (existing or {}).get("wo_number")

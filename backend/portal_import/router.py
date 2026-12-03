@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from portal_sync.common import PORTALS
 
-from . import catalog, jobs, masters as masters_mod, parsing, templates
+from . import catalog, jobs, masters as masters_mod, parsing, templates, validate
 from .commit import rollback as do_rollback
 from .mapping import norm
 from .masters import KIND_LABEL
@@ -41,8 +41,14 @@ class RowsIn(BaseModel):
     reason: str = ""
 
 
+class AddRowIn(BaseModel):
+    report_key: str
+    data: dict = Field(default_factory=dict)
+
+
 class LinkIn(BaseModel):
     kind: str
+    report_key: str = ""
     source_value: str
     internal_id: str
     portal: str = ""
@@ -78,6 +84,16 @@ def build_router(deps: dict):
             return requested or u.get("active_company_id") or u.get("company_id") or ""
         return u.get("company_id") or ""
 
+    def scope_of(u: dict, requested: str = "") -> list:
+        """Companies whose master records this user's import may resolve against.
+
+        A Super Admin has platform-level access, so an empty list (= every company) is
+        correct unless one is asked for; every other role stays inside its own company.
+        """
+        if is_super(u):
+            return [requested] if requested else []
+        return [u.get("company_id") or "__none__"]
+
     def can_upload(u: dict, report_key: str) -> bool:
         rep = catalog.BY_KEY.get(report_key)
         role = u.get("role")
@@ -100,8 +116,10 @@ def build_router(deps: dict):
             raise HTTPException(404, "Import job not found")
         return j
 
-    async def masters_for(user: dict, company_id: str = "", portal: str = ""):
-        m = masters_mod.Masters(db, [company_id] if company_id else [],
+    async def masters_for(user: dict, company_ids=None, portal: str = ""):
+        if isinstance(company_ids, str):
+            company_ids = [company_ids] if company_ids else []
+        m = masters_mod.Masters(db, list(company_ids or []),
                                 deps["scoped_center_ids"](user), deps["fy_values"]())
         await m.load(portal)
         return m
@@ -188,7 +206,7 @@ def build_router(deps: dict):
                                                     "commit.created": False})
         ok = await db.pi_jobs.count_documents({**base, "status": "committed"})
         bad = await db.pi_jobs.count_documents({**base, "status": {"$in": ["failed", "partial"]}})
-        m = await masters_for(user, company_of(user))
+        m = await masters_for(user, scope_of(user))
 
         async def group(field: str, label_kind: str = ""):
             rows = []
@@ -219,8 +237,12 @@ def build_router(deps: dict):
 
     # ------------------------------------------------------------ templates
     async def _template_ctx(user: dict, company_id: str):
-        cid = company_of(user, company_id)
-        m = await masters_for(user, cid)
+        """Master references for a template: everything a Super Admin may use, or the
+        company that was asked for / is selected in the header."""
+        scope = scope_of(user, company_id) if (company_id or not is_super(user)) \
+            else ([user["active_company_id"]] if user.get("active_company_id") else [])
+        m = await masters_for(user, scope)
+        cid = scope[0] if scope else ""
         comp = next((c for c in m.data.get("company", []) if c["id"] == cid), None)
         return m, {"id": cid, "name": (comp or {}).get("name") or ""}
 
@@ -269,7 +291,8 @@ def build_router(deps: dict):
                 raise HTTPException(413, "That is more data than one upload accepts. "
                                          "Please split it into a few uploads.")
             uploads.append((f.filename or "report.xlsx", data))
-        job = {"id": jobs.new_id(), "company_id": cid, "portal_hint": portal,
+        job = {"id": jobs.new_id(), "company_id": cid, "scope_company_ids": scope_of(user),
+               "portal_hint": portal,
                "created_by": user["id"], "created_by_name": user.get("name") or user.get("email"),
                "created_by_role": user.get("role"), "created_at": jobs.now_iso(),
                "status": "parsing", "files": [], "errors": [], "counters": dict(jobs.EMPTY),
@@ -396,10 +419,32 @@ def build_router(deps: dict):
                                      + ", ".join(catalog.BY_KEY[k]["label"] for k in denied))
         if not body.all_valid and not body.row_ids:
             raise HTTPException(400, "Choose the rows to approve, or use “Approve all valid rows”.")
+        picked = list(body.row_ids or [])
+        added_parents = []
+        if not body.all_valid and picked:
+            # a child row cannot be saved without the parent it points at in this import
+            seen = set(picked)
+            frontier = picked
+            for _ in range(4):
+                parents = []
+                async for x in db.pi_rows.find({"job_id": jid, "id": {"$in": frontier}},
+                                               {"_id": 0, "linked_in_import": 1}):
+                    parents += [lk["row_id"] for lk in (x.get("linked_in_import") or [])
+                                if lk.get("row_id") and lk["row_id"] not in seen]
+                if not parents:
+                    break
+                ok = await db.pi_rows.find({"job_id": jid, "id": {"$in": parents},
+                                            "decision": "pending",
+                                            "status": {"$in": ["new", "update"]}},
+                                           {"_id": 0, "id": 1, "ext_key": 1}).to_list(5000)
+                frontier = [x["id"] for x in ok]
+                seen.update(frontier)
+                picked += frontier
+                added_parents += [x["ext_key"] for x in ok]
         asyncio.create_task(jobs.run_commit(db, deps, user, jid,
-                                            None if body.all_valid else body.row_ids,
+                                            None if body.all_valid else picked,
                                             all_valid=body.all_valid))
-        return {"started": True}
+        return {"started": True, "parents_included": added_parents}
 
     @r.post("/jobs/{jid}/rows/reject")
     async def reject_rows(jid: str, body: RowsIn, user: dict = Depends(viewer)):
@@ -408,6 +453,7 @@ def build_router(deps: dict):
             {"job_id": jid, "id": {"$in": body.row_ids[:5000]}, "decision": "pending"},
             {"$set": {"decision": "rejected", "reject_reason": body.reason[:300],
                       "decided_by": user["id"], "decided_at": jobs.now_iso()}})
+        await jobs.revalidate(db, deps, user, [jid])
         return {"rejected": res.modified_count}
 
     @r.post("/jobs/{jid}/rows/skip")
@@ -417,7 +463,65 @@ def build_router(deps: dict):
             {"job_id": jid, "id": {"$in": body.row_ids[:5000]}, "decision": "pending"},
             {"$set": {"decision": "skipped", "decided_by": user["id"],
                       "decided_at": jobs.now_iso()}})
+        await jobs.revalidate(db, deps, user, [jid])
         return {"skipped": res.modified_count}
+
+    @r.post("/jobs/{jid}/revalidate")
+    async def revalidate_job(jid: str, user: dict = Depends(viewer)):
+        await get_job(jid, user)
+        res = await jobs.revalidate(db, deps, user, [jid])
+        await jobs.recount(db, jid)
+        return res
+
+    @r.post("/jobs/{jid}/rows/add")
+    async def add_row(jid: str, body: AddRowIn, user: dict = Depends(viewer)):
+        """Type a missing parent record straight into the import, so the rows that point at
+        it can be approved in the same go."""
+        job = await get_job(jid, user)
+        if job["status"] in ("committing", "validating", "parsing", "cancelled", "rolled_back"):
+            raise HTTPException(400, "This import is being processed — try again in a moment.")
+        rep = catalog.BY_KEY.get(body.report_key)
+        if not rep:
+            raise HTTPException(400, "Unknown report")
+        if not can_upload(user, body.report_key):
+            raise HTTPException(403, f"Your role may not import {rep['label']}.")
+        m = await masters_for(user, jobs._scope(job), rep["portal"])
+        settings = await db.pi_settings.find_one({"company_id": job.get("company_id")},
+                                                 {"_id": 0}) or {}
+        ctx = validate.Context(db, m, user, settings, rep["portal"],
+                               staged=await validate.load_staged(db, [jid]), job_id=jid)
+        fidx = next((f["idx"] for f in job["files"] if f.get("report_key") == body.report_key), None)
+        if fidx is None:
+            base = dict(job["files"][0]) if job.get("files") else {}
+            fidx = max([f["idx"] for f in job["files"]], default=-1) + 1
+            base.update({"idx": fidx, "filename": "Added in the import preview",
+                         "sheet": rep["label"], "headers": [], "n_rows": 0, "sha256": "",
+                         "portal": rep["portal"], "report_key": rep["key"],
+                         "report_label": rep["label"], "entity": rep["entity"],
+                         "dep_order": rep["dep_order"],
+                         "module": catalog.MODULES.get(rep["entity"], ""), "mapping": [],
+                         "missing_required": [], "wide_dates": [], "unused_columns": [],
+                         "state": "ready", "mode": "manual", "profile_id": None,
+                         "detection": {"report_key": rep["key"], "portal": rep["portal"],
+                                       "confidence": 1.0, "reason": "Added by hand in the preview",
+                                       "alternatives": [], "profile_id": None, "mode": "manual"}})
+            await db.pi_jobs.update_one({"id": jid}, {"$push": {"files": base},
+                                                     "$inc": {"counters.files": 1}})
+        last = await db.pi_rows.find_one({"job_id": jid, "report_key": body.report_key},
+                                         {"_id": 0, "row_no": 1}, sort=[("row_no", -1)])
+        row_no = int((last or {}).get("row_no") or 0) + 1
+        values = {f["key"]: body.data.get(f["key"]) for f in rep["fields"]}
+        row = await validate.validate_row(ctx, rep, {k: v for k, v in body.data.items() if v != ""},
+                                          values, row_no, fidx)
+        row.update(id=jobs.new_id(), job_id=jid, company_id=job.get("company_id"),
+                   created_at=jobs.now_iso(), added_by_hand=True,
+                   added_by_name=user.get("name") or user.get("email"))
+        await db.pi_rows.insert_one(dict(row))
+        await db.pi_jobs.update_one({"id": jid}, {"$inc": {"counters.rows": 1}})
+        res = await jobs.revalidate(db, deps, user, [jid])
+        await jobs.recount(db, jid)
+        fresh = await db.pi_jobs.find_one({"id": jid}, {"_id": 0})
+        return {"row": {k: v for k, v in row.items() if k != "_id"}, "job": fresh, **res}
 
     @r.post("/jobs/{jid}/cancel")
     async def cancel(jid: str, user: dict = Depends(viewer)):
@@ -576,6 +680,7 @@ def build_router(deps: dict):
                 g = groups.setdefault(key, {
                     "kind": u["kind"], "kind_label": KIND_LABEL.get(u["kind"], u["kind"]),
                     "portal": x["portal"], "value": u["value"], "field_label": u.get("label") or "",
+                    "reason": u.get("reason") or "not_found",
                     "rows": 0, "reports": set(), "job_ids": set(), "examples": []})
                 g["rows"] += 1
                 g["reports"].add(catalog.BY_KEY.get(x["report_key"], {}).get("label",
@@ -593,10 +698,21 @@ def build_router(deps: dict):
                               user: dict = Depends(viewer)):
         if kind not in KIND_LABEL:
             raise HTTPException(400, "Unknown kind of master record")
-        m = await masters_for(user, company_of(user), portal)
+        m = await masters_for(user, scope_of(user), portal)
         if kind in ("batch", "candidate"):
             return await m.big_options(kind, q)
         return m.options(kind, q)
+
+    @r.get("/pending/suggest")
+    async def pending_suggest(kind: str, value: str, portal: str = "",
+                              user: dict = Depends(viewer)):
+        """Close matches for a value that did not resolve. Never applied automatically."""
+        if kind not in KIND_LABEL:
+            raise HTTPException(400, "Unknown kind of master record")
+        m = await masters_for(user, scope_of(user), portal)
+        if kind in ("batch", "candidate"):
+            return {"reason": "not_found", "suggestions": await m.big_options(kind, value, 5)}
+        return {"reason": m.why(kind, value), "suggestions": m.suggest(kind, value)}
 
     @r.post("/pending/link")
     async def pending_link(body: LinkIn, user: dict = Depends(viewer)):
@@ -604,22 +720,26 @@ def build_router(deps: dict):
             raise HTTPException(403, "You are not allowed to confirm master mappings.")
         if body.kind not in KIND_LABEL:
             raise HTTPException(400, "Unknown kind of master record")
-        m = await masters_for(user, company_of(user), body.portal)
+        m = await masters_for(user, scope_of(user), body.portal)
         if body.kind in ("batch", "candidate"):
             doc = await m.verify_big(body.kind, body.internal_id)
             if not doc:
                 raise HTTPException(400, f"That {KIND_LABEL[body.kind].lower()} is not one you are "
                                          "allowed to map to.")
             label = doc.get("name") or body.internal_id
+            centre = doc.get("center_id") or ""
         else:
             if not m.row(body.kind, body.internal_id):
                 raise HTTPException(400, f"That {KIND_LABEL[body.kind].lower()} is not one you are "
                                          "allowed to map to.")
             label = m.label(body.kind, body.internal_id)
+            centre = (m.row(body.kind, body.internal_id) or {}).get("center_id", "")
         doc = {"company_id": company_of(user), "kind": body.kind, "portal": body.portal or "",
                "source_value": body.source_value, "source_norm": norm(body.source_value),
                "internal_id": body.internal_id,
                "internal_label": label,
+               "center_id": centre, "report_key": body.report_key or "",
+               "status": "verified", "last_used_at": jobs.now_iso(),
                "created_by": user["id"], "created_by_name": user.get("name") or user.get("email"),
                "created_at": jobs.now_iso()}
         await db.pi_master_links.update_one(
@@ -669,8 +789,12 @@ def build_router(deps: dict):
     async def master_links(user: dict = Depends(viewer)):
         q = {} if is_super(user) else {"company_id": {"$in": [company_of(user), ""]}}
         rows = await db.pi_master_links.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+        m = await masters_for(user, scope_of(user))
         for x in rows:
             x["kind_label"] = KIND_LABEL.get(x["kind"], x["kind"])
+            x["valid"] = (x["internal_id"] == masters_mod.IGNORE
+                          or x["kind"] in ("batch", "candidate")
+                          or bool(m.row(x["kind"], x["internal_id"])))
         return rows
 
     @r.delete("/master-links/{lid}")

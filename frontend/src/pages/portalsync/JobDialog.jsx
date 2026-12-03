@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, RotateCcw, Search, Undo2, X } from "lucide-react";
 import { JOB_STATUS, MAP_STATUS, PORTAL_THEME, ROW_STATUS, download, fmtWhen, money, pill } from "./importshared";
+import { PickDialog } from "./PendingImportPanel";
+import { AddRecordDialog } from "./AddRecordDialog";
 
 const BLANK = "__blank__";
 const STATUS_ORDER = ["new", "update", "conflict", "pending_mapping", "invalid", "duplicate", "unchanged"];
@@ -114,6 +116,8 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
   const [sel, setSel] = useState([]);
   const [busy, setBusy] = useState(false);
   const [rbReason, setRbReason] = useState("");
+  const [fix, setFix] = useState(null);
+  const [addFor, setAddFor] = useState(null);
 
   const loadJob = useCallback(async () => {
     if (!jobId) return;
@@ -154,6 +158,8 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
   };
 
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const addReport = (kind, portal) => reports.find((r) => r.entity === kind && r.portal === portal && r.can_upload)
+    || reports.find((r) => r.entity === kind && r.can_upload);
   const visibleIds = useMemo(() => rows.filter((r) => r.decision === "pending" && ["new", "update"].includes(r.status)).map((r) => r.id), [rows]);
 
   return (
@@ -226,12 +232,25 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
                 </div>
               )}
             </div>
-            <Counters counters={counts} active={status} onPick={setStatus} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Counters counters={counts} active={status} onPick={setStatus} />
+              {job.counters?.linked > 0 && (
+                <span className={`${pill} bg-emerald-50 text-emerald-800 border-emerald-300`} data-testid="pi-counter-linked">
+                  {job.counters.linked} linked within this import
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
                 <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search portal ID or name" className="rounded-none pl-7 h-8 text-xs" data-testid="pi-row-search" />
               </div>
+              <Button size="sm" variant="outline" className="rounded-none gap-1" disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try { const r = await api.post(`/portal-import/jobs/${jobId}/revalidate`); toast.success(`${r.data.checked} row(s) re-checked, ${r.data.cleared} updated.`); await loadJob(); await loadRows(); onChanged?.(); }
+                  catch (e) { toast.error(formatError(e)); } finally { setBusy(false); }
+                }} data-testid="pi-revalidate-all"><RotateCcw size={12} /> Re-check all rows</Button>
               <Button size="sm" variant="outline" className="rounded-none gap-1" onClick={() => download(`/portal-import/jobs/${jobId}/errors.csv`, "import-errors.csv")} data-testid="pi-download-errors"><Download size={12} /> Error report</Button>
               <Button size="sm" variant="outline" className="rounded-none gap-1" onClick={() => download(`/portal-import/jobs/${jobId}/report.xlsx`, "import-report.xlsx")} data-testid="pi-download-report"><Download size={12} /> Full report</Button>
             </div>
@@ -252,7 +271,14 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
                       <td>{x.row_no}</td>
                       <td className="whitespace-nowrap">{x.portal.toUpperCase()} · {reports.find((r) => r.key === x.report_key)?.label || x.report_key}</td>
                       <td className="font-mono">{x.ext_key || "—"}</td>
-                      <td>{x.existing_label || (x.commit?.internal_id ? (x.commit.created ? "Created in Mashara" : "Updated in Mashara") : "—")}</td>
+                      <td>
+                        {x.existing_label || (x.commit?.internal_id ? (x.commit.created ? "Created in Mashara" : "Updated in Mashara") : "—")}
+                        {(x.linked_in_import || []).map((lk, i) => (
+                          <div key={i} className="text-[10px] text-emerald-800 mt-0.5" data-testid={`pi-linked-${x.id}`}>
+                            Linked to {lk.label} in this import{lk.row_no ? ` (row ${lk.row_no})` : ""}
+                          </div>
+                        ))}
+                      </td>
                       <td><span className={`${pill} ${ROW_STATUS[x.status]?.cls || ""}`}>{ROW_STATUS[x.status]?.label || x.status}</span>
                         {x.decision !== "pending" && <div className="text-[10px] text-[var(--muted)] mt-0.5">{x.decision}</div>}</td>
                       <td className="whitespace-nowrap">{ROW_STATUS[x.status]?.action}</td>
@@ -268,7 +294,23 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
                       <td className="max-w-[320px] whitespace-normal text-red-700">
                         {(x.errors || []).join(" ")}
                         {x.note && <div className="text-slate-600">{x.note}</div>}
-                        {(x.unresolved || []).map((u, i) => <div key={i} className="text-amber-800">Waiting on {u.kind}: “{u.value}” — link it under Pending Mapping.</div>)}
+                        {(x.unresolved || []).map((u, i) => (
+                          <div key={i} className="text-amber-800 mb-1">
+                            {u.label || u.kind} “{u.value}” {u.reason === "ambiguous"
+                              ? "matches more than one record — pick the right one."
+                              : "is not in your records or in the sheets you uploaded."}
+                            <div className="inline-flex flex-wrap gap-1 mt-1">
+                              <Button size="sm" variant="outline" className="rounded-none h-6 text-[10px]"
+                                onClick={() => setFix({ kind: u.kind, kind_label: u.label || u.kind, value: u.value, portal: x.portal, rows: 1, reason: u.reason })}
+                                data-testid={`pi-fix-${x.id}-${u.kind}`}>Choose the record</Button>
+                              {addReport(u.kind, x.portal) && (
+                                <Button size="sm" variant="outline" className="rounded-none h-6 text-[10px]"
+                                  onClick={() => setAddFor({ report: addReport(u.kind, x.portal), prefill: { [u.field]: u.value } })}
+                                  data-testid={`pi-add-${x.id}-${u.kind}`}>Add it to this import</Button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
                         {(x.commit?.error) && <div>{x.commit.error}</div>}
                       </td>
                     </tr>
@@ -320,6 +362,9 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
             {(job.rollback_result.manual || []).map((mm) => <div key={mm.internal_id}>· {mm.module}: {mm.label}</div>)}
           </div>
         )}
+        {fix && <PickDialog group={fix} onClose={() => setFix(null)} onDone={() => { loadJob(); loadRows(); onChanged?.(); }} />}
+        {addFor && <AddRecordDialog jobId={jobId} report={addFor.report} prefill={addFor.prefill}
+          onClose={() => setAddFor(null)} onDone={() => { loadJob(); loadRows(); onChanged?.(); }} />}
       </DialogContent>
     </Dialog>
   );

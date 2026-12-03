@@ -27,6 +27,8 @@ class Masters:
         self.fy_values = list(fy_values or [])
         self.data: dict = {}
         self.links: dict = {}
+        self._index: dict = {}
+        self._ambig: dict = {}
 
     # ------------------------------------------------------------------ loading
     async def load(self, portal: str = ""):
@@ -81,18 +83,48 @@ class Masters:
             "district": [{"id": s, "code": s, "name": s} for s in sorted(
                 {c.get("city") for c in centers if c.get("city")})],
         }
-        self._index = {k: self._build_index(v) for k, v in self.data.items()}
+        self._ambig = {}
+        index = {}
+        for k, v in self.data.items():
+            self._ambig[k] = set()
+            idx, dup = {}, set()
+            for r in v:
+                for key in (r["id"], r.get("code"), r.get("name"), r.get("loi")):
+                    nk = norm(key)
+                    if not nk:
+                        continue
+                    if nk in idx:
+                        if idx[nk] != r["id"]:
+                            dup.add(nk)
+                        continue
+                    idx[nk] = r["id"]
+            for nk in dup:
+                idx.pop(nk, None)
+            self._ambig[k] = dup
+            index[k] = idx
+        self._index = index
         if portal:
             await self.load_links(portal)
 
-    def _build_index(self, rows: list) -> dict:
-        idx = {}
-        for r in rows:
-            for key in (r["id"], r.get("code"), r.get("name"), r.get("loi")):
-                n = norm(key)
-                if n and n not in idx:
-                    idx[n] = r["id"]
-        return idx
+    def why(self, kind: str, value) -> str:
+        """Why a value did not resolve: nothing matched, or more than one record did."""
+        return "ambiguous" if norm(value) in self._ambig.get(kind, set()) else "not_found"
+
+    def suggest(self, kind: str, value, limit: int = 5) -> list:
+        """Close matches for a value that did not resolve. Never applied automatically."""
+        from difflib import SequenceMatcher
+        n = norm(value)
+        if not n:
+            return []
+        out = []
+        for r in self.data.get(kind, []):
+            best = max((SequenceMatcher(None, n, norm(x)).ratio()
+                        for x in (r.get("code"), r.get("name")) if x), default=0.0)
+            if best >= 0.62:
+                out.append({"id": r["id"], "label": r.get("name") or r.get("code") or r["id"],
+                            "sub": r.get("code") or "", "score": round(best, 3)})
+        out.sort(key=lambda x: -x["score"])
+        return out[:limit]
 
     async def load_links(self, portal: str):
         """Administrator-confirmed links between a portal's own value and a Mashara master."""

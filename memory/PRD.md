@@ -3333,3 +3333,47 @@ job-role targets commit in one click. Work Order Number columns no longer carry 
 detected from one workbook, 2 Work Orders + 3 job-role rows committed in one approval
 (Tailor 150+100=250, DDEO 60, total 310), re-upload reports everything unchanged. Original portal
 reports still detect (SIDH batch 0.92) and the ZIP now holds 16 templates + README.
+
+### Phase 104.2 — Auto-mapping scope, in-import dependencies, suggestions (Dec 2026)
+
+**Reported:** a filled Mashara Work Order template was recognised 100% but every row sat in Pending
+Mapping waiting on company `YDNTLM`, centre `YDNTLM-EA3A`, project `PROJ-7FNUSB`; and the 6 Job Role
+Target rows were held even though their Work Orders were in sheet 1 of the same upload.
+
+**Root cause (confirmed against production by the deployer agent):** all three masters exist live under
+company `e8caedae` "Mahendra Skills Training and Development Pvt ltd" (code YDNTLM), but the uploading
+Super Admin's own `company_id` is `6447f857` "Valeur Fabtex Pvt Ltd" and no `active_company_id` was set,
+so `Masters.load` built the company/centre index for Valeur Fabtex and never saw YDNTLM. Stored values
+were clean — no whitespace, case or type problem, and the project actually resolved.
+
+**Fixes**
+1. `router.scope_of()` — a Super Admin's import resolves against **every** company (platform-level
+   access, matching the rest of the ERP); every other role stays inside its own company. The scope is
+   stored on the job (`scope_company_ids`) so analyse, re-check and commit all use the same one.
+   Templates for a Super Admin now carry every company's masters, so their codes are in the dropdowns.
+2. `Masters._index` drops any key two different records share, and `Masters.why()` reports
+   `not_found` vs `ambiguous`; `Masters.suggest()` returns close matches (never applied automatically)
+   behind `GET /pending/suggest`.
+3. **In-import staging registry** (`validate.STAGED_PARENTS`, `stage_row`, `load_staged`,
+   `Context.staged`): a Work Order, batch or candidate that arrives in the same import session is a
+   valid parent for later sheets/files. Those rows now read "Linked to … in this import" instead of
+   Pending Mapping, counted as `counters.linked`. `commit.Committer.resolve_links()` swaps the link
+   for the real record id (parent saved first, dependency order unchanged), and a child whose parent
+   was rejected, skipped or failed is blocked with a plain reason. Approving a child row now pulls its
+   staged parents into the same approval (`parents_included`), and skip/reject re-checks dependents.
+4. `POST /jobs/{jid}/rows/add` — type a missing parent (e.g. a Work Order nobody has) straight into the
+   preview; it is validated, staged and the waiting rows are re-checked at once. UI:
+   `AddRecordDialog.jsx`, plus per-row "Choose the record" / "Add it to this import" and
+   "Re-check all rows" (`POST /jobs/{jid}/revalidate`) in the Import Preview.
+5. Mapping registry (`pi_master_links`) also stores `center_id`, `report_key`, `status`,
+   `last_used_at`, and `/master-links` flags a link whose record no longer exists.
+
+**Verified in preview:** `tests/pi_dependency.py` (2 work orders + 3 job-role rows ready, 1 ghost work
+order held with reason + suggestions, approving one child pulls its parent, adding the missing work
+order clears the held row, everything commits in one approval, targets accumulate per work order),
+`tests/pi_batch_candidate.py` (SIDH candidate file uploaded before its batch file — both commit, two
+candidates land in the new batch), `tests/pi_wo_target.py` (re-upload = all unchanged).
+
+**Not done / honest gaps:** MongoDB multi-document transactions are not available on this deployment, so
+atomicity is per record with parent-first ordering and blocked children instead of a single rollback;
+"Download corrected Excel" and inline row editing in the preview are still open.

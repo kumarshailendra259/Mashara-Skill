@@ -9,9 +9,10 @@ import { PORTAL_THEME, pill } from "./importshared";
 
 const OPTIONAL = new Set(["job_role", "partner", "state", "district", "status", "fy", "company", "project"]);
 
-function PickDialog({ group, onClose, onDone }) {
+export function PickDialog({ group, onClose, onDone }) {
   const [q, setQ] = useState("");
   const [opts, setOpts] = useState([]);
+  const [sug, setSug] = useState({ reason: "", suggestions: [] });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!group) return undefined;
@@ -21,6 +22,12 @@ function PickDialog({ group, onClose, onDone }) {
     }, 250);
     return () => clearTimeout(t);
   }, [group, q]);
+  useEffect(() => {
+    setSug({ reason: "", suggestions: [] });
+    if (!group) return;
+    api.get("/portal-import/pending/suggest", { params: { kind: group.kind, value: group.value, portal: group.portal } })
+      .then((r) => setSug(r.data)).catch(() => {});
+  }, [group]);
   const link = async (id) => {
     setBusy(true);
     try {
@@ -39,6 +46,24 @@ function PickDialog({ group, onClose, onDone }) {
             you do not need to upload the file again. No new master record is created here.
           </DialogDescription>
         </DialogHeader>
+        <div className="text-xs border-l-4 border-amber-400 bg-amber-50 p-2" data-testid="pi-pending-reason">
+          {(sug.reason || group?.reason) === "ambiguous"
+            ? "More than one record in your scope answers to this value, so Mashara will not choose for you."
+            : "This value matches no record in your master data, so nothing was guessed."}
+        </div>
+        {sug.suggestions?.length > 0 && (
+          <div className="space-y-1" data-testid="pi-pending-suggestions">
+            <div className="overline">Close matches — check before you pick one</div>
+            <div className="flex flex-wrap gap-1">
+              {sug.suggestions.map((o) => (
+                <button key={o.id} disabled={busy} onClick={() => link(o.id)} data-testid={`pi-pending-suggest-${o.id}`}
+                  className={`${pill} bg-white hover:bg-[var(--brand-soft)] border-slate-300 disabled:opacity-50`}>
+                  {o.label}{o.sub ? ` · ${o.sub}` : ""}{o.score ? ` · ${Math.round(o.score * 100)}%` : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="relative">
           <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} className="rounded-none pl-7" placeholder="Search by name or ID" data-testid="pi-pending-search" />
@@ -107,7 +132,7 @@ export function PendingImportPanel({ onChanged }) {
                 <td><span className={`${pill} bg-amber-50 text-amber-900 border-amber-300`}>Unmapped {g.kind_label}</span></td>
                 <td>{PORTAL_THEME[g.portal]?.label || g.portal}</td>
                 <td className="font-mono font-semibold">{g.value}</td>
-                <td>{g.field_label}</td>
+                <td>{g.field_label}<div className="text-[10px] text-[var(--muted)]">{g.reason === "ambiguous" ? "more than one match" : "no match found"}</div></td>
                 <td className="font-semibold">{g.rows}</td>
                 <td className="max-w-[200px] whitespace-normal">{g.reports.join(", ")}</td>
                 <td className="max-w-[220px] whitespace-normal text-[10px] text-[var(--muted)]">{g.examples.join(" · ")}</td>
