@@ -46,6 +46,11 @@ def _master_blocks(report_key: str, masters, with_data: bool) -> list:
     """[(kind, title, col_letter, first_row, last_row, values)] laid out on Master Data."""
     from openpyxl.utils import get_column_letter
     kinds = catalog.masters_used(report_key)
+    companion = catalog.COMPANION.get(report_key)
+    if companion:
+        for k in catalog.masters_used(companion[0]):
+            if k not in kinds:
+                kinds.append(k)
     for extra in ("company", "fy", "state", "district"):
         if extra not in kinds:
             kinds.append(extra)
@@ -59,11 +64,12 @@ def _master_blocks(report_key: str, masters, with_data: bool) -> list:
     return blocks
 
 
-def _data_entry(wb, report: dict, masters, with_data: bool, blocks: list):
+def _data_entry(wb, report: dict, masters, with_data: bool, blocks: list,
+                sheet_name: str = "Data Entry", at: int = 0):
     from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.utils import get_column_letter
     s = _styles()
-    ws = wb.create_sheet("Data Entry", 0)
+    ws = wb.create_sheet(sheet_name, at)
     by_kind = {b["kind"]: b for b in blocks}
     for i, f in enumerate(report["fields"], start=1):
         c = ws.cell(row=1, column=i, value=f["label"] + (" *" if f["required"] else ""))
@@ -80,6 +86,8 @@ def _data_entry(wb, report: dict, masters, with_data: bool, blocks: list):
             vals = ",".join(f["enum"])
             if len(vals) < 250:
                 dv = DataValidation(type="list", formula1=f'"{vals}"', allow_blank=True)
+        elif f["master"] == "work_order":
+            dv = None   # a Work Order created in this same upload is not on the list yet
         elif f["master"] and with_data and by_kind.get(f["master"], {}).get("rows"):
             b = by_kind[f["master"]]
             dv = DataValidation(
@@ -139,6 +147,7 @@ def _instructions(wb, report: dict):
     ws.append(["How to fill the " + report["label"] + " template"])
     ws["A1"].font = s["bold"]
     ws.append([])
+    companion = catalog.COMPANION.get(report["key"])
     notes = [
         "Enter your data from row 3 of the Data Entry sheet. Row 2 only shows an example.",
         "Columns marked with * and a dark heading are mandatory — a row with any of them empty is rejected.",
@@ -151,6 +160,13 @@ def _instructions(wb, report: dict):
         "unchanged or duplicate.",
         "Nothing is saved until the Import Preview is approved.",
     ]
+    if companion:
+        rep2 = catalog.BY_KEY[companion[0]]
+        notes.insert(1, f"The “{companion[1]}” sheet carries the job-role table the Work Order "
+                        "prints — one row per job role, with its sanctioned beneficiaries and "
+                        "costs. Fill both sheets and upload this one file.")
+        notes.insert(2, f"Every row of “{companion[1]}” must repeat the Work Order Number it "
+                        "belongs to. The centre, project and year come from that Work Order.")
     if report["entity"] in catalog.FINANCIAL_ENTITIES:
         notes.append("Financial rows are only reconciled against Mashara's own calculated figures. "
                      "No invoice, receipt or accounting entry is created by an import.")
@@ -173,6 +189,20 @@ def _instructions(wb, report: dict):
                 if f["master"] else "—"),
             f["example"] or "—", f["note"] or "—",
         ])
+    if companion:
+        rep2 = catalog.BY_KEY[companion[0]]
+        ws.append([])
+        ws.append([f"“{companion[1]}” sheet — {rep2['label']}"])
+        ws.cell(row=ws.max_row, column=1).font = s["bold"]
+        for f in rep2["fields"]:
+            ws.append([
+                f["label"], "Yes" if f["required"] else "No",
+                TYPE_HELP.get(f["type"], f["type"]),
+                ", ".join(f["enum"]) if f["enum"] else (
+                    f"Any ID or name from “{KIND_LABEL.get(f['master'], f['master'])}” on the "
+                    "Master Data sheet" if f["master"] else "—"),
+                f["example"] or "—", f["note"] or "—",
+            ])
     for col, width in zip("ABCDEF", (30, 11, 34, 42, 24, 56)):
         ws.column_dimensions[col].width = width
     for r in range(hdr, ws.max_row + 1):
@@ -185,6 +215,7 @@ def _instructions(wb, report: dict):
 def _info(wb, report: dict, template_id: str, company: dict, with_data: bool):
     s = _styles()
     ws = wb.create_sheet(_INFO_SHEET)
+    companion = catalog.COMPANION.get(report["key"])
     rows = [
         ("Template ID", template_id),
         ("Template Version", TEMPLATE_VERSION),
@@ -197,6 +228,11 @@ def _info(wb, report: dict, template_id: str, company: dict, with_data: bool):
         ("Company Name", company.get("name") or "(all companies)"),
         ("Master Data Included", "Yes" if with_data else "No"),
         ("Applicable Schema Version", SCHEMA_VERSION),
+    ]
+    if companion:
+        rows.append(("Additional Data Sheet",
+                     f"{companion[1]} — {catalog.BY_KEY[companion[0]]['label']}"))
+    rows += [
         ("", ""),
         ("Do not edit or remove this sheet", "Mashara reads it to recognise the template on upload."),
     ]
@@ -218,6 +254,10 @@ def build_template(report_key: str, masters, company: dict, with_data: bool = Tr
     wb.remove(wb.active)
     blocks = _master_blocks(report_key, masters, with_data)
     _data_entry(wb, report, masters, with_data, blocks)
+    companion = catalog.COMPANION.get(report_key)
+    if companion:
+        _data_entry(wb, catalog.BY_KEY[companion[0]], masters, with_data, blocks,
+                    sheet_name=companion[1], at=1)
     _master_sheet(wb, blocks, with_data)
     _instructions(wb, report)
     tid = f"MSH-{report['portal'].upper()}-{report_key.split('_', 1)[1].upper()}-{TEMPLATE_VERSION}"

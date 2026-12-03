@@ -74,7 +74,8 @@ def build_router(deps: dict):
 
     def company_of(u: dict, requested: str = "") -> str:
         if is_super(u):
-            return requested or u.get("company_id") or ""
+            # A Super Admin works inside the company picked in the header selector.
+            return requested or u.get("active_company_id") or u.get("company_id") or ""
         return u.get("company_id") or ""
 
     def can_upload(u: dict, report_key: str) -> bool:
@@ -396,7 +397,8 @@ def build_router(deps: dict):
         if not body.all_valid and not body.row_ids:
             raise HTTPException(400, "Choose the rows to approve, or use “Approve all valid rows”.")
         asyncio.create_task(jobs.run_commit(db, deps, user, jid,
-                                            None if body.all_valid else body.row_ids))
+                                            None if body.all_valid else body.row_ids,
+                                            all_valid=body.all_valid))
         return {"started": True}
 
     @r.post("/jobs/{jid}/rows/reject")

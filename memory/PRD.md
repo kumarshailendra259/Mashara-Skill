@@ -3302,3 +3302,34 @@ center-manager/accountant roles can now open the page and see only the import ta
 admin-only); "Approve all valid rows" now reflects only undecided rows and switches off after commit;
 portal overview + dashboard counters now exclude rolled-back/cancelled jobs and attribute each file to
 its own portal.
+
+### Phase 104.1 — Work Order job-role targets + Super Admin company scope (Dec 2026)
+
+**Reported:** uploading the filled `Mashara_JSDMS_Work_Order` template on production left every row in
+Pending Mapping ("waiting on center YDNTLM-EA3A / company YDNTLM") instead of creating the Work Order,
+and the template did not ask for the job-role-wise beneficiary table the printed Work Order carries.
+
+**Root cause (scope):** `company_of()` in `portal_import/router.py` read `user.company_id`. For a Super
+Admin the header company selector only writes `active_company_id` (`/auth/switch-company`), so both the
+template's Master Data and the import's master resolution were built for a different company than the
+one on screen — the user's own centre/company codes could never resolve. Fixed to prefer
+`active_company_id`.
+
+**Added — JSDMS "Work Order Job Roles & Targets" (`jsdms_wo_job_role`, entity `wo_target`):**
+15 columns mirroring the Work Order annexure (Sector, Sub Sector, Job Role / Course, QP Code, Category,
+NSQF Level, Course Hours, Cost per Hour, Boarding Cost per Day, Training Target, Total Boarding Cost,
+Total Classroom Fee, Total Fee). It ships both as its own template and as a second **"Job Role Targets"**
+sheet inside the Work Order workbook (`catalog.COMPANION`), so one file carries the Work Order and its
+job roles. Centre, project and year come from the Work Order, never re-entered.
+
+Commit writes into the existing `batch_targets` (Target Allocation): one entry per job role, with
+`by_work_order` holding each Work Order's own contribution — so re-uploading the same file changes
+nothing and a second Work Order in the same year adds to the target instead of overwriting it.
+`run_commit` now re-checks and saves rows released by a parent in the **same approval**, so Work Order →
+job-role targets commit in one click. Work Order Number columns no longer carry an Excel dropdown
+(a Work Order created in the same upload is not on the list yet).
+
+**Verified:** `backend/tests/pi_wo_target.py` — template built for the selected company, both sheets
+detected from one workbook, 2 Work Orders + 3 job-role rows committed in one approval
+(Tailor 150+100=250, DDEO 60, total 310), re-upload reports everything unchanged. Original portal
+reports still detect (SIDH batch 0.92) and the ZIP now holds 16 templates + README.

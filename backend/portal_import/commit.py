@@ -125,6 +125,66 @@ class Committer:
         created = await self.d["create_batch_target"](body, user=self.user)
         return (created.id if hasattr(created, "id") else created["id"]), True, {}, body.model_dump()
 
+    async def wo_target(self, row):
+        """One job role of a Work Order -> its line in that centre's Target Allocation."""
+        d, refs = row["data"], row["refs"]
+        year = str(d.get("target_year") or refs.get("fy") or "")
+        role = d.get("job_role") or ""
+        count = int(d.get("target_count") or 0)
+        line = {"job_role": role, "count": count, "qp_code": d.get("qp_code") or "",
+                "sector": d.get("sector") or "", "sub_sector": d.get("sub_sector") or "",
+                "category": d.get("category") or "", "nsqf_level": d.get("nsqf_level") or "",
+                "course_hours": d.get("course_hours"), "cost_per_hour": d.get("cost_per_hour"),
+                "boarding_cost_per_day": d.get("boarding_cost_per_day"),
+                "total_boarding_cost": d.get("total_boarding_cost"),
+                "total_classroom_fee": d.get("total_classroom_fee"),
+                "total_fee": d.get("total_fee"),
+                "work_order_id": refs.get("work_order_id") or "",
+                "work_order_no": d.get("work_order_no") or ""}
+        line = {k: v for k, v in line.items() if v not in (None, "")}
+        existing = await self.db.batch_targets.find_one(
+            {"project_id": refs.get("project_id"), "center_id": refs.get("center_id"),
+             "target_year": year}, {"_id": 0})
+        wo_key = (d.get("work_order_no") or "").replace(".", "_") or "manual"
+        if existing:
+            roles = [dict(r) for r in (existing.get("job_role_targets") or [])]
+            hit = next((i for i, r in enumerate(roles)
+                        if str(r.get("job_role") or "").strip().lower() == role.strip().lower()), None)
+            before = {"job_role_targets": existing.get("job_role_targets"),
+                      "total_target": existing.get("total_target")}
+            created = hit is None
+            if created:
+                roles.append({**line, "by_work_order": {wo_key: count}})
+            else:
+                # each work order keeps its own contribution, so the same sheet can be
+                # uploaded twice without inflating the target, and a second work order
+                # for the same year adds to it.
+                by_wo = dict(roles[hit].get("by_work_order") or {})
+                if not by_wo and int(roles[hit].get("count") or 0):
+                    by_wo = {"manual": int(roles[hit]["count"])}
+                by_wo[wo_key] = count
+                roles[hit] = {**roles[hit], **line, "by_work_order": by_wo,
+                              "count": sum(int(v or 0) for v in by_wo.values())}
+            total = sum(int(r.get("count") or 0) for r in roles)
+            await self.db.batch_targets.update_one({"id": existing["id"]}, {"$set": {
+                "job_role_targets": roles, "total_target": total,
+                "remaining": max(0, total - int(existing.get("allocated") or 0)),
+                "work_order_id": refs.get("work_order_id") or existing.get("work_order_id") or "",
+                "updated_at": now_iso()}})
+            return existing["id"], created, before, {"job_role_targets": roles,
+                                                     "total_target": total}
+        body = self.d["BatchTargetIn"](
+            project_id=refs["project_id"], center_id=refs["center_id"],
+            company_id=refs.get("company_id"), target_year=year, fy=refs.get("fy") or year,
+            training_type="", state="", territory="",
+            job_role_targets=[{**line, "by_work_order": {wo_key: count}}], total_target=count,
+            remarks=d.get("remarks") or "")
+        created = await self.d["create_batch_target"](body, user=self.user)
+        tid = created.id if hasattr(created, "id") else created["id"]
+        await self.db.batch_targets.update_one({"id": tid}, {"$set": {
+            "work_order_id": refs.get("work_order_id") or ""}})
+        return tid, True, {}, body.model_dump()
+
     async def batch(self, row):
         d, refs = row["data"], row["refs"]
         existing = await self.db.batches.find_one({"id": refs["batch_id"]}, {"_id": 0}) \
@@ -335,7 +395,8 @@ class Committer:
         return done
 
 
-SINGLE = {"work_order": "work_order", "target": "target", "batch": "batch", "candidate": "candidate",
+SINGLE = {"work_order": "work_order", "target": "target", "wo_target": "wo_target",
+          "batch": "batch", "candidate": "candidate",
           "certification": "certification", "bank_guarantee": "bank_guarantee",
           "milestone": "reconcile", "payment": "reconcile"}
 GROUPED = {"assessment": "assessment_group", "placement": "placement_group",
@@ -405,6 +466,7 @@ async def commit(db, deps, user: dict, job: dict, rows: list) -> dict:
 # ---------------------------------------------------------------- rollback
 SOFT_DELETE = {"candidate": "candidates", "bank_guarantee": "bank_guarantees"}
 COLLECTION = {"work_order": "work_orders", "target": "batch_targets", "batch": "batches",
+              "wo_target": "batch_targets",
               "candidate": "candidates", "bank_guarantee": "bank_guarantees"}
 
 

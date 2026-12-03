@@ -91,6 +91,7 @@ async def ingest_upload(db, user: dict, job: dict, uploads: list, portal_hint: s
             picks = parsing.pick_sheet(mname, sheets, portal_hint, profiles)
             if stamp.get("report key") in catalog.BY_KEY and picks:
                 key = stamp["report key"]
+                all_picks = picks
                 data_sheet = next((p for p in picks if p["name"] == parsing.DATA_SHEET), picks[0])
                 data_sheet = dict(data_sheet,
                                   rows=parsing.drop_example_row(key, data_sheet["headers"],
@@ -99,6 +100,18 @@ async def ingest_upload(db, user: dict, job: dict, uploads: list, portal_hint: s
                     "report_key": key, "portal": catalog.BY_KEY[key]["portal"], "confidence": 1.0,
                     "reason": f"Mashara standard template {stamp.get('template id', '')}".strip(),
                     "alternatives": [], "profile_id": None, "mode": "template"})]
+                companion = catalog.COMPANION.get(key)
+                if companion:
+                    extra = next((p for p in all_picks if p["name"] == companion[1]), None)
+                    if extra and extra["rows"]:
+                        ckey = companion[0]
+                        picks.append(dict(
+                            extra, rows=parsing.drop_example_row(ckey, extra["headers"],
+                                                                 extra["rows"]),
+                            detection={"report_key": ckey,
+                                       "portal": catalog.BY_KEY[ckey]["portal"], "confidence": 1.0,
+                                       "reason": f"Mashara standard template · {companion[1]} sheet",
+                                       "alternatives": [], "profile_id": None, "mode": "template"}))
             for p in picks:
                 if not p["rows"]:
                     continue
@@ -282,21 +295,33 @@ async def analyze(db, deps, user: dict, job_id: str):
 
 
 # ------------------------------------------------------------------ 3. commit (background)
-async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=None):
+async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=None,
+                     all_valid: bool = False):
     job = await db.pi_jobs.find_one({"id": job_id}, {"_id": 0})
     if not job:
         return
     try:
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {"status": "committing"}})
-        q = {"job_id": job_id, "decision": "pending"}
-        if row_ids:
-            q["id"] = {"$in": list(row_ids)}
-        q["status"] = {"$in": list(statuses or ["new", "update"])}
-        rows = await db.pi_rows.find(q, {"_id": 0}).to_list(50000)
-        await set_progress(db, job_id, "committing", f"Saving {len(rows)} row(s)", 0, len(rows) or 1)
-        counters = await commit.commit(db, deps, user, job, rows)
-        # A row held for a missing parent is re-checked now that the parent exists.
-        await revalidate(db, deps, user, [job_id])
+        counters = dict.fromkeys(("created", "updated", "skipped", "failed", "reconciled"), 0)
+        n_rows = 0
+        for attempt in range(4):
+            q = {"job_id": job_id, "decision": "pending"}
+            if row_ids and attempt == 0:
+                q["id"] = {"$in": list(row_ids)}
+            q["status"] = {"$in": list(statuses or ["new", "update"])}
+            rows = await db.pi_rows.find(q, {"_id": 0}).to_list(50000)
+            if not rows:
+                break
+            n_rows += len(rows)
+            await set_progress(db, job_id, "committing", f"Saving {len(rows)} row(s)", 0, len(rows))
+            part = await commit.commit(db, deps, user, job, rows)
+            for k, v in part.items():
+                counters[k] = counters.get(k, 0) + v
+            # A row held for a missing parent is re-checked now that the parent exists, and
+            # saved in the same approval when the whole import was approved.
+            res = await revalidate(db, deps, user, [job_id])
+            if not (all_valid or row_ids is None) or not res.get("cleared"):
+                break
         agg = {k: 0 for k in validate.STATUSES}
         async for g in db.pi_rows.aggregate([{"$match": {"job_id": job_id}},
                                              {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
@@ -309,7 +334,7 @@ async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=N
             "status": "partial" if (left or counters["failed"]) else "committed",
             "approved_by": user["id"], "approved_by_name": user.get("name") or user.get("email"),
             "approved_at": now_iso(), "finished_at": now_iso()}})
-        await set_progress(db, job_id, "done", "Import finished", len(rows) or 1, len(rows) or 1)
+        await set_progress(db, job_id, "done", "Import finished", n_rows or 1, n_rows or 1)
     except Exception as e:  # noqa: BLE001
         log.exception("import commit failed")
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {

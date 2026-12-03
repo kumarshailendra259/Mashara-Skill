@@ -14,6 +14,7 @@ MASTERS = ("company", "center", "project", "partner", "work_order", "job_role", 
 MODULES = {
     "work_order": "Work Order Management",
     "target": "Target Allocation",
+    "wo_target": "Target Allocation",
     "batch": "Batch Management",
     "candidate": "Candidate Management",
     "attendance": "Candidate Attendance",
@@ -111,6 +112,54 @@ REPORTS = [
                 "sanctioned strength", "beneficiaries"]),
             F("status", "Status", aliases=["status", "wo status", "current status"],
               enum=["active", "completed", "cancelled"]),
+            _REMARKS,
+        ],
+    },
+    {
+        "key": "jsdms_wo_job_role", "portal": "jsdms", "file": "Work_Order_Job_Roles.xlsx",
+        "label": "Work Order Job Roles & Targets", "entity": "wo_target", "dep_order": 20,
+        "hints": ["job_role_target", "job role target", "job roles", "course wise target",
+                  "trade wise target", "target breakup", "work order job role", "annexure",
+                  "course details", "job role wise"],
+        "identity": ["work_order_no", "job_role"],
+        "fields": [
+            dict(_WORK_ORDER, required=True,
+                 note="The Work Order this job role belongs to. The centre, project and year are "
+                      "taken from that Work Order — you do not fill them again here."),
+            F("sector", "Sector", aliases=["sector", "sector name"], example="Apparel"),
+            F("sub_sector", "Sub Sector", aliases=["sub sector", "subsector", "sub-sector"],
+              example="Apparel"),
+            F("job_role", "Job Role / Course", required=True, aliases=[
+                "course", "course name", "job role", "job role name", "trade", "qualification pack",
+                "sector job role"], example="Self Employed Tailor",
+              note="Written exactly as the Work Order prints it. Use the same wording as the Job "
+                   "Role master where one exists, so batches and targets line up."),
+            dict(_QP, example="AMH/Q1947 v4.0"),
+            F("category", "Category", aliases=["category", "course category", "cost category"],
+              example="Category-I"),
+            F("nsqf_level", "NSQF Level", aliases=["nsqf level", "nsqf", "level"], example="2.5"),
+            F("course_hours", "Course Hours", "int", aliases=[
+                "course hours", "training hours", "total hours", "duration hours", "hours"],
+              example="300"),
+            F("cost_per_hour", "Cost per Hour", "decimal", aliases=[
+                "cost per hour", "cost hour", "cost/hour", "rate per hour", "per hour cost",
+                "cost per hour a"], example="49"),
+            F("boarding_cost_per_day", "Boarding Cost per Day", "decimal", aliases=[
+                "boarding cost per day", "boarding cost day", "boarding cost/day", "boarding per day",
+                "fooding cost per day", "residential cost per day", "boarding cost/day b"]),
+            F("target_count", "Training Target (Beneficiaries)", "int", required=True, aliases=[
+                "training target", "target", "target count", "beneficiaries", "no of beneficiaries",
+                "number of beneficiaries", "sanctioned target", "no of candidates", "seats",
+                "training target d"], example="150",
+              note="How many beneficiaries this Work Order sanctions for this job role."),
+            F("total_boarding_cost", "Total Boarding Cost", "decimal", aliases=[
+                "total boarding cost", "boarding cost", "total boarding", "total boarding cost e"]),
+            F("total_classroom_fee", "Total Classroom Fee", "decimal", aliases=[
+                "total classroom fee", "classroom fee", "training fee", "total training fee",
+                "total classroom fee f"]),
+            F("total_fee", "Total Fee", "decimal", aliases=[
+                "total fee", "total cost", "total amount", "grand total", "total fee g"],
+              example="2205000"),
             _REMARKS,
         ],
     },
@@ -480,6 +529,10 @@ REPORTS = [
 
 BY_KEY = {r["key"]: r for r in REPORTS}
 
+# A report whose template carries a second data sheet: {main report: (companion, sheet name)}.
+COMPANION = {"jsdms_work_order": ("jsdms_wo_job_role", "Job Role Targets")}
+COMPANION_SHEETS = {v[1]: v[0] for v in COMPANION.values()}
+
 
 def for_portal(portal: str) -> list:
     return [r for r in REPORTS if r["portal"] == portal]
@@ -511,6 +564,7 @@ def catalog_view() -> list:
         "key": r["key"], "portal": r["portal"], "file": r["file"], "label": r["label"],
         "entity": r["entity"], "module": MODULES.get(r["entity"], r["entity"]),
         "dep_order": r["dep_order"], "verified": False,
+        "companion": COMPANION.get(r["key"], ("", ""))[1],
         "financial": r["entity"] in FINANCIAL_ENTITIES,
         "fields": [{"key": f["key"], "label": f["label"], "type": f["type"],
                     "required": f["required"], "master": f["master"], "enum": f["enum"],

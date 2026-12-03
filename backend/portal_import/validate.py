@@ -119,6 +119,7 @@ ERP_FIELDS = {
                   "retention_month_3": "retention_month_3"},
     "target": {"target_count": "total_target", "training_type": "training_type",
                "state": "state", "territory": "territory"},
+    "wo_target": {},
     "bank_guarantee": {"bg_number": "bg_number", "amount": "amount", "issued_by": "issued_by",
                        "date_of_issuance": "date_of_issuance", "valid_till": "valid_till",
                        "bg_claim_expiry_date": "bg_claim_expiry_date", "applicant": "applicant",
@@ -261,6 +262,15 @@ async def _rules(ctx, entity: str, data: dict, refs: dict, existing, errors: lis
             if existing_t and data["target_count"] < int(existing_t.get("allocated") or 0):
                 errors.append(f"Target {data['target_count']} is below the {existing_t['allocated']} "
                               "already allocated to batches at this center.")
+
+    elif entity == "wo_target":
+        if not refs.get("work_order_id"):
+            holds.append(("work_order", data.get("work_order_no") or "", "work_order_no"))
+        elif not (refs.get("project_id") and refs.get("center_id")):
+            errors.append("The Work Order this job role belongs to has no project or training "
+                          "centre on it — complete the Work Order first.")
+        if not (data.get("target_count") or 0) > 0:
+            errors.append("Training Target must be more than 0.")
 
     elif entity == "batch":
         if not refs.get("center_id"):
@@ -466,6 +476,16 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
             if not refs.get("_batch") and c.get("batch_id"):
                 refs["_cand_batch"] = await ctx.db.batches.find_one({"id": c["batch_id"]}, {"_id": 0})
 
+    if entity == "wo_target" and refs.get("work_order_id"):
+        wo = await ctx.db.work_orders.find_one({"id": refs["work_order_id"]}, {"_id": 0})
+        if wo:
+            refs.setdefault("project_id", wo.get("project_id") or "")
+            refs.setdefault("center_id", wo.get("center_id") or "")
+            refs.setdefault("company_id", wo.get("company_id") or "")
+            refs.setdefault("fy", wo.get("fy") or "")
+            data.setdefault("target_year", str(wo.get("fy") or ""))
+            refs = {k: v for k, v in refs.items() if v or k.startswith("_")}
+
     # ---- what already exists for this identity
     ext_key = "|".join(str(data.get(k) or "") for k in report["identity"])
     ident = await _find_identity(ctx, entity, ext_key) if ext_key.strip("|") else None
@@ -497,6 +517,14 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
         existing = await ctx.db.batch_targets.find_one(
             {"project_id": refs["project_id"], "center_id": refs["center_id"],
              "target_year": str(data.get("target_year") or "")}, {"_id": 0})
+    elif entity == "wo_target" and refs.get("project_id") and refs.get("center_id"):
+        doc = await ctx.db.batch_targets.find_one(
+            {"project_id": refs["project_id"], "center_id": refs["center_id"],
+             "target_year": str(data.get("target_year") or "")}, {"_id": 0})
+        role_row = next((x for x in ((doc or {}).get("job_role_targets") or [])
+                         if norm(x.get("job_role")) == norm(data.get("job_role"))), None)
+        if role_row is not None:
+            existing, refs["_role_row"] = doc, role_row
     elif ident:
         existing = None
 
@@ -508,6 +536,16 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
         errors.append("This row belongs to a training center you are not mapped to.")
 
     diffs = _diffs(entity, data, existing, ctx, prov) if existing else []
+    if entity == "wo_target" and existing:
+        cur = refs.get("_role_row") or {}
+        by_wo = cur.get("by_work_order") or {}
+        wo_key = (data.get("work_order_no") or "").replace(".", "_")
+        prev = int((by_wo.get(wo_key) if by_wo else cur.get("count")) or 0)
+        if prev != int(data.get("target_count") or 0):
+            diffs = [{"field": "target_count", "db_field": "count",
+                      "label": "Training Target (Beneficiaries)",
+                      "existing": prev, "imported": data.get("target_count"),
+                      "lower_priority": False, "source_portal": ""}]
     blocked = [d for d in diffs if d["lower_priority"]]
     note = ""
 
@@ -547,7 +585,8 @@ async def validate_row(ctx, report: dict, raw: dict, values: dict, row_no: int, 
         "diffs": diffs,
         "existing_id": (existing or {}).get("id") or "",
         "existing_label": (existing or {}).get("name") or (existing or {}).get("wo_number")
-        or (existing or {}).get("bg_number") or "",
+        or (existing or {}).get("bg_number")
+        or (data.get("job_role") if entity == "wo_target" and existing else "") or "",
         "decision": "pending",
     }
 

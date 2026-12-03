@@ -23,7 +23,7 @@ export function TemplatesTab({ meta }) {
 
       <div className="flex flex-wrap gap-2">
         <Button className="brand-btn rounded-none gap-1" onClick={() => download(`/portal-import/templates.zip?with_data=${withData}`, "Mashara-import-templates.zip")} data-testid="pi-tpl-all">
-          <Download size={14} /> Download all 15 templates (ZIP)
+          <Download size={14} /> Download all {reports.length} templates (ZIP)
         </Button>
         {Object.entries(PORTAL_THEME).map(([k, th]) => (
           <Button key={k} variant="outline" className="rounded-none gap-1" onClick={() => download(`/portal-import/templates.zip?portal=${k}&with_data=${withData}`, `${th.label}-templates.zip`)} data-testid={`pi-tpl-zip-${k}`}>
@@ -50,6 +50,7 @@ export function TemplatesTab({ meta }) {
                     </Button>
                   </div>
                   <div className="flex flex-wrap gap-1">
+                    {r.companion && <span className={`${pill} bg-sky-50 text-sky-900 border-sky-300`}>+ “{r.companion}” sheet</span>}
                     {r.financial && <span className={`${pill} bg-purple-50 text-purple-800 border-purple-300`}>Reconciled only</span>}
                     <span className={`${pill} bg-amber-50 text-amber-900 border-amber-300`}>Format: verification required</span>
                   </div>
