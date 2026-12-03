@@ -30099,6 +30099,26 @@ app.include_router(_portal_cron_router)
 app.add_event_handler("startup", _portal_startup)
 
 
+# ---------- Multi-portal Excel / CSV import (templates, mapping, staged review) ----------
+from portal_import import build as _build_portal_import  # noqa: E402
+
+_portal_import_router, _portal_import_startup = _build_portal_import({
+    "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
+    "scoped_center_ids": _scoped_center_ids,
+    "fy_values": lambda: [o["value"] for o in _fy_options() if o["value"] != "all"],
+    "create_work_order": create_work_order, "update_work_order": update_work_order,
+    "WorkOrderIn": WorkOrderIn,
+    "create_batch_target": create_batch_target, "BatchTargetIn": BatchTargetIn,
+    "create_batch": create_batch, "update_batch": update_batch, "BatchIn": BatchIn,
+    "add_batch_candidate": add_batch_candidate, "BulkCandidateRow": BulkCandidateRow,
+    "bulk_assess": bulk_assess_candidates, "bulk_place": bulk_place_candidates,
+    "mark_attendance": mark_batch_attendance, "create_bank_guarantee": create_bank_guarantee,
+    "resync_assessment": _resync_batch_assessment_counters,
+})
+app.include_router(_portal_import_router)
+app.add_event_handler("startup", _portal_import_startup)
+
+
 # ---------- ERP module workspaces (home, module dashboards, global search) ----------
 from erp_modules import build_router as _build_erp_router  # noqa: E402
 from center_ops import build as _build_center_ops  # noqa: E402

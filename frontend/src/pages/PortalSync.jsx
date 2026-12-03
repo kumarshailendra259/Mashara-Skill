@@ -13,6 +13,12 @@ import { ReviewTab } from "./portalsync/ReviewTab";
 import { MappingTab } from "./portalsync/MappingTab";
 import { HistoryTab, AuditTab } from "./portalsync/HistoryTab";
 import { CapturesTab } from "./portalsync/CapturesTab";
+import { ImportTab } from "./portalsync/ImportTab";
+import { TemplatesTab } from "./portalsync/TemplatesTab";
+import { RulesTab } from "./portalsync/RulesTab";
+import { ImportHistoryTab } from "./portalsync/ImportHistoryTab";
+import { PendingImportPanel } from "./portalsync/PendingImportPanel";
+import { JobDialog } from "./portalsync/JobDialog";
 
 export default function PortalSync() {
   const { user } = useAuth();
@@ -31,6 +37,10 @@ function PortalSyncInner() {
   const [importId, setImportId] = useState(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [imeta, setImeta] = useState(null);
+  const [jobId, setJobId] = useState(null);
+  const [mapSide, setMapSide] = useState("sync");
+  const [historyPortal, setHistoryPortal] = useState("all");
   const busyRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -41,6 +51,7 @@ function PortalSyncInner() {
   useEffect(() => {
     load();
     api.get("/portal-sync/meta").then((r) => setMeta(r.data)).catch(() => {});
+    api.get("/portal-import/meta").then((r) => setImeta(r.data)).catch(() => {});
     Promise.all(["company", "center", "project"].map((t) => api.get(`/entities/${t}`).then((r) => r.data || []).catch(() => [])))
       .then(([company, center, project]) => {
         const idx = (list) => Object.fromEntries(list.map((x) => [x.id, x.name]));
@@ -79,8 +90,8 @@ function PortalSyncInner() {
           <div className="overline">Batch Management</div>
           <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight">External Portal Synchronization</h1>
           <p className="text-sm text-[var(--muted)] mt-1 max-w-3xl">
-            Brings batch data from SIDH, Sankalp and JSDMS into Mashara through your organisation's own portal logins.
-            Portals are only read, and nothing in Mashara changes until an admin approves it in Review.
+            Brings batch data from SIDH, Sankalp and JSDMS into Mashara — through your organisation's own portal logins, or by
+            uploading the Excel and CSV reports you download from those portals. Nothing in Mashara changes until an admin approves it.
           </p>
         </div>
         <Button variant="outline" className="rounded-none gap-1" onClick={syncAll} disabled={syncingAll} data-testid="ps-sync-all"><RefreshCw size={14} className={syncingAll ? "animate-spin" : ""} /> Sync All Portals</Button>
@@ -97,11 +108,15 @@ function PortalSyncInner() {
       {data && <IndiaConnection on={!!data.india_connection} />}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="rounded-none">
+        <TabsList className="rounded-none max-w-full overflow-x-auto flex-nowrap justify-start">
           <TabsTrigger value="dashboard" className="rounded-none" data-testid="ps-tab-dashboard">Portals</TabsTrigger>
+          <TabsTrigger value="import" className="rounded-none" data-testid="ps-tab-import">Excel / CSV Import</TabsTrigger>
+          <TabsTrigger value="templates" className="rounded-none" data-testid="ps-tab-templates">Download Templates</TabsTrigger>
+          <TabsTrigger value="rules" className="rounded-none" data-testid="ps-tab-rules">Saved Mapping Rules</TabsTrigger>
           <TabsTrigger value="review" className="rounded-none" data-testid="ps-tab-review">Review{counts.pending ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-review-count">{counts.pending}</span> : null}</TabsTrigger>
           <TabsTrigger value="mapping" className="rounded-none" data-testid="ps-tab-mapping">Pending Mapping{counts.mapping ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-mapping-count">{counts.mapping}</span> : null}</TabsTrigger>
           <TabsTrigger value="captures" className="rounded-none" data-testid="ps-tab-captures">Other Pages{counts.captures ? <span className="ml-1.5 bg-slate-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-captures-count">{counts.captures}</span> : null}</TabsTrigger>
+          <TabsTrigger value="imports" className="rounded-none" data-testid="ps-tab-imports">Import History</TabsTrigger>
           <TabsTrigger value="history" className="rounded-none" data-testid="ps-tab-history">Sync History</TabsTrigger>
           <TabsTrigger value="audit" className="rounded-none" data-testid="ps-tab-audit">Audit Log</TabsTrigger>
         </TabsList>
@@ -122,8 +137,28 @@ function PortalSyncInner() {
             Aadhaar numbers and biometric fields are removed from every report before anything is saved.
           </div>
         </TabsContent>
+        <TabsContent value="import" className="pt-4">
+          {tab === "import" && <ImportTab meta={imeta} refreshKey={refreshKey}
+            onOpenJob={(id, portal) => { if (id) setJobId(id); else { setHistoryPortal(portal || "all"); setTab("imports"); } }}
+            onChanged={changed} />}
+        </TabsContent>
+        <TabsContent value="templates" className="pt-4">{tab === "templates" && <TemplatesTab meta={imeta} />}</TabsContent>
+        <TabsContent value="rules" className="pt-4">{tab === "rules" && <RulesTab meta={imeta} onChanged={() => api.get("/portal-import/meta").then((r) => setImeta(r.data)).catch(() => {})} />}</TabsContent>
+        <TabsContent value="imports" className="pt-4">{tab === "imports" && <ImportHistoryTab portal={historyPortal} refreshKey={refreshKey} onOpenJob={setJobId} />}</TabsContent>
         <TabsContent value="review" className="pt-4">{tab === "review" && <ReviewTab onChanged={changed} />}</TabsContent>
-        <TabsContent value="mapping" className="pt-4">{tab === "mapping" && <MappingTab onChanged={changed} />}</TabsContent>
+        <TabsContent value="mapping" className="pt-4">
+          {tab === "mapping" && (
+            <div className="space-y-3">
+              <div className="inline-flex border border-[var(--border)]">
+                {[["sync", "From portal sync"], ["import", "From Excel / CSV import"]].map(([k, l]) => (
+                  <button key={k} onClick={() => setMapSide(k)} data-testid={`ps-mapping-side-${k}`}
+                    className={`px-3 py-1.5 text-xs font-semibold ${mapSide === k ? "bg-[var(--brand)] text-white" : "bg-white text-[var(--muted)]"}`}>{l}</button>
+                ))}
+              </div>
+              {mapSide === "sync" ? <MappingTab onChanged={changed} /> : <PendingImportPanel onChanged={changed} />}
+            </div>
+          )}
+        </TabsContent>
         <TabsContent value="captures" className="pt-4">{tab === "captures" && <CapturesTab onChanged={changed} refreshKey={refreshKey} />}</TabsContent>
         <TabsContent value="history" className="pt-4">{tab === "history" && <HistoryTab onNeedColumns={setImportId} refreshKey={refreshKey} />}</TabsContent>
         <TabsContent value="audit" className="pt-4">{tab === "audit" && <AuditTab />}</TabsContent>
@@ -132,6 +167,8 @@ function PortalSyncInner() {
       <AccountDialog open={!!accDialog} account={accDialog?.account} defaultPortal={accDialog?.portal}
         portals={data?.portals || []} onClose={() => setAccDialog(null)} onSaved={load} />
       <ColumnMapDialog importId={importId} meta={meta} onClose={() => setImportId(null)} onDone={changed} />
+      <JobDialog jobId={jobId} reports={imeta?.reports || []} canRollback={!!imeta?.can_rollback}
+        onClose={() => setJobId(null)} onChanged={changed} />
     </div>
   );
 }
