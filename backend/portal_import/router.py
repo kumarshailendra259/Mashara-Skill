@@ -127,17 +127,20 @@ def build_router(deps: dict):
     @r.get("/overview")
     async def overview(user: dict = Depends(viewer)):
         base = cq(user)
+        live = {**base, "decision": "committed"}
         out = {"portals": [], "totals": {}}
         for key, info in PORTALS.items():
             last = await db.pi_jobs.find_one(
-                {**base, "portal_hint": key, "status": {"$in": ["committed", "partial"]}},
-                {"_id": 0, "id": 1, "finished_at": 1, "counters": 1}, sort=[("finished_at", -1)])
+                {**base, "files.portal": key, "status": {"$in": ["committed", "partial"]}},
+                {"_id": 0, "id": 1, "finished_at": 1}, sort=[("finished_at", -1)])
             created = updated = 0
-            async for g in db.pi_jobs.aggregate([
-                    {"$match": {**base, "portal_hint": key}},
-                    {"$group": {"_id": None, "c": {"$sum": "$counters.created"},
-                                "u": {"$sum": "$counters.updated"}}}]):
-                created, updated = int(g.get("c") or 0), int(g.get("u") or 0)
+            async for g in db.pi_rows.aggregate([
+                    {"$match": {**live, "portal": key}},
+                    {"$group": {"_id": "$commit.created", "n": {"$sum": 1}}}]):
+                if g["_id"]:
+                    created = g["n"]
+                else:
+                    updated = g["n"]
             pend = await db.pi_rows.count_documents({**base, "portal": key,
                                                      "status": "pending_mapping",
                                                      "decision": "pending"})
@@ -170,16 +173,18 @@ def build_router(deps: dict):
         base = cq(user)
         agg = {}
         async for g in db.pi_jobs.aggregate([
-                {"$match": base},
+                {"$match": {**base, "status": {"$nin": ["rolled_back", "cancelled"]}}},
                 {"$group": {"_id": None,
                             "files": {"$sum": "$counters.files"},
                             "rows": {"$sum": "$counters.rows"},
-                            "created": {"$sum": "$counters.created"},
-                            "updated": {"$sum": "$counters.updated"},
                             "duplicate": {"$sum": "$counters.duplicate"},
                             "unchanged": {"$sum": "$counters.unchanged"},
                             "failed": {"$sum": "$counters.failed"}}}]):
             agg = {k: int(v or 0) for k, v in g.items() if k != "_id"}
+        created = await db.pi_rows.count_documents({**base, "decision": "committed",
+                                                    "commit.created": True})
+        updated = await db.pi_rows.count_documents({**base, "decision": "committed",
+                                                    "commit.created": False})
         ok = await db.pi_jobs.count_documents({**base, "status": "committed"})
         bad = await db.pi_jobs.count_documents({**base, "status": {"$in": ["failed", "partial"]}})
         m = await masters_for(user, company_of(user))
@@ -199,7 +204,7 @@ def build_router(deps: dict):
         return {
             "files": agg.get("files", 0), "rows": agg.get("rows", 0),
             "successful_imports": ok, "failed_imports": bad,
-            "records_created": agg.get("created", 0), "records_updated": agg.get("updated", 0),
+            "records_created": created, "records_updated": updated,
             "duplicates_prevented": agg.get("duplicate", 0) + agg.get("unchanged", 0),
             "pending_mapping": await db.pi_rows.count_documents(
                 {**base, "status": "pending_mapping", "decision": "pending"}),
@@ -368,7 +373,11 @@ def build_router(deps: dict):
         async for g in db.pi_rows.aggregate([{"$match": {"job_id": jid}},
                                              {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
             counts[g["_id"]] = g["n"]
-        return {"total": total, "rows": rows, "counts": counts}
+        pending = {}
+        async for g in db.pi_rows.aggregate([{"$match": {"job_id": jid, "decision": "pending"}},
+                                             {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
+            pending[g["_id"]] = g["n"]
+        return {"total": total, "rows": rows, "counts": counts, "pending_counts": pending}
 
     @r.post("/jobs/{jid}/approve")
     async def approve(jid: str, body: RowsIn, user: dict = Depends(viewer)):

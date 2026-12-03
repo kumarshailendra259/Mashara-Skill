@@ -22,17 +22,19 @@ import { JobDialog } from "./portalsync/JobDialog";
 
 export default function PortalSync() {
   const { user } = useAuth();
-  if (!["admin", "super_admin", "company_admin"].includes(user?.role)) {
-    return <div className="swiss-card p-8 text-sm" data-testid="ps-no-access">Only Admins can manage portal synchronization.</div>;
+  const VIEW = ["admin", "super_admin", "company_admin", "manager", "senior_manager", "accountant",
+    "center_manager", "center_staff", "hr"];
+  if (!VIEW.includes(user?.role)) {
+    return <div className="swiss-card p-8 text-sm" data-testid="ps-no-access">You do not have access to portal synchronization or portal imports.</div>;
   }
-  return <PortalSyncInner />;
+  return <PortalSyncInner isPortalAdmin={["admin", "super_admin", "company_admin"].includes(user?.role)} />;
 }
 
-function PortalSyncInner() {
+function PortalSyncInner({ isPortalAdmin }) {
   const [data, setData] = useState(null);
   const [meta, setMeta] = useState(null);
   const [names, setNames] = useState({ company: {}, center: {}, project: {} });
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(isPortalAdmin ? "dashboard" : "import");
   const [accDialog, setAccDialog] = useState(null);
   const [importId, setImportId] = useState(null);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -44,20 +46,21 @@ function PortalSyncInner() {
   const busyRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (!isPortalAdmin) return;
     try { setData((await api.get("/portal-sync/overview")).data); }
     catch (e) { if (!busyRef.current) toast.error(formatError(e)); busyRef.current = true; }
-  }, []);
+  }, [isPortalAdmin]);
 
   useEffect(() => {
     load();
-    api.get("/portal-sync/meta").then((r) => setMeta(r.data)).catch(() => {});
+    if (isPortalAdmin) api.get("/portal-sync/meta").then((r) => setMeta(r.data)).catch(() => {});
     api.get("/portal-import/meta").then((r) => setImeta(r.data)).catch(() => {});
     Promise.all(["company", "center", "project"].map((t) => api.get(`/entities/${t}`).then((r) => r.data || []).catch(() => [])))
       .then(([company, center, project]) => {
         const idx = (list) => Object.fromEntries(list.map((x) => [x.id, x.name]));
         setNames({ company: idx(company), center: idx(center), project: idx(project) });
       });
-  }, [load]);
+  }, [load, isPortalAdmin]);
 
   const anyActive = useMemo(
     () => !!data?.portals.some((p) => p.accounts.some((a) => a.status === "syncing")),
@@ -94,8 +97,10 @@ function PortalSyncInner() {
             uploading the Excel and CSV reports you download from those portals. Nothing in Mashara changes until an admin approves it.
           </p>
         </div>
-        <Button variant="outline" className="rounded-none gap-1" onClick={syncAll} disabled={syncingAll} data-testid="ps-sync-all"><RefreshCw size={14} className={syncingAll ? "animate-spin" : ""} /> Sync All Portals</Button>
-        <Button className="brand-btn rounded-none gap-1" onClick={() => setAccDialog({ portal: "sidh" })} data-testid="ps-add-account"><Plus size={14} /> Add Portal Account</Button>
+        {isPortalAdmin && <>
+          <Button variant="outline" className="rounded-none gap-1" onClick={syncAll} disabled={syncingAll} data-testid="ps-sync-all"><RefreshCw size={14} className={syncingAll ? "animate-spin" : ""} /> Sync All Portals</Button>
+          <Button className="brand-btn rounded-none gap-1" onClick={() => setAccDialog({ portal: "sidh" })} data-testid="ps-add-account"><Plus size={14} /> Add Portal Account</Button>
+        </>}
       </div>
 
       {data?.worker?.browser_ok === false && (
@@ -109,15 +114,15 @@ function PortalSyncInner() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="rounded-none max-w-full overflow-x-auto flex-nowrap justify-start">
-          <TabsTrigger value="dashboard" className="rounded-none" data-testid="ps-tab-dashboard">Portals</TabsTrigger>
+          {isPortalAdmin && <TabsTrigger value="dashboard" className="rounded-none" data-testid="ps-tab-dashboard">Portals</TabsTrigger>}
           <TabsTrigger value="import" className="rounded-none" data-testid="ps-tab-import">Excel / CSV Import</TabsTrigger>
           <TabsTrigger value="templates" className="rounded-none" data-testid="ps-tab-templates">Download Templates</TabsTrigger>
           <TabsTrigger value="rules" className="rounded-none" data-testid="ps-tab-rules">Saved Mapping Rules</TabsTrigger>
-          <TabsTrigger value="review" className="rounded-none" data-testid="ps-tab-review">Review{counts.pending ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-review-count">{counts.pending}</span> : null}</TabsTrigger>
+          {isPortalAdmin && <TabsTrigger value="review" className="rounded-none" data-testid="ps-tab-review">Review{counts.pending ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-review-count">{counts.pending}</span> : null}</TabsTrigger>}
           <TabsTrigger value="mapping" className="rounded-none" data-testid="ps-tab-mapping">Pending Mapping{counts.mapping ? <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-mapping-count">{counts.mapping}</span> : null}</TabsTrigger>
-          <TabsTrigger value="captures" className="rounded-none" data-testid="ps-tab-captures">Other Pages{counts.captures ? <span className="ml-1.5 bg-slate-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-captures-count">{counts.captures}</span> : null}</TabsTrigger>
+          {isPortalAdmin && <TabsTrigger value="captures" className="rounded-none" data-testid="ps-tab-captures">Other Pages{counts.captures ? <span className="ml-1.5 bg-slate-500 text-white text-[10px] font-bold px-1.5 rounded-full" data-testid="ps-tab-captures-count">{counts.captures}</span> : null}</TabsTrigger>}
           <TabsTrigger value="imports" className="rounded-none" data-testid="ps-tab-imports">Import History</TabsTrigger>
-          <TabsTrigger value="history" className="rounded-none" data-testid="ps-tab-history">Sync History</TabsTrigger>
+          {isPortalAdmin && <TabsTrigger value="history" className="rounded-none" data-testid="ps-tab-history">Sync History</TabsTrigger>}
           <TabsTrigger value="audit" className="rounded-none" data-testid="ps-tab-audit">Audit Log</TabsTrigger>
         </TabsList>
 
@@ -150,12 +155,12 @@ function PortalSyncInner() {
           {tab === "mapping" && (
             <div className="space-y-3">
               <div className="inline-flex border border-[var(--border)]">
-                {[["sync", "From portal sync"], ["import", "From Excel / CSV import"]].map(([k, l]) => (
+                {(isPortalAdmin ? [["sync", "From portal sync"], ["import", "From Excel / CSV import"]] : [["import", "From Excel / CSV import"]]).map(([k, l]) => (
                   <button key={k} onClick={() => setMapSide(k)} data-testid={`ps-mapping-side-${k}`}
                     className={`px-3 py-1.5 text-xs font-semibold ${mapSide === k ? "bg-[var(--brand)] text-white" : "bg-white text-[var(--muted)]"}`}>{l}</button>
                 ))}
               </div>
-              {mapSide === "sync" ? <MappingTab onChanged={changed} /> : <PendingImportPanel onChanged={changed} />}
+              {mapSide === "sync" && isPortalAdmin ? <MappingTab onChanged={changed} /> : <PendingImportPanel onChanged={changed} />}
             </div>
           )}
         </TabsContent>

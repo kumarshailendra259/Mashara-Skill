@@ -3266,3 +3266,39 @@ approval · 8 payments, TDS, outstanding/aging · 9 dashboard/MIS/profitability/
 **Verification:** `backend/tests/test_income_billing.py` (23 pass) covers the five mandated calculation
 cases and the duplicate/Work-Order/approval guards; `backend/tests/test_income_security.py` (4 pass)
 covers access control; testing agent iteration_101 verified the UI end to end.
+
+---
+
+## Phase 104 — Multi-Portal Excel/CSV Import, Dynamic Template Generator & Auto Mapping (Dec 2026)
+
+**Ask:** Let SIDH / Sankalp / JSDMS data reach Mashara by uploading the Excel/CSV reports downloaded
+from those portals (or a Mashara standard template) when portal login/API sync is not available —
+without breaking any existing portal-login, browser sync, Review, Pending Mapping, Sync History or
+Audit Log functionality.
+
+**Where it lives:** backend `/app/backend/portal_import/` (mounted in `server.py`, routes under
+`/api/portal-import`), frontend tabs inside the existing `/portal-sync` page
+(`/app/frontend/src/pages/portalsync/ImportTab.jsx`, `TemplatesTab.jsx`, `RulesTab.jsx`,
+`ImportHistoryTab.jsx`, `PendingImportPanel.jsx`, `JobDialog.jsx`, `importshared.js`).
+
+**Backend modules:** `catalog.py` (15 report definitions), `parsing.py` (XLSX/XLS/CSV/ZIP),
+`mapping.py` (normalised headers, aliases, fuzzy suggestions, saved mapping profiles),
+`masters.py` (authorised live master lookup), `validate.py` (ERP rules + dependencies),
+`templates.py` (dynamic XLSX/ZIP templates), `commit.py` (commit into existing ERP modules),
+`jobs.py` (staging workflow), `router.py` (APIs).
+
+**Reports covered (15):** SIDH Batch/Candidate/Assessment/Certification/Placement ·
+Sankalp Target/Training/Attendance/Placement · JSDMS Work Order/Batch Details/Candidate Details/
+Milestone/Payment/Bank Guarantee.
+
+**Staging collections:** `pi_jobs`, `pi_rows`, `pi_profiles`, `pi_identity`, `pi_audit`.
+Operational writes go only into the existing ERP collections through existing rules; Aadhaar/biometric
+columns are stripped before storage; milestone & payment reports reconcile against Income/Finance
+instead of creating invoices or transactions; rollback withdraws only reversible created records and
+keeps financially sensitive ones for manual correction.
+
+**Verification:** testing agent iteration_102 (backend + frontend). Fixed after that run:
+center-manager/accountant roles can now open the page and see only the import tabs (sync tabs stay
+admin-only); "Approve all valid rows" now reflects only undecided rows and switches off after commit;
+portal overview + dashboard counters now exclude rolled-back/cancelled jobs and attribute each file to
+its own portal.

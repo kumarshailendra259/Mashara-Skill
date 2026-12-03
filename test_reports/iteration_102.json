@@ -1,0 +1,42 @@
+{
+  "summary": "I tested the frontend of the enhanced /portal-sync page (Excel/CSV portal import) with Playwright at 1920x1080 as Super Admin, Company Admin and Center Manager. All 10 tabs render with no JS errors. The older Portals, Review, Pending Mapping (portal sync side), Other Pages, Sync History and Audit Log screens did not regress. The full journey works: upload a JSDMS original report, recognise it (96% when the file name helps, 55% from column titles alone), preview, link the missing batch under Pending Mapping (2 rows cleared without re-uploading), approve all (status becomes Imported), re-upload the same file (2 Unchanged and 'Same file imported before'), then roll back (2 records withdrawn). The mapping panel works for a sheet it cannot recognise: choose the report, map 3 columns, then Check all rows. Template downloads work: 15 Excel buttons, a single template of 20.9KB with 4 sheets and 11 dropdowns, the all-templates ZIP of 172KB with 16 entries, and per-portal ZIPs. Saved Mapping Rules shows the settings block, the auto-approve list leaves out milestone/payment/bank guarantee, and Save settings succeeds. Financial reconciliation and its Export work. One high-priority problem: the Center Manager (and every other non-admin role) cannot open /portal-sync at all, because the page only lets admin roles in, so the center-manager UI checks could only be run through the API. Those API checks work: payment upload refused, reconciliation returns 403, the unassigned centre row is held as Pending mapping.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/portal-import/overview", "issue": "The per-portal 'Imported records' count (router.py ~line 136) adds up counters.created+updated over every job. It does not leave out rolled_back jobs: JSDMS stayed at 6 after my import was rolled back. It also only matches portal_hint == key, so records saved through the Bulk upload (portal_hint='') never show on any portal card. The dashboard 'Records created' total also counts rolled-back jobs."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PortalSync.jsx line 25 (page gate)", "issue": "Only admin, super_admin and company_admin can open the page. center_manager, manager, senior_manager, accountant, hr and center_staff, which the backend accepts for viewing or uploading (VIEW_ROLES/UPLOAD_ROLES in router.py), see 'Only Admins can manage portal synchronization.' So a Center Manager cannot upload, review or link anything from the UI, and the requested RBAC checks (settings block hidden, clear refusal message on a Payment upload) cannot happen in the browser. Fix: let VIEW_ROLES open the import tabs (Excel/CSV Import, Templates, Pending Mapping import side, Import History, Rules read-only), and keep portal-account management admin-only.", "selector": "[data-testid='ps-no-access']", "priority": "HIGH"},
+      {"component": "JobDialog Approve all valid rows", "issue": "The button stays enabled and shows 'Approve all valid rows (2)' on jobs that are already Imported or Rolled back. pendingApprove = counts.new + counts.update, and those counts are grouped by status regardless of decision. Clicking it shows the error toast 'There is nothing left to approve in this import.' Fix: count only rows with decision == 'pending', or disable the button when job.status is committed, rolled_back or cancelled.", "selector": "[data-testid='pi-approve-all']", "priority": "MEDIUM"},
+      {"component": "ImportTab send() toast", "issue": "The toast says '1 sheet(s) read from 0 file(s).' The live FileList is emptied by e.target.value='' right after send() starts, so fileList.length is 0 after the await. Fix: capture const files = Array.from(fileList) before the await.", "selector": "[data-sonner-toast]", "priority": "LOW"},
+      {"component": "JobDialog MappingPanel (sheet it cannot recognise)", "issue": "An unrecognisable sheet (columns Col A/Col B/Col C/Zeta) is shown as 'JSDMS · WORK ORDER' at 0% confidence, and that report is already chosen in the 'What does this sheet hold?' dropdown. It should show 'Not recognised' with an empty placeholder so the user has to make a choice. After the user confirms another report, the file line still says '0% · The columns only partly fit this report — please confirm.'", "selector": "[data-testid='pi-report-select-0']", "priority": "LOW"},
+      {"component": "JobDialog file line", "issue": "No mapped-column count is shown (for example '12 of 15 columns mapped') on the recognised-file line. The review asked for it to be shown.", "selector": "[data-testid='pi-file-0']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Import preview dialog", "issues": ["The description still says 'Nothing is saved to Mashara until you approve it here.' on Imported and Rolled back jobs.", "Rows that were committed still show 'Matched record: —' instead of the record that was created."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/pi_make_files.py"],
+  "action_items": [
+    "HIGH: Relax the PortalSync.jsx role gate so center_manager, manager, senior_manager, accountant, hr and center_staff can use the import tabs. They are currently blocked from the whole page.",
+    "Disable 'Approve all valid rows' once nothing is pending: count only rows with decision 'pending', or check job.status.",
+    "Fix the '0 file(s)' toast in ImportTab.send by copying the FileList before the await.",
+    "Do not pre-select a 0%-confidence report for a sheet that cannot be recognised; show 'Not recognised'. Refresh the detection text after the user confirms a mapping.",
+    "Show the mapped-column count on the file line.",
+    "Overview stats: leave rolled_back jobs out of the counts, and count bulk-upload jobs per portal from the files' portal, not from portal_hint."
+  ],
+  "critical_code_review_comments": [
+    "JobDialog counts come from /rows counts grouped by status only. Every 'pending approval' figure should also filter decision='pending'.",
+    "download() in importshared.js uses an anchor link pointing at REACT_APP_BACKEND_URL. It works because the app and the backend share one origin (cookie auth), but a failed download (401/403) gives the user no message.",
+    "The card counters in router.py overview depend on job.portal_hint, so bulk uploads are invisible on the portal cards."
+  ],
+  "updated_files": ["/app/tests/pi_make_files.py"],
+  "success_rate": {"backend": "not tested (frontend only; I made API RBAC spot checks, which passed)", "frontend": "~85% (all tabs and core journeys pass; the center-manager UI is blocked)"},
+  "seed_data_creation": "Uploaded PITEST_* and QATEST_* jobs: two cancelled, one rolled back, one cancelled QATEST batch job by the CM. The 2 PITEST candidates (PITEST-TR-0001/2) were created and then withdrawn by rollback. The master link PITEST-BATCH-001 -> 'PI Test Batch E58E25' was created and then deleted. Import settings were saved unchanged (JSDMS > SIDH > Sankalp, no auto-approve). Spreadsheets are in /tmp/pitest.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use /app/tests/pi_make_files.py to build the upload files in /tmp/pitest. Hidden inputs: '[data-testid=pi-card-jsdms] input[type=file]' (first one = upload one) and '[data-testid=pi-bulk-upload] input[type=file]'. CM and company admin land on /select-company after login; click 'Valeur Fabtex Pvt Ltd'. After the role-gate fix, retest the CM UI: settings hidden, Payment upload refused with a toast, row for an unassigned centre (CTR-VS9S) held as Pending mapping. Then retest Approve-all disabled after commit."
+}

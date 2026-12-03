@@ -108,6 +108,7 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
   const [job, setJob] = useState(null);
   const [rows, setRows] = useState([]);
   const [counts, setCounts] = useState({});
+  const [pendingCounts, setPendingCounts] = useState({});
   const [status, setStatus] = useState("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState([]);
@@ -127,7 +128,7 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
       if (status !== "all") params.status = status;
       if (q.trim()) params.q = q.trim();
       const r = await api.get(`/portal-import/jobs/${jobId}/rows`, { params });
-      setRows(r.data.rows); setCounts(r.data.counts);
+      setRows(r.data.rows); setCounts(r.data.counts); setPendingCounts(r.data.pending_counts || {});
     } catch { /* job may still be validating */ }
   }, [jobId, status, q]);
 
@@ -143,7 +144,7 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
 
   const files = job?.files || [];
   const needs = files.filter((f) => f.state === "needs_mapping");
-  const pendingApprove = (counts.new || 0) + (counts.update || 0);
+  const pendingApprove = (pendingCounts.new || 0) + (pendingCounts.update || 0);
   const impact = job?.financial_impact || {};
 
   const act = async (path, body, msg) => {
@@ -165,7 +166,9 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
           </DialogTitle>
           <DialogDescription>
             {job ? `${job.counters.files} sheet(s) · ${job.counters.rows} row(s) · uploaded by ${job.created_by_name} on ${fmtWhen(job.created_at)}` : "Loading…"}
-            {" "}Nothing is saved to Mashara until you approve it here.
+            {" "}{job && ["committed", "partial", "rolled_back", "cancelled"].includes(job.status)
+              ? `Approved by ${job.approved_by_name || "—"}${job.approved_at ? ` on ${fmtWhen(job.approved_at)}` : ""}.`
+              : "Nothing is saved to Mashara until you approve it here."}
           </DialogDescription>
         </DialogHeader>
 
@@ -195,6 +198,7 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
                   {f.report_key ? <span className={`${pill} ${th.soft} ${th.text} ${th.border}`}>{th.label} · {f.report_label}</span>
                     : <span className={`${pill} bg-amber-50 text-amber-900 border-amber-300`}>Not recognised</span>}
                   {f.module && <span className="text-[var(--muted)]">→ {f.module}</span>}
+                  {f.report_key && <span className="text-[var(--muted)]">· {(f.mapping || []).filter((m) => ["auto", "saved", "manual"].includes(m.status)).length} of {(f.mapping || []).length} columns mapped</span>}
                   <span className="text-[var(--muted)]">{Math.round((f.detection?.confidence || 0) * 100)}% · {f.detection?.reason}</span>
                   {f.state === "ready" && <span className="text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 size={12} /> ready</span>}
                   {f.state === "skipped" && <span className="text-slate-500">skipped</span>}
@@ -248,7 +252,7 @@ export function JobDialog({ jobId, reports, canRollback, onClose, onChanged }) {
                       <td>{x.row_no}</td>
                       <td className="whitespace-nowrap">{x.portal.toUpperCase()} · {reports.find((r) => r.key === x.report_key)?.label || x.report_key}</td>
                       <td className="font-mono">{x.ext_key || "—"}</td>
-                      <td>{x.existing_label || "—"}</td>
+                      <td>{x.existing_label || (x.commit?.internal_id ? (x.commit.created ? "Created in Mashara" : "Updated in Mashara") : "—")}</td>
                       <td><span className={`${pill} ${ROW_STATUS[x.status]?.cls || ""}`}>{ROW_STATUS[x.status]?.label || x.status}</span>
                         {x.decision !== "pending" && <div className="text-[10px] text-[var(--muted)] mt-0.5">{x.decision}</div>}</td>
                       <td className="whitespace-nowrap">{ROW_STATUS[x.status]?.action}</td>
