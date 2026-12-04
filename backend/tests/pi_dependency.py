@@ -65,6 +65,9 @@ async def main():
         assert r.status_code == 200, r.text
         c.headers["X-CSRF-Token"] = c.cookies.get("csrf_token") or ""
 
+        await c.put("/api/portal-import/settings", json={
+            "portal_priority": ["jsdms", "sidh", "sankalp"], "field_priority": {},
+            "auto_approve_reports": [], "import_mode": "review"})
         r = await c.get("/api/portal-import/templates/jsdms_work_order.xlsx?with_data=true")
         wb = openpyxl.load_workbook(io.BytesIO(r.content))
         md = wb["Master Data"]
@@ -163,6 +166,13 @@ async def main():
     print("targets:", got, "total", t.get("total_target"))
     assert got.get("Self Employed Tailor") == base.get("Self Employed Tailor", 0) + 290, got
     assert got.get("Domestic Data Entry Operator") == base.get("Domestic Data Entry Operator", 0) + 60
+    async with httpx.AsyncClient(base_url=API, timeout=60) as c:
+        await c.post("/api/auth/login", json={"email": "admin@finance.app",
+                                              "password": "Admin@123"})
+        c.headers["X-CSRF-Token"] = c.cookies.get("csrf_token") or ""
+        await c.put("/api/portal-import/settings", json={
+            "portal_priority": ["jsdms", "sidh", "sankalp"], "field_priority": {},
+            "auto_approve_reports": [], "import_mode": "auto"})
     print("OK")
 
 

@@ -51,8 +51,16 @@ export function ImportTab({ meta, onOpenJob, onChanged, refreshKey }) {
     if (el) { el.multiple = !!multiple; el.dataset.portal = portal || ""; el.click(); }
   };
 
+  const autoMode = (meta?.settings?.import_mode || "auto") === "auto";
+
   return (
     <div className="space-y-4" data-testid="pi-import-tab">
+      <div className={`text-xs border-l-4 p-2 ${autoMode ? "border-emerald-500 bg-emerald-50" : "border-slate-400 bg-slate-50"}`} data-testid="pi-mode-banner">
+        {autoMode
+          ? "Automatic import is on — valid rows are saved into Work Orders, Targets, Batches, Candidates and the rest the moment a file passes validation. Milestone, Payment and Bank Guarantee reports still wait for your approval, and anything unmatched or conflicting waits under Pending Mapping."
+          : "Review before saving is on — uploaded files stop at the Import Preview until somebody approves them."}
+        {meta?.can_configure && <span className="text-[var(--muted)]"> Change this under Saved Mapping Rules → Import settings.</span>}
+      </div>
       {dash && (
         <div className="grid gap-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-7" data-testid="pi-dashboard">
           <Stat label="Files imported" value={dash.files} />

@@ -30114,6 +30114,8 @@ _portal_import_router, _portal_import_startup = _build_portal_import({
     "bulk_assess": bulk_assess_candidates, "bulk_place": bulk_place_candidates,
     "mark_attendance": mark_batch_attendance, "create_bank_guarantee": create_bank_guarantee,
     "resync_assessment": _resync_batch_assessment_counters,
+    "create_job_role": create_job_role, "JobRoleMasterIn": JobRoleMasterIn,
+    "create_entity": create_entity, "EntityIn": EntityIn,
 })
 app.include_router(_portal_import_router)
 app.add_event_handler("startup", _portal_import_startup)

@@ -13,6 +13,7 @@ export function RulesTab({ meta, onChanged }) {
   const [links, setLinks] = useState([]);
   const [priority, setPriority] = useState([]);
   const [auto, setAuto] = useState([]);
+  const [mode, setMode] = useState("auto");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -25,12 +26,13 @@ export function RulesTab({ meta, onChanged }) {
   useEffect(() => {
     setPriority(meta?.settings?.portal_priority || ["jsdms", "sidh", "sankalp"]);
     setAuto(meta?.settings?.auto_approve_reports || []);
+    setMode(meta?.settings?.import_mode || "auto");
   }, [meta]);
 
   const saveSettings = async () => {
     setBusy(true);
     try {
-      await api.put("/portal-import/settings", { portal_priority: priority, field_priority: meta?.settings?.field_priority || {}, auto_approve_reports: auto });
+      await api.put("/portal-import/settings", { portal_priority: priority, field_priority: meta?.settings?.field_priority || {}, auto_approve_reports: auto, import_mode: mode });
       toast.success("Import settings saved.");
       onChanged?.();
     } catch (e) { toast.error(formatError(e)); } finally { setBusy(false); }
@@ -106,6 +108,19 @@ export function RulesTab({ meta, onChanged }) {
         <div className="swiss-card p-4 space-y-3" data-testid="pi-settings">
           <h3 className="font-heading text-lg font-bold">Import settings</h3>
           <div>
+            <Label className="overline">What happens after a file is uploaded</Label>
+            <div className="grid sm:grid-cols-2 gap-2 mt-1">
+              {[["auto", "Save automatically", "Every valid row is written into its module as soon as the file passes validation. Milestone, Payment and Bank Guarantee reports still wait for a person."],
+                ["review", "Review before saving", "Nothing is saved until somebody opens the Import Preview and approves it."]].map(([k, t, d]) => (
+                <button key={k} onClick={() => setMode(k)} data-testid={`pi-mode-${k}`}
+                  className={`text-left border p-2 ${mode === k ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--border)] bg-white"}`}>
+                  <div className="text-xs font-semibold">{t}</div>
+                  <div className="text-[11px] text-[var(--muted)] mt-0.5">{d}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
             <Label className="overline">Which portal wins when two portals disagree</Label>
             <div className="flex flex-wrap gap-2 mt-1">
               {[0, 1, 2].map((i) => (
@@ -118,7 +133,7 @@ export function RulesTab({ meta, onChanged }) {
             <p className="text-[11px] text-[var(--muted)] mt-1">A value from a lower-priority portal is never written over one a higher-priority portal already supplied — the row is shown as conflicting for a person to decide.</p>
           </div>
           <div>
-            <Label className="overline">Approve these low-risk reports automatically</Label>
+            <Label className="overline">In Review mode, still save these reports without asking</Label>
             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-1 mt-1">
               {lowRisk.map((r) => (
                 <label key={r.key} className="flex items-center gap-2 text-xs">

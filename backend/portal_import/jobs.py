@@ -22,6 +22,38 @@ EMPTY = {"files": 0, "rows": 0, "new": 0, "update": 0, "unchanged": 0, "duplicat
          "skipped": 0, "failed": 0, "reconciled": 0, "linked": 0}
 
 
+def auto_saveable(settings: dict, report_keys) -> set:
+    """Reports this company saves without waiting for somebody to approve the preview.
+
+    Automatic mode (the default) covers every operational report; money reports always
+    keep their approval step. Review mode saves nothing until a person approves.
+    """
+    keys = set(report_keys)
+    if (settings.get("import_mode") or "auto") != "auto":
+        return keys & set(settings.get("auto_approve_reports") or [])
+    risky = catalog.FINANCIAL_ENTITIES | {"bank_guarantee"}
+    return {k for k in keys if catalog.BY_KEY[k]["entity"] not in risky}
+
+
+async def auto_commit_cleared(db, deps, user: dict, job_ids):
+    """In Automatic mode, rows freed by a mapping correction are saved straight away."""
+    for jid in set(job_ids or []):
+        job = await db.pi_jobs.find_one({"id": jid}, {"_id": 0})
+        if not job or job.get("status") not in ("preview", "needs_mapping", "partial"):
+            continue
+        settings = await db.pi_settings.find_one({"company_id": job.get("company_id")},
+                                                 {"_id": 0}) or {}
+        keys = auto_saveable(settings, [f["report_key"] for f in job.get("files") or []
+                                        if f.get("report_key") in catalog.BY_KEY])
+        if not keys:
+            continue
+        if await db.pi_rows.count_documents({"job_id": jid, "decision": "pending",
+                                             "status": {"$in": ["new", "update"]},
+                                             "report_key": {"$in": sorted(keys)}}):
+            await run_commit(db, deps, user, jid, report_keys=sorted(keys), all_valid=True,
+                             auto=True)
+
+
 def _scope(job: dict) -> list:
     """Companies this job's values may resolve against (empty = every company)."""
     if "scope_company_ids" in job:
@@ -290,15 +322,17 @@ async def analyze(db, deps, user: dict, job_id: str):
                     await asyncio.sleep(0)
             if pending_rows:
                 await db.pi_rows.insert_many(pending_rows)
-        auto = set((settings.get("auto_approve_reports") or []))
         impact = validate.financial_impact(
             await db.pi_rows.find({"job_id": job_id}, {"_id": 0, "entity": 1, "status": 1,
                                                        "data": 1}).to_list(50000))
+        auto_keys = auto_saveable(settings, [f["report_key"] for f in ready])
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {
             "status": "preview", "counters": counters, "financial_impact": impact,
-            "auto_approve_candidates": sorted(auto & {f["report_key"] for f in ready}),
-            "validated_at": now_iso()}})
+            "auto_approve_candidates": sorted(auto_keys), "validated_at": now_iso()}})
         await set_progress(db, job_id, "done", "Ready for review", total, total)
+        if auto_keys and (counters.get("new") or counters.get("update")):
+            await run_commit(db, deps, user, job_id, report_keys=sorted(auto_keys),
+                             all_valid=True, auto=True)
     except Exception as e:  # noqa: BLE001
         log.exception("import analyze failed")
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {
@@ -308,7 +342,7 @@ async def analyze(db, deps, user: dict, job_id: str):
 
 # ------------------------------------------------------------------ 3. commit (background)
 async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=None,
-                     all_valid: bool = False):
+                     all_valid: bool = False, report_keys=None, auto: bool = False):
     job = await db.pi_jobs.find_one({"id": job_id}, {"_id": 0})
     if not job:
         return
@@ -320,6 +354,8 @@ async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=N
             q = {"job_id": job_id, "decision": "pending"}
             if row_ids and attempt == 0:
                 q["id"] = {"$in": list(row_ids)}
+            if report_keys is not None:
+                q["report_key"] = {"$in": list(report_keys)}
             q["status"] = {"$in": list(statuses or ["new", "update"])}
             rows = await db.pi_rows.find(q, {"_id": 0}).to_list(50000)
             if not rows:
@@ -341,12 +377,19 @@ async def run_commit(db, deps, user: dict, job_id: str, row_ids=None, statuses=N
         left = await db.pi_rows.count_documents({"job_id": job_id, "decision": "pending",
                                                  "status": {"$in": ["new", "update"]}})
         inc = {f"counters.{k}": v for k, v in counters.items()}
+        # Rows that were deliberately left for a person (money reports in Automatic mode)
+        # keep the import open for approval instead of closing it as partly done.
+        status = "partial" if (left or counters["failed"]) else "committed"
+        if auto and left and not counters["failed"]:
+            status = "preview"
         await db.pi_jobs.update_one({"id": job_id}, {"$inc": inc, "$set": {
             **{f"counters.{k}": v for k, v in agg.items() if k in EMPTY},
-            "status": "partial" if (left or counters["failed"]) else "committed",
+            "status": status, "auto_saved": bool(auto),
             "approved_by": user["id"], "approved_by_name": user.get("name") or user.get("email"),
             "approved_at": now_iso(), "finished_at": now_iso()}})
-        await set_progress(db, job_id, "done", "Import finished", n_rows or 1, n_rows or 1)
+        await set_progress(db, job_id, "done",
+                           "Saved automatically" if auto else "Import finished",
+                           n_rows or 1, n_rows or 1)
     except Exception as e:  # noqa: BLE001
         log.exception("import commit failed")
         await db.pi_jobs.update_one({"id": job_id}, {"$set": {
@@ -400,7 +443,8 @@ async def revalidate(db, deps, user: dict, job_ids=None, kinds=None) -> dict:
                 "revalidated_at": now_iso()}})
     for jid in {r["job_id"] for r in rows}:
         await recount(db, jid)
-    return {"checked": len(rows), "cleared": cleared}
+    return {"checked": len(rows), "cleared": cleared,
+            "job_ids": sorted({r["job_id"] for r in rows})}
 
 
 async def recount(db, jid: str):

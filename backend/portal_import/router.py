@@ -46,6 +46,14 @@ class AddRowIn(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
+class CreateMasterIn(BaseModel):
+    kind: str
+    source_value: str
+    portal: str = ""
+    report_key: str = ""
+    fields: dict = Field(default_factory=dict)
+
+
 class LinkIn(BaseModel):
     kind: str
     report_key: str = ""
@@ -58,6 +66,7 @@ class SettingsIn(BaseModel):
     portal_priority: List[str] = Field(default_factory=lambda: ["jsdms", "sidh", "sankalp"])
     field_priority: dict = Field(default_factory=dict)
     auto_approve_reports: List[str] = Field(default_factory=list)
+    import_mode: str = "auto"
 
 
 def build_router(deps: dict):
@@ -136,7 +145,8 @@ def build_router(deps: dict):
             "settings": {"portal_priority": settings.get("portal_priority")
                          or ["jsdms", "sidh", "sankalp"],
                          "field_priority": settings.get("field_priority") or {},
-                         "auto_approve_reports": settings.get("auto_approve_reports") or []},
+                         "auto_approve_reports": settings.get("auto_approve_reports") or [],
+                         "import_mode": settings.get("import_mode") or "auto"},
             "can_configure": user.get("role") in CONFIG_ROLES,
             "can_rollback": user.get("role") in CONFIG_ROLES,
             "accepted": ["xlsx", "xls", "csv", "zip"],
@@ -520,6 +530,7 @@ def build_router(deps: dict):
         await db.pi_jobs.update_one({"id": jid}, {"$inc": {"counters.rows": 1}})
         res = await jobs.revalidate(db, deps, user, [jid])
         await jobs.recount(db, jid)
+        await jobs.auto_commit_cleared(db, deps, user, [jid])
         fresh = await db.pi_jobs.find_one({"id": jid}, {"_id": 0})
         return {"row": {k: v for k, v in row.items() if k != "_id"}, "job": fresh, **res}
 
@@ -754,6 +765,7 @@ def build_router(deps: dict):
             "ext_key": body.source_value, "record_id": "", "changes": [],
             "note": f"Linked {KIND_LABEL[body.kind]} “{body.source_value}” to {doc['internal_label']}"})
         res = await jobs.revalidate(db, deps, user)
+        await jobs.auto_commit_cleared(db, deps, user, res.get("job_ids") or [])
         return {"linked": doc["internal_label"], **res}
 
     @r.post("/pending/ignore")
@@ -779,7 +791,47 @@ def build_router(deps: dict):
              "source_norm": doc["source_norm"]},
             {"$set": doc, "$setOnInsert": {"id": jobs.new_id()}}, upsert=True)
         res = await jobs.revalidate(db, deps, user)
+        await jobs.auto_commit_cleared(db, deps, user, res.get("job_ids") or [])
         return {"linked": doc["internal_label"], **res}
+
+    @r.post("/pending/create-master")
+    async def create_master(body: CreateMasterIn, user: dict = Depends(viewer)):
+        """Create a master record that the file refers to but Mashara does not have yet, then
+        link the value to it. Uses the ERP's own create APIs, so its rules and roles apply."""
+        if body.kind not in ("job_role", "center", "project"):
+            raise HTTPException(400, "Only job roles, training centres and projects can be added "
+                                     "from an import.")
+        fields = {k: v for k, v in (body.fields or {}).items() if v not in (None, "")}
+        if not fields.get("name"):
+            raise HTTPException(400, "A name is required.")
+        if body.kind == "job_role":
+            made = await deps["create_job_role"](deps["JobRoleMasterIn"](**fields), user=user)
+            internal_id = made["id"] if isinstance(made, dict) else made.id
+        else:
+            made = await deps["create_entity"](body.kind, deps["EntityIn"](**fields), user=user)
+            internal_id = made.id if hasattr(made, "id") else made["id"]
+        await db.pi_master_links.update_one(
+            {"company_id": company_of(user), "kind": body.kind, "portal": body.portal or "",
+             "source_norm": norm(body.source_value)},
+            {"$set": {"company_id": company_of(user), "kind": body.kind,
+                      "portal": body.portal or "", "source_value": body.source_value,
+                      "source_norm": norm(body.source_value), "internal_id": internal_id,
+                      "internal_label": fields["name"], "report_key": body.report_key or "",
+                      "center_id": "", "status": "verified", "last_used_at": jobs.now_iso(),
+                      "created_by": user["id"],
+                      "created_by_name": user.get("name") or user.get("email"),
+                      "created_at": jobs.now_iso(), "created_from_import": True}},
+            upsert=True)
+        await db.portal_sync_audit.insert_one({
+            "id": jobs.new_id(), "at": jobs.now_iso(), "portal": body.portal or "",
+            "action": "import_master_created", "entity": body.kind,
+            "company_id": company_of(user), "by": user["id"],
+            "by_name": user.get("name") or user.get("email"),
+            "detail": f"Created {KIND_LABEL.get(body.kind, body.kind)} “{fields['name']}” from an "
+                      f"import and linked “{body.source_value}” to it"})
+        res = await jobs.revalidate(db, deps, user, None, [body.kind])
+        await jobs.auto_commit_cleared(db, deps, user, res.get("job_ids") or [])
+        return {"internal_id": internal_id, "label": fields["name"], **res}
 
     @r.post("/pending/revalidate")
     async def pending_revalidate(body: RowsIn, user: dict = Depends(viewer)):
@@ -854,6 +906,8 @@ def build_router(deps: dict):
     async def save_settings(body: SettingsIn, user: dict = Depends(viewer)):
         if user.get("role") not in CONFIG_ROLES:
             raise HTTPException(403, "Only an Admin can change import settings.")
+        if body.import_mode not in ("auto", "review"):
+            raise HTTPException(400, "Import mode must be Automatic or Review before import.")
         bad = [p for p in body.portal_priority if p not in PORTALS]
         if bad:
             raise HTTPException(400, f"Unknown portal: {', '.join(bad)}")

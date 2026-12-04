@@ -68,6 +68,9 @@ async def main():
                                                   "password": "Admin@123"})
         assert r.status_code == 200, r.text
         c.headers["X-CSRF-Token"] = c.cookies.get("csrf_token") or ""
+        await c.put("/api/portal-import/settings", json={
+            "portal_priority": ["jsdms", "sidh", "sankalp"], "field_priority": {},
+            "auto_approve_reports": [], "import_mode": "review"})
         r = await c.post("/api/portal-import/jobs", files=[
             ("files", ("SIDH_Candidate_Report.xlsx", cand_file, XLSX)),
             ("files", ("SIDH_Batch_Report.xlsx", batch_file, XLSX))])
@@ -101,6 +104,13 @@ async def main():
                                              "is_deleted": {"$ne": True}})
     print("candidates in batch:", n)
     assert n >= 2, "candidates did not land in the new batch"
+    async with httpx.AsyncClient(base_url=API, timeout=60) as c:
+        await c.post("/api/auth/login", json={"email": "admin@finance.app",
+                                              "password": "Admin@123"})
+        c.headers["X-CSRF-Token"] = c.cookies.get("csrf_token") or ""
+        await c.put("/api/portal-import/settings", json={
+            "portal_priority": ["jsdms", "sidh", "sankalp"], "field_priority": {},
+            "auto_approve_reports": [], "import_mode": "auto"})
     print("OK")
 
 

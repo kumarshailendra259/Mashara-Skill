@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api, formatError } from "@/lib/api";
+import { CreateMasterPanel } from "./CreateMasterPanel";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,10 @@ export function PickDialog({ group, onClose, onDone }) {
               ))}
             </div>
           </div>
+        )}
+        {["job_role", "project", "center"].includes(group?.kind) && (
+          <CreateMasterPanel kind={group.kind} value={group.value} portal={group.portal}
+            reportKey={(group.reports || [])[0] || ""} onDone={() => { onDone?.(); onClose(); }} />
         )}
         <div className="relative">
           <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--muted)]" />

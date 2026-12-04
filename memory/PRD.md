@@ -3377,3 +3377,39 @@ candidates land in the new batch), `tests/pi_wo_target.py` (re-upload = all unch
 **Not done / honest gaps:** MongoDB multi-document transactions are not available on this deployment, so
 atomicity is per record with parent-first ordering and blocked children instead of a single rollback;
 "Download corrected Excel" and inline row editing in the preview are still open.
+
+### Phase 104.3 — Automatic import mode + inline master creation (Dec 2026)
+
+**Asked for:** uploads should create/update the real ERP records without a per-row approval step
+("Automatic Import Mode – default"), money reports excluded; and a missing master should be creatable
+from the import. User chose: auto-save everything except Milestone/Payment/Bank Guarantee; allow the
+import to create **job roles, training centres and projects**; Enrollment stays part of the candidate
+report (no new template).
+
+**Implemented**
+- `pi_settings.import_mode` = `auto` (default) | `review`, set in Saved Mapping Rules → Import settings
+  (`CONFIG_ROLES` only). `jobs.auto_saveable()` decides which reports save by themselves: in `auto`
+  every report whose entity is not in `FINANCIAL_ENTITIES | {bank_guarantee}`; in `review` only the
+  reports ticked in `auto_approve_reports`.
+- `jobs.analyze()` now calls `run_commit(..., report_keys=auto_keys, auto=True)` as soon as validation
+  finishes; `run_commit` gained `report_keys` + `auto` and leaves the job in `preview` (not `partial`)
+  when money rows are deliberately left for a person. Jobs carry `auto_saved`.
+- `jobs.auto_commit_cleared()` runs after every mapping correction (`/pending/link`, `/pending/ignore`,
+  `/pending/create-master`, `/jobs/{id}/rows/add`), so a row freed by a correction saves itself too.
+- `POST /pending/create-master` creates a job role (`create_job_role`) or a centre/project
+  (`create_entity`) through the ERP's own APIs — their roles and rules apply, the centre still needs a
+  complete Partner→Project→Company mapping and gets a fresh Mashara code — then links the file's value
+  in `pi_master_links` and re-checks the waiting rows. UI: `CreateMasterPanel.jsx` inside the pending
+  mapping dialog; `server.py` deps now expose `create_job_role`, `JobRoleMasterIn`, `create_entity`,
+  `EntityIn`.
+- Import tab shows a banner stating which mode is active and what it means.
+
+**Verified:** `tests/pi_auto_mode.py` — Automatic is the default; a Work Order + job-role sheet saved
+itself on upload with no approve call (`auto_saved: true`); a Payment report stayed in `preview` with
+nothing reconciled; a batch held on an unknown job role cleared and saved itself after the role was
+created from the preview; Review mode stopped at the preview and saved nothing. The three earlier
+suites (`pi_dependency`, `pi_batch_candidate`, `pi_wo_target`) now switch to Review mode first and all
+still pass.
+
+**Out of scope / told to the user:** the fingerprint "Enhanced for Mobile" screen (app.msrpro.in, MSR
+Attendance) is a different product and is not in this codebase — flip/favourite must be built there.
