@@ -9,6 +9,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { reportConversion } from "@/lib/googleAds";
 
 export default function Register() {
   const { register } = useAuth();
@@ -22,7 +23,11 @@ export default function Register() {
     setBusy(true);
     const res = await register(form);
     setBusy(false);
-    if (res.ok) { toast.success("Account created"); nav("/", { replace: true }); }
+    if (res.ok) {
+      reportConversion("SIGNUP");
+      toast.success("Account created");
+      nav("/", { replace: true });
+    }
     else toast.error(res.error);
   };
 

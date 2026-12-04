@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { reportConversion } from "@/lib/googleAds";
 import {
   CreditCard, Users, Sparkles, Package, ReceiptText, Clock, RefreshCw,
   Check, Plus, Minus, X, BadgePercent, HistoryIcon, Zap, Info, Trash2,
@@ -172,6 +173,11 @@ export default function SubscriptionBilling() {
               razorpay_order_id: resp.razorpay_order_id,
               razorpay_payment_id: resp.razorpay_payment_id,
               razorpay_signature: resp.razorpay_signature,
+            });
+            reportConversion("PURCHASE", {
+              value: (order.amount || 0) / 100,
+              currency: order.currency || "INR",
+              transaction_id: resp.razorpay_order_id,
             });
             toast.success("Subscription activated!");
             setTopup(false);
