@@ -370,3 +370,50 @@ transaction ledger — no duplicate masters, no parallel approval engine.
 - Tests: `backend/tests/ior_flow.py` (52 pass). Test data was cleared afterwards.
 - Also fixed in this pass: en dashes in PDF watermarks printed as "?" with the base-14 fonts
   (DRAFT / PREVIEW / SAMPLE / DEMO notes now use a plain hyphen).
+
+## 7 Dec 2026 — Twilio WhatsApp switched to the registered production sender (Phase 107)
+- Root cause 1: `TWILIO_WHATSAPP_FROM` was `whatsapp:+14155238886` (Twilio's shared sandbox) and the DB
+  sender override was empty, so every WhatsApp message left on the sandbox and failed with 63015
+  ("recipient has not joined the sandbox").
+- Root cause 2: automatic approval messages were sent as free text with no ContentSid, which a
+  registered WhatsApp Business Sender cannot use to start a conversation (63016).
+- Verified on the Twilio account: `whatsapp:+15558346360` is ONLINE with profile "Mashara Finance";
+  the sandbox sender is OFFLINE; the account (My First Twilio Account) is active and owns both.
+- Switched the live sender through the existing DB override (preview now reports
+  `whatsapp_mode: production`, sender ONLINE). `TWILIO_WHATSAPP_FROM` still has to be updated in the
+  secret store for production.
+- `twilio_service`: added `SANDBOX_SENDER`, `is_sandbox()`, `whatsapp_mode()`; WhatsApp sends from the
+  sandbox number are now hard-blocked and logged (`sandbox_blocked`) — never a silent fallback. Every
+  result and log row now carries sender, recipient, ContentSid and the Twilio error.
+- `server.py`: event → approved ContentSid registry (`WA_TEMPLATE_DEFAULTS`, stored in
+  `notification_settings.id='wa_templates'`) used by all six automatic events (new request, approved,
+  rejected, sent back, payment completed, pending reminder); new `GET/PUT /api/notifications/templates`;
+  `/api/notifications/config` now reports mode, live sender status, business profile and account state.
+- `Notifications.jsx`: production/sandbox badge with live sender status, sandbox banner only while the
+  sandbox is configured (and reworded as "blocked"), event → template mapping panel, template picker
+  with body preview and variable inputs in the manual send card, and a result box showing Message SID,
+  from, to, status and error.
+- Delivery proof so far: SID `MMcf1ccf8dc38b06b21ca32b7da6390297`, from `whatsapp:+15558346360`,
+  template `mashara_new_request`, status **sent**. A delivery to a real opted-in handset is still
+  pending a number from the user.
+- Note: the five approved Mashara templates contain no `{{n}}` variables, so automatic messages carry
+  fixed wording; request details need new variable templates in Twilio's Content Builder.
+
+### 2026-12-07 (later) — WhatsApp production sender: env saved, Meta-side blocker found
+- `TWILIO_WHATSAPP_FROM` saved as `whatsapp:+15558346360` in the secret store (test + live slots);
+  backend restarted, `/api/notifications/config` now reports `env_is_sandbox: false`,
+  `whatsapp_from_env: whatsapp:+15558346360`, mode `production`, sender ONLINE, profile "Mashara Finance".
+  Production will pick it up on the next publish.
+- Fixed `TestReminderCron::test_cron_returns_202`: `/api/cron/wa-reminders` now returns HTTP 202
+  (`status_code=202`) per the platform cron ack contract. Full suite: **19 passed**.
+- REAL DELIVERY IS BLOCKED BY META, NOT BY THE APP. Every send from the registered sender to a real
+  handset fails with Twilio **63112 = "Meta disabled the WhatsApp Business Account connected to this
+  Sender"** (also raised when Meta business verification is incomplete/pending).
+  Proven outside the app: a raw Twilio REST send (`MMd3737f08ec83c69c71dbe1cdc75979aa`,
+  ContentSid `HX85ad…645`, from `whatsapp:+15558346360` → `whatsapp:+9197966…`) also failed 63112.
+  Twilio side is clean: sender ONLINE, 250 customers/24h, WABA `1827093635286227`, no offline reason,
+  templates approved. The earlier "sent" SID went to the dummy number +919876543210.
+  Owner action (Meta side): Meta Business → Security Center → complete business verification; check
+  WABA notifications in WhatsApp Manager; if the number was re-registered, disable 2FA in WhatsApp Manager.
+- `Notifications.jsx`: red "Meta-side blocker — Twilio error 63112" banner (shown when any recent log
+  has 63112) plus a per-log 63112 hint.

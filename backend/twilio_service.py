@@ -32,6 +32,22 @@ PUBLIC_BASE  = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
 _RUNTIME_SMS_FROM: Optional[str] = None
 _RUNTIME_WHATSAPP_FROM: Optional[str] = None
 
+# Twilio's shared WhatsApp sandbox number. It only reaches handsets that sent the
+# "join <code>" message, so it must never be used by the production ERP.
+SANDBOX_SENDER = "whatsapp:+14155238886"
+
+
+def is_sandbox(addr: Optional[str]) -> bool:
+    return bool(addr) and addr.strip().replace(" ", "") == SANDBOX_SENDER
+
+
+def whatsapp_mode() -> str:
+    """'production' once a registered WhatsApp Business Sender is in use."""
+    addr = get_whatsapp_from()
+    if not addr:
+        return "unset"
+    return "sandbox" if is_sandbox(addr) else "production"
+
 
 def get_sms_from() -> Optional[str]:
     return _RUNTIME_SMS_FROM or SMS_FROM
@@ -154,6 +170,22 @@ async def send_message(
     from_addr = get_whatsapp_from() if channel == "whatsapp" else get_sms_from()
     if not from_addr:
         return {"ok": False, "error": f"missing_from_for_{channel}"}
+    if channel == "whatsapp" and is_sandbox(from_addr):
+        # Hard stop: the sandbox only reaches handsets that sent a join code, so a
+        # silent fallback would look like a delivery failure to every recipient.
+        log_doc = {
+            "channel": channel, "recipient": to_e164, "body": body,
+            "event_type": event_type, "event_id": event_id, "status": "failed",
+            "twilio_from": from_addr, "twilio_to": f"whatsapp:{to_e164}",
+            "error_code": "sandbox_blocked",
+            "error_message": "Sandbox sender is blocked — set the registered WhatsApp "
+                             "Business Sender in Notification Settings.",
+        }
+        if extra:
+            log_doc.update(extra)
+        await _log_send(db, log_doc)
+        return {"ok": False, "error": "sandbox_sender_blocked", "sender": from_addr,
+                "message": log_doc["error_message"]}
     to_addr = f"whatsapp:{to_e164}" if channel == "whatsapp" else to_e164
 
     kwargs = {"to": to_addr, "from_": from_addr}
@@ -173,6 +205,8 @@ async def send_message(
         "channel": channel, "recipient": to_e164, "body": body,
         "event_type": event_type, "event_id": event_id,
         "sent_by_user_id": sent_by_user_id, "sent_by_name": sent_by_name,
+        "twilio_from": from_addr, "twilio_to": to_addr,
+        "content_sid": content_sid,
         "status": "queued",
     }
     if extra:
@@ -185,14 +219,18 @@ async def send_message(
         })
         await _log_send(db, log_doc)
         return {"ok": True, "message_sid": msg.sid, "status": msg.status,
-                "recipient": to_e164, "channel": channel}
+                "recipient": to_e164, "channel": channel, "sender": from_addr,
+                "to": to_addr, "content_sid": content_sid}
     except TwilioRestException as exc:
         log_doc.update({"status": "failed", "error_code": exc.code, "error_message": exc.msg})
         await _log_send(db, log_doc)
         log.warning("Twilio send failed code=%s msg=%s", exc.code, exc.msg)
-        return {"ok": False, "error": "twilio_error", "code": exc.code, "message": exc.msg}
+        return {"ok": False, "error": "twilio_error", "code": exc.code, "message": exc.msg,
+                "sender": from_addr, "to": to_addr, "recipient": to_e164,
+                "content_sid": content_sid}
     except Exception as exc:  # noqa: BLE001
         log_doc.update({"status": "failed", "error_message": str(exc)})
         await _log_send(db, log_doc)
         log.exception("Notification failure")
-        return {"ok": False, "error": "unknown", "message": str(exc)}
+        return {"ok": False, "error": "unknown", "message": str(exc), "sender": from_addr,
+                "to": to_addr, "recipient": to_e164}

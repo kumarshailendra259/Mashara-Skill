@@ -18612,6 +18612,42 @@ WA_APPROVAL_EVENTS = ("pending", "approved", "rejected", "completed", "reminder"
 # Pending states across all approval request types (used by the reminder cron).
 WA_PENDING_STATES = ("pending", "in_progress", "payment_pending", "pending_approval")
 
+# Approved WhatsApp Content templates (Twilio Console → Content Template Builder).
+# A registered WhatsApp Business Sender can only start a conversation with an
+# approved template, so every automatic event maps to one ContentSid.
+WA_TEMPLATE_DEFAULTS = {
+    "pending": "HXc5e3ccc172698111b341b2169c82e8cc",    # mashara_new_request
+    "approved": "HX886910dbcc4d6bd04ecafb0ff2b69200",   # mashara_approved
+    "rejected": "HXbff9874d372824ba14c41700c8a07315",   # mashara_rejected
+    "sent_back": "HXbff9874d372824ba14c41700c8a07315",  # shares the rejected template
+    "completed": "HX4f55c294cbd4f7e5459ef134ca082946",  # mashara_payment_completed
+    "reminder": "HX85ad74b56cd82752f0fceb5ddfc3f645",   # mashara_pending_reminder
+}
+WA_TEMPLATE_EVENTS = {
+    "pending": "New approval request",
+    "approved": "Request approved",
+    "rejected": "Request rejected",
+    "sent_back": "Request sent back",
+    "completed": "Payment completed",
+    "reminder": "Pending approval reminder",
+}
+
+
+async def _wa_templates() -> dict:
+    """Event → ContentSid map, seeded from the approved Mashara templates."""
+    doc = await db.notification_settings.find_one({"id": "wa_templates"}, {"_id": 0})
+    saved = (doc or {}).get("templates") or {}
+    return {event: (saved.get(event) or WA_TEMPLATE_DEFAULTS.get(event) or "")
+            for event in WA_TEMPLATE_EVENTS}
+
+
+def _wa_content_variables(template_vars: int, message: str, link_url: str) -> dict:
+    """Fill a template's {{n}} placeholders; approved Mashara templates have none."""
+    if template_vars <= 0:
+        return {}
+    values = [message[:900], link_url or "Mashara Finance Portal"]
+    return {str(i + 1): (values[i] if i < len(values) else "-") for i in range(template_vars)}
+
 
 async def _wa_approval_settings() -> dict:
     """Singleton settings doc (db.notification_settings id='approvals').
@@ -18691,6 +18727,10 @@ async def _send_approval_whatsapp(user_ids, message: str, ntype: Optional[str],
         if link_url:
             body += f"\n\nOpen: {link_url}"
         body += "\n\nReply STOP to opt out."
+        # Business-initiated WhatsApp needs an approved template on a production sender.
+        templates = await _wa_templates()
+        content_sid = templates.get(event) or ""
+        content_vars = _wa_content_variables(0, message, link_url) if content_sid else None
         users = await db.users.find(
             {"id": {"$in": list(user_ids)}},
             {"_id": 0, "id": 1, "name": 1, "email": 1, "mobile": 1, "phone": 1},
@@ -18709,6 +18749,7 @@ async def _send_approval_whatsapp(user_ids, message: str, ntype: Optional[str],
             await twilio_service.send_message(
                 db, channel="whatsapp", to=phone, body=body,
                 event_type=f"approval_{event}", event_id=ref_id,
+                content_sid=content_sid or None, content_variables=content_vars,
                 extra={
                     "request_type": request_type,
                     "recipient_user_id": u["id"],
@@ -26498,16 +26539,111 @@ async def notif_config(_=Depends(require_role("admin"))):
     """Report which Twilio senders are wired up — no secrets leaked."""
     # Refresh runtime overrides so a DB update from another instance is visible.
     await twilio_service.load_runtime_overrides(db)
+    sender = twilio_service.get_whatsapp_from()
+    sender_state = await _wa_sender_state(sender)
     return {
         "configured": twilio_service.is_configured(),
         "sms_from": twilio_service.get_sms_from(),
-        "whatsapp_from": twilio_service.get_whatsapp_from(),
+        "whatsapp_from": sender,
         "sms_from_env": twilio_service.SMS_FROM,
         "whatsapp_from_env": twilio_service.WHATSAPP_FROM,
         "sms_override_active": bool(twilio_service._RUNTIME_SMS_FROM),
         "whatsapp_override_active": bool(twilio_service._RUNTIME_WHATSAPP_FROM),
+        "whatsapp_mode": twilio_service.whatsapp_mode(),
+        "sandbox_blocked": True,
+        "env_is_sandbox": twilio_service.is_sandbox(twilio_service.WHATSAPP_FROM),
+        "sender_status": sender_state.get("status"),
+        "sender_profile": sender_state.get("profile"),
+        "account_name": sender_state.get("account_name"),
+        "account_status": sender_state.get("account_status"),
         "public_base": twilio_service.PUBLIC_BASE,
     }
+
+
+_WA_SENDER_CACHE: dict = {}
+
+
+async def _wa_sender_state(sender: Optional[str]) -> dict:
+    """Live status of the WhatsApp sender on the Twilio account (cached 5 min)."""
+    if not sender or not twilio_service.is_configured():
+        return {}
+    cached = _WA_SENDER_CACHE.get(sender)
+    now = datetime.now(timezone.utc).timestamp()
+    if cached and now - cached["at"] < 300:
+        return cached["data"]
+    client = twilio_service.get_client()
+
+    def _fetch():
+        out = {}
+        try:
+            acct = client.api.accounts(twilio_service._ACCOUNT_SID).fetch()
+            out["account_name"] = acct.friendly_name
+            out["account_status"] = acct.status
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            resp = client.request("GET", "https://messaging.twilio.com/v2/Channels/Senders",
+                                  params={"Channel": "whatsapp", "PageSize": 50})
+            import json as _json
+            for item in (_json.loads(resp.text).get("senders") or []):
+                if (item.get("sender_id") or "").strip() == sender.strip():
+                    out["status"] = item.get("status")
+                    out["profile"] = ((item.get("profile") or {}).get("name") or "")
+                    out["sender_sid"] = item.get("sid")
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    data = await run_in_threadpool(_fetch)
+    _WA_SENDER_CACHE[sender] = {"at": now, "data": data}
+    return data
+
+
+class WaTemplateMapIn(BaseModel):
+    templates: dict
+
+
+@api.get("/notifications/templates")
+async def notif_templates(_=Depends(require_role("admin", "hr", "accountant"))):
+    """Approved Content templates on the account + the event → template mapping."""
+    mapping = await _wa_templates()
+    items = []
+    if twilio_service.is_configured():
+        client = twilio_service.get_client()
+
+        def _fetch():
+            rows = []
+            for c in client.content.v1.contents.list(limit=100):
+                types = list((c.types or {}).keys())
+                body = ""
+                for t in (c.types or {}).values():
+                    if isinstance(t, dict) and t.get("body"):
+                        body = t["body"]
+                        break
+                rows.append({"sid": c.sid, "name": c.friendly_name, "language": c.language,
+                             "types": types, "variables": c.variables or {},
+                             "body": body[:600]})
+            return rows
+
+        try:
+            items = await run_in_threadpool(_fetch)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("content template fetch failed: %s", exc)
+    return {"templates": items, "mapping": mapping, "events": WA_TEMPLATE_EVENTS,
+            "defaults": WA_TEMPLATE_DEFAULTS}
+
+
+@api.put("/notifications/templates")
+async def notif_templates_save(body: WaTemplateMapIn, _=Depends(require_role("admin"))):
+    clean = {e: (body.templates.get(e) or "").strip() for e in WA_TEMPLATE_EVENTS}
+    bad = [v for v in clean.values() if v and not v.startswith("HX")]
+    if bad:
+        raise HTTPException(400, "A Content SID looks wrong — it must start with 'HX'.")
+    await db.notification_settings.update_one(
+        {"id": "wa_templates"},
+        {"$set": {"id": "wa_templates", "templates": clean,
+                  "updated_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    return {"ok": True, "mapping": await _wa_templates()}
 
 
 class NotifConfigUpdate(BaseModel):
@@ -26767,7 +26903,7 @@ def _check_cron_auth(authorization: Optional[str]) -> None:
         raise HTTPException(401, "unauthorized")
 
 
-@app.post("/api/cron/wa-reminders")
+@app.post("/api/cron/wa-reminders", status_code=202)
 async def cron_wa_reminders(
     authorization: Optional[str] = Header(None),
     x_webhook_id: Optional[str] = Header(None, alias="X-Webhook-Id"),

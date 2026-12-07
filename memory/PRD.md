@@ -3546,3 +3546,16 @@ leap February, A3, demo watermark, company scope). UI journey driven in the brow
 **Not done / notes:** no biometric or Excel *attendance* import (the user said to keep this module to
 the pasted list); generation runs synchronously, so a 1,000-trainee month takes about 20 seconds;
 the deeper UI test suite (testing agent) has not been run for this module yet.
+
+
+## 2026-12-07 — WhatsApp production sender (status: app-side DONE, Meta-side BLOCKED)
+- Sender in use: `whatsapp:+15558346360` ("Mashara Finance", ONLINE, WABA 1827093635286227).
+  Sandbox `whatsapp:+14155238886` is hard-blocked in `twilio_service` — no automatic fallback, ever.
+- `TWILIO_WHATSAPP_FROM` is stored in the secret store (test + live). Production applies it on next publish.
+- All six automatic events send with an approved ContentSid + ContentVariables; mapping lives in
+  `notification_settings.id='wa_templates'` and is editable at Administration → Integrations → SMS & WhatsApp.
+- OPEN (owner action, outside the app): Twilio error **63112** — Meta has disabled / not yet verified the
+  WhatsApp Business Account, so no message reaches a real handset. Fix in Meta Business → Security Center
+  (business verification), then re-send from the Notifications page to confirm.
+- OPEN (optional): the five approved templates have no `{{n}}` variables, so automatic messages carry fixed
+  wording without request id / centre / amount. Needs new variable templates submitted in Twilio Content Builder.
