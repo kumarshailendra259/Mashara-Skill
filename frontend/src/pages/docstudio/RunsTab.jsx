@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CheckCircle2, Download, Eye, FileArchive, RefreshCw, RotateCcw, Search, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Eye, FileArchive, RefreshCw, RotateCcw, Search, ShieldAlert, XCircle } from "lucide-react";
 import { APPROVAL, DS, RUN_STATUS, dsDownload, dsOpen, fmtWhen, pill } from "./shared";
 
 export function RunsTab({ employers, openRunId, onOpened, onChanged }) {
@@ -164,6 +164,13 @@ function RunDialog({ run, onClose }) {
                   <XCircle size={13} /> Reject
                 </Button>
               </>
+            )}
+            {r.draft && (
+              <div className="border-l-4 border-amber-500 bg-amber-50 px-2 py-1 text-[11px] flex items-center gap-1.5" data-testid="ds-run-draft-note">
+                <ShieldAlert size={13} className="text-amber-700 shrink-0" />
+                These are DRAFT pages and cannot be approved. Tick the employer's authorisation on the Generate tab and
+                generate the run again to issue them.
+              </div>
             )}
             {!!r.counters?.failed && (
               <Button size="sm" variant="outline" className="rounded-none gap-1" disabled={busy} onClick={() => act("retry")} data-testid="ds-run-retry">

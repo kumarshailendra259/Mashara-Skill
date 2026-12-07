@@ -406,8 +406,9 @@ def build(deps: dict):
                  "updated_by_name": user.get("name") or user.get("email")}
         if body.name:
             patch["name"] = body.name.strip()
-        if tpl["status"] == "published":
-            patch["status"] = "draft"      # edits never touch the published version
+        # A published template keeps printing its published layout; edits sit beside it
+        # until they are published in turn.
+        patch["has_draft_changes"] = tpl["status"] == "published"
         await db.ds_templates.update_one({"id": tid}, {"$set": patch})
         await store.audit(user, "template_saved", "template", tid,
                           f"Saved {len(body.placeholders)} placeholder(s) on {tpl['name']}")
@@ -426,6 +427,7 @@ def build(deps: dict):
         await db.ds_template_versions.insert_one(snapshot)
         await db.ds_templates.update_one({"id": tid}, {"$set": {
             "status": "published", "version": version, "published_at": now_iso(),
+            "published_placeholders": tpl["placeholders"], "has_draft_changes": False,
             "published_by": user["id"],
             "published_by_name": user.get("name") or user.get("email")}})
         if not await db.ds_templates.count_documents({"company_id": tpl["company_id"],
@@ -530,9 +532,10 @@ def build(deps: dict):
             if category_key:
                 q["category_key"] = category_key
             used, titles = set(), []
-            async for t in db.ds_templates.find(q, {"_id": 0, "placeholders": 1, "name": 1}):
+            async for t in db.ds_templates.find(q, {"_id": 0, "placeholders": 1, "name": 1,
+                                                    "published_placeholders": 1}):
                 titles.append(t["name"])
-                for p in t.get("placeholders") or []:
+                for p in (t.get("published_placeholders") or t.get("placeholders") or []):
                     if p.get("field") and p.get("kind") != "table":
                         used.add(p["field"])
                     for row in p.get("table_rows") or []:

@@ -3433,3 +3433,61 @@ load, 0 conversion requests on page load, exactly one `pagead/conversion/1861415
 &label=0uTeCNLTsMUdELv79atF` per successful registration, none for a rejected registration, one per
 submit across repeats, nothing on the subscription page before payment, no new console errors. The
 PURCHASE event is installed but cannot be exercised in preview (needs a real Razorpay payment).
+
+### Phase 105 — Mashara Documents Studio (employer-based bulk PDF generation) — Dec 2026
+
+Approved module built from scratch at **Administration → Documents Studio** (`/documents-studio`).
+It is deliberately isolated: its own `ds_*` collections, its own Employer Master, and it never reads
+or writes companies, candidates, HRMS or payroll.
+
+**Backend** `backend/docstudio/` (mounted in `server.py` as `_build_docstudio({...})`,
+prefix `/api/docstudio`):
+- `store.py` — company scope (`admin`/`super_admin` see all, `company_admin` only its own company),
+  object-storage helpers (reuses `_put_object` / `_get_object`), immutable `ds_audit` writer, settings.
+- `catalog.py` — 8 built-in document types (Offer, Salary Slip, Appointment, Joining, Experience,
+  Employment Certificate, Relieving, Employee ID Card) + 20 placeholder fields. Salary Slip is flagged
+  `financial`.
+- `render.py` — PyMuPDF. The employer's uploaded blank PDF is used **as the page**; only new text /
+  images / tables are drawn on it. Real selectable text, Indian money grouping, 7 date formats,
+  per-field font/size/bold/italic/underline/colour/alignment/wrapping, auto shrink-to-fit, photo boxes,
+  earnings tables with totals, and the `DRAFT – NOT FOR ISSUE` watermark.
+- `sheets.py` — xlsx/xls/csv reader, alias-based column auto-mapping, validation (never corrects a
+  value), salary arithmetic re-check (gross − deductions = net), dynamic Excel templates (Data +
+  Instructions + Columns sheets).
+- `runs.py` — background generation in batches of 25 with live progress, per-row failure capture,
+  retry, file-name pattern, ZIP packing grouped per employer.
+- `router.py` — employers, letterheads (with a mandatory "I am authorised" tick), categories,
+  templates + versions + default + publish, designer page images, preview PDF, Excel templates,
+  sheet upload / re-mapping / validation CSV / salary authorisation, runs, documents, ZIPs, photos,
+  vault, settings, audit, dashboard.
+
+**Frontend** `frontend/src/pages/DocumentsStudio.jsx` + `frontend/src/pages/docstudio/` — 9 tabs
+(Overview, Employers, Templates, Generate, Runs & approvals, Documents, Photos, Original documents,
+Settings & audit) and a visual placeholder designer (drag, corner-resize, arrow-key nudge, property
+panel, multi-page switch, zoom, preview, publish).
+
+**Rules enforced**
+- A document is only ever printed on its own employer's published template; no fallback to another
+  employer's paper.
+- Automatic mode reads each row's Employer ID; an unknown employer or missing template fails that row.
+- Financial documents carry the DRAFT watermark and cannot be approved until the employer contact's
+  authorisation is ticked with a name.
+- Bulk ZIP download is blocked until the run is approved (switchable in Settings).
+- Aadhaar / PAN / bank papers are never generated or edited — the vault only stores genuine originals,
+  and every view is audited.
+
+**Verified** — `backend/tests/ds_flow.py` 47/47 checks pass (employer CRUD + duplicate guard,
+letterhead authorisation gate, publish/default, PDF text extraction proving the letterhead artwork and
+the real text, money/date formats, validation of bad dates / missing IDs / duplicates / salary
+mismatch, DRAFT watermark + refusal to approve a draft, automatic per-row employer selection on two
+letterheads, approval-gated ZIP, photos, vault, company isolation with a planted other-company row,
+audit, dashboard). `backend/tests/ds_publish.py` 9/9 (editing a published template no longer
+un-publishes it and draft edits do not reach issued documents). Testing agent iteration_104 covered the
+UI: 14 of 16 journeys passed; the two failures (preview un-publishing, stale template list) and the
+missing DRAFT explanation are fixed.
+
+**Known / not fixed (iteration_104, low priority):** a failed Excel-template download shows no toast;
+the Generate tab loses its uploaded-sheet state when switching tabs; no "unsaved changes" prompt when
+leaving the designer; file inputs keep the old file name after a successful upload; vault person IDs are
+stored lower-cased; the Archive confirmation text does not mention that archiving is refused once
+documents exist.

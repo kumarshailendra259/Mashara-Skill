@@ -20,6 +20,7 @@ export function GenerateTab({ meta, employers, onFinished, onOpenRun }) {
   const [run, setRun] = useState(null);
   const [auth, setAuth] = useState({ confirmed: false, authorised_by: "" });
   const timer = useRef(null);
+  const reqRef = useRef(0);
 
   const categories = meta?.categories || [];
   const category = categories.find((c) => c.key === categoryKey);
@@ -29,9 +30,11 @@ export function GenerateTab({ meta, employers, onFinished, onOpenRun }) {
   useEffect(() => { if (!employerId && activeEmployers.length) setEmployerId(activeEmployers[0].id); }, [activeEmployers, employerId]);
 
   useEffect(() => {
-    if (mode !== "manual" || !employerId || !categoryKey) return setTemplates([]);
+    if (mode !== "manual" || !employerId || !categoryKey) { setTemplates([]); return; }
+    const token = ++reqRef.current;
     api.get(`${DS}/templates`, { params: { employer_id: employerId, category_key: categoryKey, status: "published" } })
-      .then((r) => { setTemplates(r.data || []); setTemplateId(""); }).catch(() => setTemplates([]));
+      .then((r) => { if (token !== reqRef.current) return; setTemplates(r.data || []); setTemplateId(""); })
+      .catch(() => { if (token === reqRef.current) setTemplates([]); });
   }, [mode, employerId, categoryKey]);
 
   useEffect(() => () => clearInterval(timer.current), []);

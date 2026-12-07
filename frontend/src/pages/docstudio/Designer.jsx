@@ -125,11 +125,14 @@ export function Designer({ templateId, meta, onBack, onSaved }) {
   const save = async (publish) => {
     setBusy(true);
     try {
-      await api.put(`${DS}/templates/${templateId}`, { name: tpl.name, placeholders: phs });
+      const r = await api.put(`${DS}/templates/${templateId}`, { name: tpl.name, placeholders: phs });
+      setTpl(r.data);
       if (publish) {
-        const r = await api.post(`${DS}/templates/${templateId}/publish`);
-        setTpl(r.data);
-        toast.success(`Published version ${r.data.version}. New documents will use it.`);
+        const p = await api.post(`${DS}/templates/${templateId}/publish`);
+        setTpl(p.data);
+        toast.success(`Published version ${p.data.version}. New documents will use it.`);
+      } else if (r.data.status === "published") {
+        toast.success("Saved beside the published layout — publish it when the changes are final.");
       } else toast.success("Design saved as a draft.");
       setDirty(false);
       onSaved && onSaved();
@@ -138,8 +141,13 @@ export function Designer({ templateId, meta, onBack, onSaved }) {
   };
 
   const preview = async () => {
-    await api.put(`${DS}/templates/${templateId}`, { name: tpl.name, placeholders: phs }).catch(() => {});
-    setDirty(false);
+    if (dirty) {
+      try {
+        const r = await api.put(`${DS}/templates/${templateId}`, { name: tpl.name, placeholders: phs });
+        setTpl(r.data);
+        setDirty(false);
+      } catch (e) { return toast.error(formatError(e)); }
+    }
     dsOpen(`/templates/${templateId}/preview.pdf`);
   };
 
@@ -172,6 +180,11 @@ export function Designer({ templateId, meta, onBack, onSaved }) {
         </div>
       </div>
       {dirty && <div className="border-l-4 border-amber-500 bg-amber-50 px-3 py-1.5 text-[11px]" data-testid="ds-designer-dirty">Unsaved changes — publish when the layout is final.</div>}
+      {!dirty && tpl.has_draft_changes && (
+        <div className="border-l-4 border-blue-500 bg-blue-50 px-3 py-1.5 text-[11px]" data-testid="ds-designer-unpublished">
+          Saved. Documents still print the published version {tpl.version} until you publish these changes.
+        </div>
+      )}
 
       <div className="grid gap-3 xl:grid-cols-[210px_minmax(0,1fr)_280px]">
         {/* palette */}

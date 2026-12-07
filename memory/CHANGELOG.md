@@ -341,3 +341,19 @@ transaction ledger — no duplicate masters, no parallel approval engine.
 - Known / not fixed: MIS group-by dropdown lists "Work Order" twice; one center row in profitability
   shows a UUID instead of a name; readiness amounts stay ₹0 until a batch ledger is built; income tab
   bar clips on narrow screens; invoice type column shows the raw key; receipt numbers read "RC/RCPT/...".
+
+## 7 Dec 2026 — Documents Studio (Phase 105)
+- New module `Administration → Documents Studio` (`/documents-studio`): employer master (separate from
+  the ERP Company Master), blank-letterhead PDF library, visual placeholder designer, dynamic Excel
+  data templates, bulk PDF generation (manual or per-row automatic employer selection), validation
+  report, run approval, ZIP downloads, photo manager, private originals vault, settings and audit.
+- Backend package `backend/docstudio/` (PyMuPDF overlay on the employer's own PDF, background runs with
+  progress and retry) mounted at `/api/docstudio`; frontend `pages/DocumentsStudio.jsx` + `pages/docstudio/`.
+- Tests: `backend/tests/ds_flow.py` (47 pass), `backend/tests/ds_publish.py` (9 pass), testing agent
+  iteration_104 for the UI.
+- Fixed from iteration_104: previewing a published template no longer turns it back into a draft
+  (published layout is kept in `published_placeholders` and is what documents print); the Generate tab
+  ignores stale template-list responses so the dropdown always matches the chosen employer; a DRAFT run
+  now explains why it cannot be approved.
+- Studio test data created by the automated checks was cleared afterwards; the 8 built-in document
+  types remain.

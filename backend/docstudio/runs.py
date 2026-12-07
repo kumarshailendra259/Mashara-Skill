@@ -99,10 +99,11 @@ class Generator:
             raise ValueError(f"{employer['name']} is inactive, so no document is issued on its name.")
 
         images = {}
-        if any((p.get("kind") == "image") for p in tpl.get("placeholders") or []):
+        layout = tpl.get("published_placeholders") or tpl.get("placeholders") or []
+        if any((p.get("kind") == "image") for p in layout):
             blob = await self.photo_for(rec)
             if blob:
-                for p in tpl["placeholders"]:
+                for p in layout:
                     if p.get("kind") == "image":
                         images[p.get("field")] = blob
 
@@ -115,7 +116,7 @@ class Generator:
         background = await self.background(tpl["letterhead_path"])
         draft = DRAFT_NOTE if run.get("draft") else ""
         pdf, warnings = await asyncio.to_thread(
-            render.render, background, tpl.get("placeholders") or [], values, images, draft)
+            render.render, background, layout, values, images, draft)
         name = file_name_for(settings["file_name_pattern"], rec, employer.get("name", ""),
                              categories.get(cat_key, {}).get("label", cat_key))
         stored = await self.s.put("generated", name, pdf, "application/pdf")
