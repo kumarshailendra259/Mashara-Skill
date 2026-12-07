@@ -286,6 +286,7 @@ export const MODULES = [
       ] },
       { key: "a-docstudio", label: "Documents Studio", icon: FolderOpen, items: [
         { id: "a-docstudio", label: "Documents Studio", to: "/documents-studio", icon: FileSignature, roles: R.anyAdmin, gm: "org" },
+        { id: "a-inout", label: "Monthly IN-OUT Report", to: "/inout-report", icon: CalendarDays, roles: ["admin", "super_admin", "company_admin", "manager", "center_manager", "hr"], gm: "batch" },
       ] },
       { key: "a-system", label: "System", icon: Settings2, items: [
         planned("a-fy", "Financial Year Settings", CalendarRange, "Use the Financial Year selector in the top bar today"),

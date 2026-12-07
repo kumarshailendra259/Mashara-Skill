@@ -11,7 +11,7 @@ from .store import new_id, now_iso, safe_name
 
 log = logging.getLogger("docstudio")
 BATCH = 25
-DRAFT_NOTE = "DRAFT – NOT FOR ISSUE"
+DRAFT_NOTE = "DRAFT - NOT FOR ISSUE"
 
 
 def file_name_for(pattern: str, rec: dict, employer: str, category: str) -> str:

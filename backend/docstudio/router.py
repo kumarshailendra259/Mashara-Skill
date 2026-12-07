@@ -515,7 +515,7 @@ def build(deps: dict):
                             images[p.get("field")] = blob
         data, _ = await store.get(tpl["letterhead_path"])
         pdf, warnings = await asyncio.to_thread(render.render, data, tpl.get("placeholders") or [],
-                                                values, images, "PREVIEW – NOT FOR ISSUE")
+                                                values, images, "PREVIEW - NOT FOR ISSUE")
         return Response(pdf, media_type=PDF, headers={
             "Content-Disposition": f'inline; filename="preview-{safe_name(tpl["name"])}.pdf"',
             "X-Preview-Warnings": "; ".join(warnings)[:300]})

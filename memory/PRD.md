@@ -3491,3 +3491,58 @@ the Generate tab loses its uploaded-sheet state when switching tabs; no "unsaved
 leaving the designer; file inputs keep the old file name after a successful upload; vault person IDs are
 stored lower-cased; the Archive confirmation text does not mention that archiving is refused once
 documents exist.
+
+### Phase 106 — Monthly IN-OUT Report Generator (Dec 2026)
+
+New module at **Administration → Documents Studio → Monthly IN-OUT Report** (`/inout-report`), built to
+the user's own session rules (asked and answered 7 Dec 2026):
+
+- **Where the times come from:** the module builds them. IN lands inside the configured window after
+  the batch start (default 60 minutes) and OUT follows 4–5 hours later (configurable min/max session).
+  No ERP punch data exists for trainees — `db.attendance` holds only P/A per day — and the user chose
+  this generator plus hand entry with remarks over a punch-file import.
+- **Repeat rule:** the same IN+OUT pair may be used by at most 25% (configurable 1–100%) of the
+  trainees on one date, so the sheet never looks copy-pasted. Measured and shown after each run
+  ("busiest repeat x%").
+- **Days with no time:** printed as **A** (absent). How many absent days each trainee gets is an input
+  (default 2, per-trainee override in the grid), exactly as the user asked.
+- **Separate module:** it does not read or reconcile ERP attendance; only the pasted / imported
+  trainee list is used. Nothing is written back to attendance, billing, assessment or milestones.
+- Defaults chosen by the user: **A4 landscape**, weekly off **Sunday only**.
+
+**Backend** `backend/inoutreport/` (mounted in `server.py`, prefix `/api/inout`):
+- `engine.py` — calendar (28/29/30/31 days, custom window up to ~3 months), `1SU 2MO` headings,
+  weekly offs + holidays, session generation with the repeat cap, validation (OUT after IN, duration
+  inside the configured band, punch inside the planned band, present-with-no-punch) and the repeat
+  measurement.
+- `pdf.py` — PyMuPDF, one TextWriter + one Shape per page: header block (department, course + QP code,
+  title, start/end dates, centre address, batch timing, batch ID), table with Sr. No. / Beneficiary
+  Code / Name of Trainees / IN-OUT / one column per date, IN above OUT in each cell, thin black rules,
+  auto font and column widths, header repeated on every page, no broken trainee rows, A4/A3/Legal in
+  either orientation, optional `DEMO - NOT AN ATTENDANCE RECORD` watermark.
+  1,000 trainees × 31 days = 44 pages in ~12 s (was 127 s before the batching rewrite).
+- `sheet.py` — xlsx/xls/csv candidate reader (header-less paste shape supported), trimming, renumbering,
+  duplicate-code reporting, blank candidate template, and the Excel copy of the report.
+- `store.py` — role gate (admin, super_admin, company_admin, manager, center_manager, hr), scope
+  (Super Admin → all, company roles → own company, centre roles → mapped centres only), object storage
+  and the `ior_audit` trail.
+- Collections: `ior_reports`, `ior_rows` (one per trainee, so 1,000-row months stay well inside the
+  document limit), `ior_audit`. Drafts are soft-deleted; generated reports are never deleted.
+
+**Frontend** `frontend/src/pages/InOutReport.jsx` + `pages/inout/` — configuration form (prefilled from
+the centre/batch masters), trainee grid with Excel paste / upload / batch import / add / edit / remove /
+duplicate highlighting / paging for 500+ rows, Generate, Save draft, Edit configuration, Reset,
+live PDF preview in an iframe, Download PDF, Download Excel, Print, Open in a new tab, Mark verified,
+single-cell correction with a mandatory remark + rebuild, and the report history with re-download.
+
+**Verified** — `backend/tests/ior_flow.py` 52/52 checks pass (masters, candidate parsing with trimming
+and duplicate detection, calendar and `1TU…31TH` headings, 26 working days for December 2026 with
+Sunday offs and one holiday, IN inside 09:00–10:00, 4–5 hour sessions, busiest repeat 4%, PDF text
+extraction of every header line and date heading, 3-page pagination with repeated headers, Excel
+export, correction refused without a remark, rebuild to version 2, verification, history, audit trail,
+leap February, A3, demo watermark, company scope). UI journey driven in the browser: paste 5 trainees
+→ generate → preview (20% busiest repeat, 0 to review) → history with PDF/Excel buttons.
+
+**Not done / notes:** no biometric or Excel *attendance* import (the user said to keep this module to
+the pasted list); generation runs synchronously, so a 1,000-trainee month takes about 20 seconds;
+the deeper UI test suite (testing agent) has not been run for this module yet.

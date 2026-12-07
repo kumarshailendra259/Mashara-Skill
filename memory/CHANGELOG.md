@@ -357,3 +357,16 @@ transaction ledger — no duplicate masters, no parallel approval engine.
   now explains why it cannot be approved.
 - Studio test data created by the automated checks was cleared afterwards; the 8 built-in document
   types remain.
+
+## 7 Dec 2026 — Monthly IN-OUT Report Generator (Phase 106)
+- New `/inout-report` module under Administration → Documents Studio: configuration from the ERP
+  centre/batch masters, Excel-paste trainee grid (500+ rows), automatic month calendar with weekly
+  offs and holidays, session timing engine (IN inside the opening window, OUT 4–5 h later, same
+  IN+OUT pair capped at 25% per date), configurable absent days, A4/A3/Legal PDF in the official
+  tabular layout, Excel export, print, corrections with a mandatory remark, verification, history
+  and audit trail.
+- Backend `backend/inoutreport/` at `/api/inout`; PDF rendering batched through TextWriter/Shape
+  (1,000 trainees × 31 days in ~12 s).
+- Tests: `backend/tests/ior_flow.py` (52 pass). Test data was cleared afterwards.
+- Also fixed in this pass: en dashes in PDF watermarks printed as "?" with the base-14 fonts
+  (DRAFT / PREVIEW / SAMPLE / DEMO notes now use a plain hyphen).

@@ -256,7 +256,7 @@ def render(background: bytes, placeholders: list, values: dict,
     return out.getvalue(), warnings
 
 
-def sample_pdf(note: str = "SAMPLE – NOT VALID") -> bytes:
+def sample_pdf(note: str = "SAMPLE - NOT VALID") -> bytes:
     """A watermarked stand-in used only for demonstration files."""
     doc = pymupdf.open()
     page = doc.new_page()
