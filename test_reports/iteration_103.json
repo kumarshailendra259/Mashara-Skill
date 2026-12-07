@@ -1,0 +1,37 @@
+{
+  "summary": "Google Ads conversion tracking verification (AW-18614156731) using Playwright page.on('request') network capture on the preview URL. All 6 checks PASSED. The gtag loader is requested exactly once per page load. No '/pagead/conversion/' request is sent on page load. SIGNUP fires exactly once per successful registration, with label 0uTeCNLTsMUdELv79atF (matches send_to AW-18614156731/0uTeCNLTsMUdELv79atF). A duplicate registration (400 'Email already registered', error toast shown) fires nothing. Two further registrations, each after a fresh page load, fired exactly one conversion each. On /subscription (admin) nothing fired on load or while configuring the cart (duration +/-, Payroll feature, HRMS qty 25). PURCHASE was not tested end-to-end because no Razorpay payment was made. / and /portal-sync rendered with 0 console errors and 0 page errors.",
+  "evidence": {
+    "page_load": "/register: gtag/js?id=AW-18614156731 requested 1 time; conversion count 0",
+    "signup_1_full_url": "https://www.googleadservices.com/pagead/conversion/18614156731/?random=1796410150163&cv=11&fst=1796410150163&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6c21za200xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938465~115938468~118131809~119404697~120385423~123322203~123785234~124324574~124324582&u_w=1920&u_h=1080&url=https%3A%2F%2Finvest-analytics-24.preview.emergentagent.com%2Fregister&rcb=19&label=0uTeCNLTsMUdELv79atF&gtm_ee=1&frm=0&tiba=Mashara%20Finance&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1538269909.1796410144&uaa=arm&uab=64&uafvl=Not%253AA-Brand%3B8.0.0.0%7CChromium%3B156.0.8078.4%7CHeadlessChrome%3B156.0.8078.4&uamb=0&uam=&uap=Linux&uapv=&uaw=0&gcl_ctr=1~0~0~0&data=event%3Dconversion&category=acrcp_v1_512&ept=5",
+    "signup_1_count": 1,
+    "duplicate_attempt": "POST /api/auth/register -> 400 {\"detail\":\"Email already registered\"}; toast 'Email already registered'; stayed on /register; 0 new conversion requests",
+    "signup_2_full_url": "https://www.googleadservices.com/pagead/conversion/18614156731/?random=1796410170012&cv=11&fst=1796410170012&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6c21za200xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616986~115938465~115938468~119404697~120385422~123322203~124324574~124324582&u_w=1920&u_h=1080&url=https%3A%2F%2Finvest-analytics-24.preview.emergentagent.com%2Fregister&rcb=18&label=0uTeCNLTsMUdELv79atF&gtm_ee=1&frm=0&tiba=Mashara%20Finance&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=178258547.1796410166&uaa=arm&uab=64&uafvl=Not%253AA-Brand%3B8.0.0.0%7CChromium%3B156.0.8078.4%7CHeadlessChrome%3B156.0.8078.4&uamb=0&uam=&uap=Linux&uapv=&uaw=0&gcl_ctr=1~0~0~0&data=event%3Dconversion&category=acrcp_v1_512&ept=5",
+    "signup_3_full_url": "https://www.googleadservices.com/pagead/conversion/18614156731/?random=1796410180477&cv=11&fst=1796410180477&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6c21za200xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938465~115938469~119381663~120385423~123322203~124324574~124324582~124664541&u_w=1920&u_h=1080&url=https%3A%2F%2Finvest-analytics-24.preview.emergentagent.com%2Fregister&rcb=18&label=0uTeCNLTsMUdELv79atF&gtm_ee=1&frm=0&tiba=Mashara%20Finance&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1511090923.1796410176&uaa=arm&uab=64&uafvl=Not%253AA-Brand%3B8.0.0.0%7CChromium%3B156.0.8078.4%7CHeadlessChrome%3B156.0.8078.4&uamb=0&uam=&uap=Linux&uapv=&uaw=0&gcl_ctr=1~0~0~0&data=event%3Dconversion&category=acrcp_v1_512&ept=5",
+    "subscription": "Page loaded (Build Your Plan, Order Summary, Continue to Pay). Conversions: 0 on load, 0 after cart changes (subtotal Rs 6,838.00, duration 2). Console errors: none",
+    "home_and_portal_sync": "Both rendered as admin. Console errors: 0; page errors: 0",
+    "console_noise_on_register_flow": "401s on /api/auth/me-type calls before login and the expected 400 for the duplicate. These come from the app's auth checks and have nothing to do with the tag."
+  },
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/register", "issues": ["Already like this before the tag, minor: the role dropdown defaults to 'Manager', but the backend always saves a self-registered user as 'viewer'. After sign-up the header shows 'Viewer', which can confuse users. Consider removing or relabelling the role picker. Not caused by the Ads tag."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "None blocking. The PURCHASE conversion can only be confirmed with a real or Razorpay test-mode payment. If needed, check it in Google Tag Assistant after the first live payment (label YWddCOHZsMUdELv79atF)."
+  ],
+  "critical_code_review_comments": [
+    "googleAds.js does nothing if window.gtag is missing (for example when an ad blocker stops the tag). This is safe and does not break sign-up or payment.",
+    "In SubscriptionBilling.jsx, reportConversion('PURCHASE') runs only after api.post('/subscription/verify') succeeds. If verification fails, the catch block skips it. Correct.",
+    "Register.jsx calls reportConversion('SIGNUP') only inside `if (res.ok)`. Correct. The network capture confirms this."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend only)", "frontend": "100% (6/6 checks)"},
+  "seed_data_creation": "Created 3 self-registered users: adsqa1796410149@example.com, adsqa17964101691@example.com, adsqa17964101802@example.com (viewer role, no company). All 3 deleted afterwards by exact id and email. No other data was changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Google Ads verification passed. Use page.on('request') and filter on '/pagead/conversion/'. The SIGNUP label is 0uTeCNLTsMUdELv79atF. There is no user DELETE API, so test users from /register must be removed by exact id in Mongo."
+}

@@ -30121,6 +30121,17 @@ app.include_router(_portal_import_router)
 app.add_event_handler("startup", _portal_import_startup)
 
 
+# ---------- Documents Studio (employer-based bulk PDF generation) ----------
+from docstudio import build as _build_docstudio  # noqa: E402
+
+_docstudio_router, _docstudio_startup = _build_docstudio({
+    "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
+    "put_object": _put_object, "get_object": _get_object, "storage_prefix": APP_STORAGE_PREFIX,
+})
+app.include_router(_docstudio_router)
+app.add_event_handler("startup", _docstudio_startup)
+
+
 # ---------- ERP module workspaces (home, module dashboards, global search) ----------
 from erp_modules import build_router as _build_erp_router  # noqa: E402
 from center_ops import build as _build_center_ops  # noqa: E402

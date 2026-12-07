@@ -3413,3 +3413,23 @@ still pass.
 
 **Out of scope / told to the user:** the fingerprint "Enhanced for Mobile" screen (app.msrpro.in, MSR
 Attendance) is a different product and is not in this codebase — flip/favourite must be built there.
+
+### Phase 104.4 — Google Ads conversion tracking (Dec 2026)
+
+Google tag `AW-18614156731` installed once in `frontend/public/index.html` (no consent banner exists in
+this app, so no consent defaults were added — telling visitors is the owner's call). Send-to IDs live in
+`frontend/src/lib/googleAds.js` (`reportConversion`).
+
+Two real conversion points, the only ones this ERP has:
+- **SIGNUP** — public self-registration, fired in `Register.jsx` inside `if (res.ok)`.
+- **PURCHASE** — Razorpay subscription, fired in `SubscriptionBilling.jsx` only after
+  `POST /subscription/verify` resolves, with `value` = order.amount/100, `currency` and
+  `transaction_id` = the Razorpay order id.
+
+No cart, lead form, quote form or booking exists for a visitor, so no other events were created.
+
+**Verified (testing agent iteration_103, browser network capture):** 6/6 — gtag loader once per page
+load, 0 conversion requests on page load, exactly one `pagead/conversion/18614156731/?...en=conversion
+&label=0uTeCNLTsMUdELv79atF` per successful registration, none for a rejected registration, one per
+submit across repeats, nothing on the subscription page before payment, no new console errors. The
+PURCHASE event is installed but cannot be exercised in preview (needs a real Razorpay payment).

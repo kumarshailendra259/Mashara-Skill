@@ -256,6 +256,7 @@ export const MODULES = [
     quick: [
       { item: "a-users", label: "Manage Users", icon: ShieldCheck },
       { item: "a-roles", label: "Roles & Permissions", icon: ShieldCheck },
+      { item: "a-docstudio", label: "Documents Studio", icon: FileSignature },
       { item: "a-centers", label: "Center Master", icon: MapPin },
       { item: "a-workflows", label: "Approval Workflows", icon: GitMerge },
       { item: "a-notifications", label: "WhatsApp Settings", icon: MessageSquare },
@@ -282,6 +283,9 @@ export const MODULES = [
       { key: "a-integrations", label: "Integrations", icon: Network, items: [
         { id: "a-notifications", label: "SMS & WhatsApp Settings", to: "/notifications", icon: MessageSquare, roles: R.anyAdmin, gm: "approvals", sub: "notifications" },
         { id: "a-portal", label: "External Portal Integrations", to: "/portal-sync", icon: Network, roles: R.anyAdmin, gm: "batch" },
+      ] },
+      { key: "a-docstudio", label: "Documents Studio", icon: FolderOpen, items: [
+        { id: "a-docstudio", label: "Documents Studio", to: "/documents-studio", icon: FileSignature, roles: R.anyAdmin, gm: "org" },
       ] },
       { key: "a-system", label: "System", icon: Settings2, items: [
         planned("a-fy", "Financial Year Settings", CalendarRange, "Use the Financial Year selector in the top bar today"),

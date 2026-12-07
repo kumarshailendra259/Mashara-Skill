@@ -32,6 +32,7 @@ const CertificationPage = lazy(() => import("@/pages/center/CertificationPage"))
 const PlacementPage = lazy(() => import("@/pages/center/PlacementPage"));
 const ClosurePage = lazy(() => import("@/pages/center/ClosurePage"));
 const PortalSync = lazy(() => import("@/pages/PortalSync"));
+const DocumentsStudio = lazy(() => import("@/pages/DocumentsStudio"));
 const PortalWindow = lazy(() => import("@/pages/portalsync/LiveWindow"));
 const CheckIn = lazy(() => import("@/pages/CheckIn"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
@@ -158,6 +159,7 @@ function App() {
             ))}
             <Route path="/portal-sync/window" element={<ProtectedRoute><PortalWindow /></ProtectedRoute>} />
             <Route path="/portal-sync" element={<ProtectedRoute><Shell><PortalSync /></Shell></ProtectedRoute>} />
+            <Route path="/documents-studio" element={<ProtectedRoute><Shell><DocumentsStudio /></Shell></ProtectedRoute>} />
             <Route path="/partner-associations" element={<ProtectedRoute><Shell><PartnerAssociations /></Shell></ProtectedRoute>} />
             <Route path="/partner-settlement" element={<ProtectedRoute requireFinance><Shell><PartnerSettlement /></Shell></ProtectedRoute>} />
             <Route path="/tds-register" element={<ProtectedRoute requireFinance><Shell><TdsRegister /></Shell></ProtectedRoute>} />

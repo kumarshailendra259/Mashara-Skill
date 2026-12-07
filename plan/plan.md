@@ -1,112 +1,81 @@
-# External Portal Synchronization for Mashara Finance
+# Mashara Documents Studio — Employer-Based Bulk PDF Generation
 
-A new module that logs into SIDH, Sankalp and JSDMS through an automated browser, using the organisation's own authorised accounts, and brings batch data into Mashara Finance without any portal API.
-Fetched data is shown beside Mashara's own records and changes them only after an authorised user reviews and approves.
+An Administration workspace where each employer's own blank letterhead PDFs become reusable templates: placeholders are positioned anywhere on the page, and one Excel upload produces personalised, print-ready PDFs for 50–1,000 people at a time.
+One sheet can carry several employers at once, and each row is printed on that employer's approved template for the document being issued.
 
 ## Who it's for
 
-- **Admins** who manage portal accounts, complete the OTP/CAPTCHA step, run or schedule syncs, and approve what gets applied.
-- **Center and project staff** who see the portal status of their own batches only, within their existing role and center access.
+Super Admins and authorised Company Admins who issue the same paperwork in bulk for several employers — Punit Creation, White House and any number of others — and today retype or mail-merge offer letters, appointment and joining letters, salary slips, experience and relieving letters, employment certificates and ID cards. Nobody else sees the menu, the templates or the files.
 
 ## Core features and experience
 
-**Three independent connectors: SIDH, Sankalp, JSDMS**
-- Each has its own separate, editable portal address, its own accounts and its own sync run. A failure in one never stops the other two.
-- Login is always completed by a person: Mashara shows the portal's CAPTCHA image and asks for the OTP, and the admin types them in. Nothing is bypassed or solved automatically.
-- After login the session is saved in encrypted form and reused until the portal expires it. Session validity is checked before every sync.
-- Portals are used read-only. Nothing is ever submitted, edited or deleted on a portal.
+**Employer Master.** An independent list of employers, with no limit on how many. Each carries an employer ID, name, company address, logo, contact details, authorised signatory, the authorised letterhead files, its own set of document templates and an active/inactive status. It is deliberately separate from the ERP's Company Master: adding an employer here creates nothing anywhere else in the ERP, and nothing in the ERP's companies, candidates or HR data is read or changed by the Studio. Deactivating an employer keeps its history but stops new documents being issued on its name.
 
-**Multiple accounts per portal**
-- Admins can add any number of accounts per portal. Each is mapped to Company, Training Partner, Project, State, District, Training Center and Work Order.
-- Each account has its own encrypted session. Data fetched through one account is visible only to users who already have access to its mapped company and center.
-- Adding an account requires the admin to confirm the organisation is authorised to access that account in this way.
+**Document Category Master.** Ships with Offer Letter, Salary Slip, Appointment Letter, Joining Letter, Experience Letter, Employment Certificate, Relieving Letter and Employee ID Card, and takes any number of custom categories. Categories can be created, renamed, activated and deactivated; each one says which placeholders it expects, which drives its Excel template.
 
-**What the first version fetches**
-- Batch details, candidate enrollment, daily attendance and training completion.
-- Data is taken from the portal's Excel/CSV report download where one exists, otherwise read from the tables shown on screen, page by page.
-- Each sync fetches only what is new or changed since the last successful sync, retries on temporary failures, and resumes from where it stopped.
-- Aadhaar numbers and biometric data are never saved. If a report contains them, those columns are dropped before anything is stored.
+**Employer-specific PDF template manager.** A template is the employer's genuine blank PDF — letterhead, borders, watermark, signature area and all — uploaded as the background, with placeholders drawn on top. The original page dimensions, background artwork and formatting are preserved exactly; the generated file is the employer's own stationery with real selectable text written onto it. Each employer and category may hold several named templates with version history, and one marked as the default. Publishing a new version never changes documents already generated.
 
-**Integration dashboard**
-- One card each for SIDH, Sankalp and JSDMS showing session status, last successful sync, next scheduled sync and live progress.
-- Actions: Add Portal Account, Connect, Disconnect, Reconnect, Test Connection, Sync Now, Sync All Portals, Enable/Disable Auto Sync.
-- Counters per sync: total fetched, new, updated, duplicate, failed, pending mapping.
-- Sync history, error logs in plain language, and a downloadable sync report in Excel.
+**Visual drag-and-drop placeholder designer.** The uploaded PDF is shown page by page at true size, and placeholders are dragged anywhere onto it. Each placeholder has exact X and Y coordinates (typed or dragged), box width and height, font family, size and colour, bold, italic and underline, left/centre/right alignment, single or multiline text, and date or currency formatting. Image placeholders carry the candidate photo or a logo; a table placeholder grows down the page for salary breakdowns and annexures. Multi-page templates are supported, with different placeholders on each page. The canvas has zoom, grid snapping, alignment guides, undo and redo, duplicate, and a live preview filled with a real row from the uploaded data.
 
-**Automatic scheduling**
-- Interval per account: every 1, 3, 6, 12 or 24 hours, or a custom schedule.
-- Runs in the background whether or not anyone is logged into Mashara Finance.
-- When a session expires, that connector pauses and Admins are alerted in-app and on WhatsApp through the existing WhatsApp setup. Sync resumes after an admin reconnects.
+**Placeholders.** `{{candidate_id}}`, `{{candidate_name}}`, `{{father_name}}`, `{{candidate_address}}`, `{{employer_name}}`, `{{employee_id}}`, `{{designation}}`, `{{department}}`, `{{joining_date}}`, `{{offer_date}}`, `{{reference_no}}`, `{{monthly_salary}}`, `{{basic_salary}}`, `{{hra}}`, `{{gross_salary}}`, `{{total_deductions}}`, `{{net_salary}}`, `{{salary_month}}` and `{{candidate_photo}}` are built in. Any extra column in the sheet becomes a placeholder automatically, and custom placeholders can be named and mapped to a column by hand. Coordinates, formatting and column mapping are saved permanently with each template version, so a template reused next month needs no setup.
 
-**Matching and review before anything changes**
-- Fetched records are matched to existing batches and candidates using Company, Training Partner, Center, Project, Work Order, external Batch ID, Candidate ID and QP Code.
-- Each internal record keeps a separate external ID for SIDH, Sankalp and JSDMS, so the same batch or candidate found on several portals is linked once, not duplicated.
-- Records that cannot be matched go to a Pending Mapping list, where an admin links them to an existing record or approves creating a new one.
-- A review screen shows portal values next to Mashara's values. Existing records change only when an authorised user approves. Every approval is logged with who, when, and the before and after value of each field.
+**Excel template and bulk upload.** A master Excel template can be downloaded, and so can a narrower one generated for a chosen category or a chosen employer, containing only the columns its templates actually use. XLSX, XLS and CSV are accepted. Columns are mapped automatically and can be re-pointed by hand; unknown columns are kept as custom placeholders. Before anything is generated the sheet is validated for missing mandatory fields, unparseable dates, non-numeric salary figures, duplicate candidate or employee IDs, and employer IDs that do not exist — reported row by row, with a downloadable validation report and a data preview. Missing values are never filled in silently, and no employment, salary or payment figure is ever invented.
 
-**Batch screens**
-- Batch Management and Batch Tracking show SIDH Status, Sankalp Status, JSDMS Status and Last Synced for each batch, plus a flag when portal figures differ from Mashara's.
+**Bulk PDF Generator.** One page, seven steps: upload the Excel data, choose the document category, choose the employer, choose the saved template, validate and preview, generate, and watch the finished PDFs appear underneath the form. Two modes:
 
-**Protection of existing work**
-- No change to approval workflows, payroll, financial transactions, invoices, payments or historical data.
-- No dummy data and no simulated connections. A connector that has not genuinely logged in shows as not connected and fetches nothing.
+- *Manual employer selection* — every row is printed on one chosen employer's chosen template.
+- *Automatic employer selection* — each row's own employer ID and document category decide which published template is used, so a single sheet covering many employers is processed in one run. A row whose employer or category has no published template fails with that reason stated; nothing is substituted.
+
+**Salary slips in Phase 1.** Salary slips are ordinary templates with earnings, deductions, gross, net, salary month and employee details placed on the employer's payslip stationery, and they are filled from the uploaded sheet. Totals are re-added and checked against the gross, deductions and net in the sheet, and a mismatch fails the row rather than printing a wrong figure. Before final slips can be issued, the Admin ticks a confirmation at upload naming the employer contact who authorised the figures; that tick is stored with the run and in the audit log. Without it, every slip is produced as a preview watermarked **DRAFT – NOT FOR ISSUE** on every page. The existing HRMS salary slip module under HR Settings keeps working exactly as it does today; the Studio neither reads nor changes payroll.
+
+**Generated results, under the form.** When a run finishes the page does not navigate away: the documents appear in a table below with candidate name, candidate ID, employer, category, template name, PDF file name, generation status, approval status and generation date, each with preview, download and regenerate. The table has search, filters by employer, category and status, pagination and bulk selection, above counters for total records, generated, failed and pending approval.
+
+**Preview and approval.** Any document opens full size in the browser before it is issued. A run is approved by an authorised Admin, and bulk download stays locked until then; the requirement can be switched off per company in Settings. Rejection records a reason and allows a fresh run once the data or template is corrected.
+
+**Downloads.** A single PDF, the ticked selection, everything for one employer, everything for one candidate, everything of one category, or the entire run as one ZIP — large ones prepared in the background. File names follow a configurable pattern, `CandidateID_CandidateName_Employer_DocumentType.pdf` by default.
+
+**Background processing.** Generation runs as a background job with live progress: how many are done, how many failed, and how far along the run is. Closing or refreshing the page does not interrupt it, and reopening the generator shows the run still moving. Failed rows are retried on their own, leaving successful documents untouched.
+
+**Photo Manager.** Candidate photographs are uploaded in bulk, matched to people by the candidate or employee ID in the file name, with matched, unmatched and oversized files listed separately and manual attachment available. They feed `{{candidate_photo}}` and ID card templates.
+
+**Original Document Manager.** Genuine Aadhaar and bank statement PDFs are uploaded, mapped to a person and kept in private storage that only an Admin can open, through links that expire, with every view and download logged. The Studio never generates or alters an identity or banking document; a sample file shipped for demonstration is watermarked SAMPLE – NOT VALID on every page.
+
+**Security and audit.** The menu is restricted to Super Admin and authorised Company Admin and is invisible to every other role. Isolation is enforced on the server, in every query, in file storage and on every download link: a Company Admin cannot reach another company's employers, templates, uploaded sheets, photos, vault documents or generated PDFs, even with a direct link. Template edits and publishes, authorisation ticks, approvals, rejections, regenerations, downloads and vault access are all written to an audit trail that cannot be edited. Existing ERP permissions and behaviour are left untouched.
 
 ## User flow
 
-1. An admin opens External Portal Synchronization and sees the three portal cards.
-2. Add Portal Account: choose the portal, enter the login ID and password, map it to company, partner, project, state, district, center and work order, and confirm authorisation.
-3. Connect: Mashara opens the portal login in the background, shows the CAPTCHA image and asks for the OTP. The admin types them in and the card turns to Connected.
-4. Sync Now, or switch on Auto Sync and pick an interval. Progress and counters update live.
-5. Open Review: see matched, changed, new and unmatched records. Map the unmatched ones, then approve or reject.
-6. Approved changes appear in the batch screens along with each portal's status and last synced time.
-7. If a session expires, the admin gets an in-app and WhatsApp alert, clicks Reconnect and repeats step 3.
+1. Open **Administration → Documents Studio** and add the employers — ID, name, address, logo, contact, signatory — then upload each one's blank letterhead PDFs.
+2. For an employer and a category, open the **designer**, drag the placeholders onto the page, format them, preview, and publish the template as the default.
+3. Download the **Excel template** for that category or employer, fill 50–1,000 rows, and upload it. Review the mapping and the validation report, fix what it flags, and preview the data. For salary slips, tick the authorisation confirmation if the figures are employer-approved.
+4. On the **Bulk PDF Generator**, choose manual or automatic employer selection, check a sample document, and start the run.
+5. Watch progress; **generated PDFs list underneath** with their status. Retry anything that failed.
+6. Preview and **approve**, then download individually, by selection, by employer, by candidate, by category, or as one ZIP.
+7. **Generation History** keeps every run for re-download and for proof of who issued what, and when.
 
 ## UI/UX feel
 
-- Same look and navigation as the rest of Mashara Finance, added as one new menu item.
-- Three large portal cards with clear colour-coded status: Connected, Session Expired, Syncing, Paused, Failed, Awaiting First Login.
-- Review screen laid out as a side-by-side comparison, with differences highlighted and bulk approve or reject.
-- Error messages state what happened and what to do next, without technical codes.
+The Studio opens as its own workspace inside Administration, with a left sub-menu for Dashboard, Employer Master, Document Categories, Template Manager, Designer, Excel Upload, Bulk Generator, Photo Manager, Original Documents, Download Center, Generation History and Settings. The look follows the rest of the ERP — flat square cards, the existing green accent, dense tables, uppercase micro-labels — so it reads as one product. The designer is the exception: a dark working surface with the white page floating on it, a placeholder list on the left, properties on the right, a zoom and page strip at the bottom, and snapping guides while dragging. The generator is a single scrolling page: steps at the top, progress in the middle, results below. Tables, upload screens and the generator work down to tablet width; the designer declares itself a desktop screen on a phone.
 
 ## Implementation phases
 
-**Phase 1 (built now): connect, fetch batch data, review and apply**
-- The three connectors with person-completed OTP/CAPTCHA login and encrypted sessions.
-- Multiple accounts with full mapping and data separation.
-- Fetch of batches, enrollment, daily attendance and training completion.
-- Integration dashboard with all actions, counters, history, error logs and sync report.
-- Background scheduling with session-expiry alerts.
-- Matching, Pending Mapping, review-then-apply, and audit log.
-- Portal status columns on the batch screens.
+**Phase 1 — built now.** Everything described above: Employer Master, Document Category Master, employer-specific template manager with versions and defaults, the free-positioning visual designer over uploaded blank PDFs including images, tables and multi-page templates, master and category- and employer-specific Excel templates, upload with automatic and manual mapping and full validation, the seven-step bulk generator with manual and automatic employer selection, salary slips from the sheet with the authorisation tick and DRAFT watermark, results listed under the form with counters and filters, preview and approval, all six download options with configurable naming, background processing with live progress and retry, Photo Manager, the secure vault for genuine originals, Settings, role restriction, company isolation and the audit trail.
 
-**Phase 2: more data and conflict handling**
-- Fetch assessment, certification and placement; training partner and center details, accreditation and affiliation; trainers and TOT status; inspection status.
-- Field-level source priority rules, starting from the suggested SIDH / Sankalp / JSDMS priorities.
-- Data Conflict workspace for resolving differences between portals.
-- Three-portal comparison view for enrollment, attendance, assessment, certification and placement.
-- Training completion, assessment, certification and placement percentages, and first, second and third milestone readiness.
+**Phase 2 — next.** Connecting the HRMS salary slip module under HR Settings so approved payroll can be printed on these employer templates; emailing documents straight to each person; a signature image library per employer with multiple signatories; a verification QR code on issued documents with a page that confirms authenticity; bilingual Hindi–English documents; and a maker–checker step on templates themselves before they can be published.
 
-**Phase 3: finance and work orders**
-- Fetch work orders, district and center targets, closure status, invoice submission and approval status, payment disbursement status and bank guarantee details.
-- Target versus achievement, outstanding receivables, invoice status and work order utilization inside Work Order Management, Finance and MIS, using the existing billing rules.
-- Full source-wise history for every field, and adjustable pacing limits per portal.
-- Invoices are never approved and payments never started on the basis of synced data.
+**Phase 3 — later.** Scheduled and recurring runs, a private link each person uses to download only their own documents, e-sign and DigiLocker, a print queue for bulk physical printing, issuance analytics by employer and category, reading data out of vault documents to pre-fill fields, and an internal interface so other ERP modules can request a document without opening the Studio.
 
 ## Assumptions
 
-- **Portal addresses, as provided.** JSDMS: `https://jsdm.jharkhand.gov.in/jsdm/cms/en/`. Sankalp: `https://sankalp.skillattendance.ac.in/`. SIDH: `https://www.skillindiadigital.gov.in/home`. Each connector starts from its own address and goes to that portal's login page from there. All three are editable by an admin.
-- **Sankalp is the biometric attendance site.** It is expected to supply mainly attendance. Centers on that system can have their own web address, so every Sankalp account stores its own address.
-- **A real login is needed during the build.** The report screens inside each portal are only visible after login. An admin with valid credentials completes OTP/CAPTCHA once per portal in the test (preview) environment so each connector is set up against the real screens. A portal not logged into during the build is delivered as "Awaiting First Login" and does not fetch until that step is done.
-- **Portals may refuse connections from outside India.** Reachability from the application's server is checked first. If a portal cannot be reached, its card says so and nothing is simulated. For that portal an admin can upload the Excel/CSV report downloaded by hand, and it goes through the same matching and review screens.
-- **Sessions last only as long as the portal allows.** SIDH asks for an OTP on every fresh login, so auto sync runs only while a saved session is still valid. Portals with short sessions will need frequent reconnection by an admin.
-- **Passwords are saved encrypted** so that reconnecting needs only the OTP/CAPTCHA.
-- **Only Admins** can manage accounts, connect, sync, map and approve. Other roles only see portal status on batches within their own centers.
-- **New records are never created automatically.** Batches or candidates found on a portal but not in Mashara wait in Pending Mapping.
-- **Approved changes behave like a manual edit.** If an approved change alters a batch figure that existing milestone calculations use, those calculations update the same way they would after a manual edit. Nothing else in Finance is touched in this phase.
-- **Portal attendance is kept as its own record** per batch and does not replace attendance already recorded in Mashara.
-- **Auto sync is off by default** for every new account. When switched on, the default interval is every 6 hours, and a sync starts within 15 minutes of its due time.
-- **One browser at a time.** Accounts are synced one after another at a gentle fixed pace. The automation runs as its own background process beside the main application, not on a separate server.
-- **If a portal asks for CAPTCHA or OTP in the middle of a sync**, the connector pauses and alerts the admin.
-- **Session-expiry WhatsApp alerts** go to Admin users with a saved mobile number and respect existing opt-outs.
-- **Downloaded report files are deleted** once processed, and in any case within 24 hours.
-- **Staging is the preview environment.** The live site changes only on the next deployment.
+- Visible to Super Admin and authorised Company Admin only. Each employer, template, sheet, photo, vault file and generated PDF belongs to the ERP company that created it; a Super Admin sees everything, a Company Admin only their own.
+- The Employer Master is independent of the ERP Company Master, and the Studio's list of people comes only from uploaded sheets. The Studio does not read or write Candidate Management, HRMS or payroll.
+- Salary figures come from the uploaded sheet. The Admin's tick at upload, naming the authorising employer contact, is what makes slips final; without it they carry a DRAFT – NOT FOR ISSUE watermark. Both the tick and the name are recorded.
+- Blank templates are the employer's genuine letterhead PDFs, uploaded by an Admin who confirms they are authorised to use them, along with logos and signature images.
+- Scanned, image-only PDFs are accepted as backgrounds; the text placed on top is still real selectable text.
+- Automatic mode matches a row on its employer ID, falling back to an exact employer name; with several templates for that employer and category it uses the one marked default. No match means the row fails with the reason shown — never a different employer's stationery.
+- Every column in the sheet becomes a placeholder automatically; a template only prints the ones it was given a position for.
+- A single run handles 1,000 records comfortably and keeps working beyond that in batches; very large sheets are split into runs, and the screen says so rather than failing quietly.
+- Generated files and ZIPs are kept for a retention period set in Settings, 90 days by default, and can be regenerated from history afterwards.
+- Approval before bulk download is on by default and can be switched off per company.
+- Documents are generated in English, in whatever page size the uploaded PDF already uses, with Indian number formatting for amounts and dates printed in the format chosen per placeholder.
+- No email is sent from the Studio in Phase 1; documents are downloaded from the app.
+- The Studio never creates or edits an Aadhaar, PAN, bank statement or any other official identity or banking record. Only genuine files are stored, under admin-only access.
