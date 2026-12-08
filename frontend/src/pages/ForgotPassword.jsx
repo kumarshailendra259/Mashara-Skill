@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Mail, KeyRound, Lock, ArrowLeft, CheckCircle2 } from "lucide-react";
+import Seo from "@/components/Seo";
+import SeoContent from "@/components/SeoContent";
 
 export default function ForgotPassword() {
   const nav = useNavigate();
@@ -75,6 +77,12 @@ export default function ForgotPassword() {
   };
 
   return (
+    <>
+    <Seo
+      title="Reset Your Password · Mashara Finance ERP Account Help"
+      description="Forgot your Mashara Finance ERP password? Enter your work email to get a one-time code and set a new password so you can sign back in to your centre workspace."
+      path="/forgot-password"
+    />
     <div className="min-h-screen grid md:grid-cols-2" data-testid="forgot-password-page">
       <div className="hidden md:flex flex-col justify-between p-12 bg-[#0a0a0a] text-white">
         <div className="overline text-white/60">// Account recovery</div>
@@ -219,5 +227,7 @@ export default function ForgotPassword() {
         </div>
       </div>
     </div>
+    <SeoContent variant="forgot" />
+    </>
   );
 }

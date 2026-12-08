@@ -445,3 +445,26 @@ transaction ledger — no duplicate masters, no parallel approval engine.
   zoom: header+footer always reachable, only the middle scrolls, background scroll locked, no
   horizontal overflow; image + PDF previews, zoom, full screen, download and the approve /
   reject / send-back / bulk flows all pass (no duplicate approvals).
+
+### 2026-12-08 — SEO fixes for the public pages (6 audit findings)
+- NEW `frontend/src/components/Seo.jsx` — per-route title, meta description, robots, canonical
+  (always `https://finance.masharaskills.com…` so preview never competes with prod), Open Graph,
+  Twitter card and optional JSON-LD. No new dependency.
+- NEW `frontend/src/pages/PublicHome.jsx` — real public landing page served at `/` to signed-out
+  visitors (`HomeRoute` in App.js: `user ? Shell+ErpHome : PublicHome`). H1 "Finance, payroll and
+  approvals for skill training centres", 483 words, module grid, request lifecycle, who-uses-it,
+  SoftwareApplication JSON-LD. Fixes the `/` vs `/login` duplicate-content finding.
+- NEW `frontend/src/components/SeoContent.jsx` — distinct ~330-word copy block appended to
+  /login, /register and /forgot-password (what the account opens, approvals, reset steps, security).
+  Word counts now: / 483, /login 409, /register 345, /forgot-password 368.
+- Unique titles (52–56 chars) and descriptions (154–159 chars) on all four pages; `index.html`
+  fallback title/description updated too.
+- `/register` H1: the `<h2>` "Create account" became the page `<h1>` (data-testid=register-h1).
+- NEW `frontend/public/sitemap.xml` (4 URLs, correct sitemaps.org namespace) + `robots.txt` now
+  carries the `Sitemap:` line. Both verified 200 with the right content types.
+- Logged-in `/` still renders the ERP module home (verified) with a noindex workspace title.
+- PENDING: the Google Search Console verification meta tag — the token was masked in chat, so a
+  secure card was requested for `REACT_APP_GOOGLE_SITE_VERIFICATION` (frontend). `secrets_list`
+  shows it is still unsaved, so the tag is NOT in index.html yet. Once saved, add
+  `<meta name="google-site-verification" content="%REACT_APP_GOOGLE_SITE_VERIFICATION%" />`
+  to `public/index.html` and redeploy.

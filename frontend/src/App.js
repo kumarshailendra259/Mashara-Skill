@@ -7,6 +7,8 @@ import { FYProvider } from "@/context/FYContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Layout from "@/components/Layout";
 import Login from "@/pages/Login";
+import Seo from "@/components/Seo";
+const PublicHome = lazy(() => import("@/pages/PublicHome"));
 const Register = lazy(() => import("@/pages/Register"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Entities = lazy(() => import("@/pages/Entities"));
@@ -114,6 +116,20 @@ function LegacyBatchManagement() {
 const CENTER_PAGES = [["work-orders", WorkOrdersPage], ["batches", BatchesPage], ["enrollment", EnrollmentPage], ["attendance", AttendancePage],
   ["assessment", AssessmentPage], ["certification", CertificationPage], ["placement", PlacementPage], ["closure", ClosurePage]];
 
+// "/" serves the public landing page to signed-out visitors (unique, indexable content)
+// and the ERP module home to anyone signed in.
+function HomeRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="flex items-center justify-center h-screen text-sm overline">Loading…</div>;
+  if (!user) return <PublicHome />;
+  return (
+    <>
+      <Seo title="Workspace · Mashara Finance ERP" description="Your Mashara Finance ERP workspace." path="/" noindex />
+      <Shell><ErpHome /></Shell>
+    </>
+  );
+}
+
 function App() {
   return (
     <LangProvider>
@@ -127,7 +143,7 @@ function App() {
             <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/select-company" element={<AuthedOnly><CompanySelect /></AuthedOnly>} />
-            <Route path="/" element={<ProtectedRoute><Shell><ErpHome /></Shell></ProtectedRoute>} />
+            <Route path="/" element={<HomeRoute />} />
             <Route path="/m/:moduleKey" element={<ProtectedRoute><Shell><ModuleDashboard /></Shell></ProtectedRoute>} />
             <Route path="/dashboard" element={<ProtectedRoute requireFinance><Shell><RoleHome /></Shell></ProtectedRoute>} />
             <Route path="/companies" element={<ProtectedRoute><Shell><Entities etype="company" /></Shell></ProtectedRoute>} />

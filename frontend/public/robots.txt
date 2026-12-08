@@ -4,3 +4,5 @@ Allow: /login
 Allow: /register
 Allow: /forgot-password
 Disallow: /api/
+
+Sitemap: https://finance.masharaskills.com/sitemap.xml

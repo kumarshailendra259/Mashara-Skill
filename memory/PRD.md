@@ -3573,3 +3573,15 @@ the deeper UI test suite (testing agent) has not been run for this module yet.
   reimbursements whose status is already `paid` (acting on them returns "Already finalised").
 - OPEN (P2, polish): on 360×640 and at 150% zoom the sticky footer takes ~217px, leaving ~315px for
   content — a one-row textarea / single button row below `sm` would free space.
+
+
+## 2026-12-08 — Public SEO (DONE, 6 audit findings)
+- `/` is now a public landing page for signed-out visitors (unique H1 + ~480 words + JSON-LD);
+  signed-in users still get the ERP module home. Fixes duplicate content against `/login`.
+- Unique title (52-56 chars) + meta description (154-159 chars) + canonical + OG/Twitter tags on
+  `/`, `/login`, `/register`, `/forgot-password` via `components/Seo.jsx`.
+- 300+ words of unique copy on each auth page via `components/SeoContent.jsx`; `/register` now has an H1.
+- `public/sitemap.xml` added and linked from `robots.txt`.
+- OPEN (needs the owner): Google Search Console verification tag. Token must be saved in the secure
+  card as `REACT_APP_GOOGLE_SITE_VERIFICATION` (frontend); then add the meta tag to `public/index.html`
+  and redeploy. Sitemap also still has to be submitted in Search Console.

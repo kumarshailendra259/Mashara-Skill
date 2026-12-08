@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import Seo from "@/components/Seo";
+import SeoContent from "@/components/SeoContent";
 import { useLang } from "@/context/LangContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,6 +85,12 @@ export default function Login() {
   const q = QUOTES[quoteIdx];
 
   return (
+    <>
+    <Seo
+      title="Sign In · Mashara Finance ERP for Skill Training Centres"
+      description="Sign in to Mashara Finance ERP to raise payment requests, clear pending approvals, mark centre attendance and track budgets across the centres you manage."
+      path="/login"
+    />
     <div
       className="min-h-screen w-full flex relative overflow-hidden"
       data-testid="login-page"
@@ -369,5 +377,7 @@ export default function Login() {
         </div>
       </main>
     </div>
+    <SeoContent variant="login" />
+    </>
   );
 }

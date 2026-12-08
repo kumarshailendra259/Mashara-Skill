@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { reportConversion } from "@/lib/googleAds";
+import Seo from "@/components/Seo";
+import SeoContent from "@/components/SeoContent";
 
 export default function Register() {
   const { register } = useAuth();
@@ -32,6 +34,12 @@ export default function Register() {
   };
 
   return (
+    <>
+    <Seo
+      title="Create Your Mashara Finance ERP Staff Account Online"
+      description="Create your Mashara Finance ERP account to join your centre team, raise expense claims, submit attendance and follow approval status from any phone or laptop."
+      path="/register"
+    />
     <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--bg)]" data-testid="register-page">
       <form onSubmit={submit} className="swiss-card p-8 w-full max-w-md space-y-5" data-testid="register-form">
         <div className="border-l-2 border-[var(--brand)] pl-3" data-testid="company-welcome">
@@ -40,7 +48,7 @@ export default function Register() {
         </div>
         <div>
           <div className="overline">{t("register")}</div>
-          <h2 className="font-heading font-black text-3xl tracking-tight mt-1">{t("create_account")}</h2>
+          <h1 className="font-heading font-black text-3xl tracking-tight mt-1" data-testid="register-h1">{t("create_account") || "Create Your Account"}</h1>
         </div>
         <div className="space-y-2">
           <Label>{t("name")}</Label>
@@ -81,5 +89,7 @@ export default function Register() {
         </div>
       </form>
     </div>
+    <SeoContent variant="register" />
+    </>
   );
 }
