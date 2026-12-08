@@ -4,9 +4,8 @@ import { inr } from "@/lib/i18n";
 import { displayLine } from "@/lib/units";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-} from "@/components/ui/dialog";
+import { ApprovalDialog, ApprovalColumns, ApprovalBody } from "@/components/ApprovalDialog";
+import { ApprovalDocs } from "@/components/ApprovalDocs";
 import { toast } from "sonner";
 import {
   Inbox, ArrowLeftRight, Plane, Receipt, Check, X, ExternalLink, RefreshCw, Box, UserCog, AlertCircle, FileSignature, IndianRupee, Undo2, Wallet, Users, User as UserIcon,
@@ -362,6 +361,23 @@ export default function PendingApprovals() {
     .filter((r) => paySel[r.staff_id])
     .reduce((s, r) => s + Number(r.net || 0), 0);
   const payableRows = (payBatch?.rows || []).filter((r) => (r.pay_status || "pending") !== "paid");
+
+  // Every document attached to the request, grouped for the right-hand panel.
+  const docGroups = acting ? [
+    { label: "Bill / Invoice / Receipt", items: acting.item.summary?.attachments || [] },
+    { label: "Quotation documents", items: acting.item.summary?.inherited_attachments || [] },
+    { label: "Payee proof (cheque / QR / passbook)", items: acting.item.summary?.payee_proof_attachments || [] },
+  ] : [];
+  const docGroupCount = docGroups.reduce((s, g) => s + (g.items || []).length, 0);
+
+  // Footer action switcher — re-opens the same item in another mode so all the
+  // mode-specific data (payers / bank accounts / payroll batch) loads correctly.
+  const switchAction = (action) => {
+    if (!acting || acting.action === action) return;
+    const keep = remarks;
+    openAct(acting.item, action);
+    setRemarks(keep);
+  };
 
   const confirmAct = async () => {
     if (!acting) return;
@@ -820,11 +836,23 @@ export default function PendingApprovals() {
       )}
 
       {/* Bulk confirm dialog */}
-      <Dialog open={!!bulkActing} onOpenChange={(v) => !v && setBulkActing(null)}>
-        <DialogContent className="rounded-xl">
-          <DialogHeader>
-            <DialogTitle className="font-heading">{bulkActing?.action === "approve" ? "Approve" : "Reject"} {bulkActing?.eligible?.length} request(s)</DialogTitle>
-          </DialogHeader>
+      <ApprovalDialog
+        open={!!bulkActing}
+        onOpenChange={(v) => !v && setBulkActing(null)}
+        size="compact"
+        allowMaximize={false}
+        testId="approval-bulk-dialog"
+        title={`${bulkActing?.action === "approve" ? "Approve" : "Reject"} ${bulkActing?.eligible?.length || 0} request(s)`}
+        footer={(
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="outline" onClick={() => setBulkActing(null)} className="rounded-lg" data-testid="bulk-cancel">Cancel</Button>
+            <Button onClick={runBulk} disabled={bulkBusy} className={`rounded-lg gap-1 ${bulkActing?.action === "approve" ? "brand-btn" : "bg-[var(--danger)] text-white hover:bg-[var(--danger)]/90"} ${bulkBusy ? "opacity-60 cursor-not-allowed" : ""}`} data-testid="confirm-bulk">
+              {bulkBusy ? "⏳ Processing…" : <>{bulkActing?.action === "approve" ? <Check size={14} /> : <X size={14} />} Confirm {bulkActing?.action === "approve" ? "Approve" : "Reject"}</>}
+            </Button>
+          </div>
+        )}
+      >
+        <ApprovalBody>
           {bulkActing && (
             <div className="space-y-3">
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm">
@@ -843,28 +871,118 @@ export default function PendingApprovals() {
               </div>
             </div>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBulkActing(null)} className="rounded-lg">Cancel</Button>
-            <Button onClick={runBulk} disabled={bulkBusy} className={`rounded-lg gap-1 ${bulkActing?.action === "approve" ? "brand-btn" : "bg-[var(--danger)] text-white hover:bg-[var(--danger)]/90"} ${bulkBusy ? "opacity-60 cursor-not-allowed" : ""}`} data-testid="confirm-bulk">
-              {bulkBusy ? "⏳ Processing…" : <>{bulkActing?.action === "approve" ? <Check size={14} /> : <X size={14} />} Confirm {bulkActing?.action === "approve" ? "Approve" : "Reject"}</>}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </ApprovalBody>
+      </ApprovalDialog>
 
 
-      {/* Act dialog (approve / reject with remarks) */}
-      <Dialog open={!!acting} onOpenChange={(v) => !v && setActing(null)}>
-        <DialogContent className="rounded-none">
-          <DialogHeader>
-            <DialogTitle className="font-heading">
-              {isPayrollPay
-                ? "Approve & Pay Payroll Batch"
-                : `${acting?.action === "approve" ? "Approve" : (acting?.action === "reject" ? "Reject" : "Send Back")} ${(TYPE_META[acting?.item?.request_type] || FALLBACK_META).label}`}
-            </DialogTitle>
-          </DialogHeader>
-          {acting && (
-            <div className="space-y-3">
+      {/* Act dialog — centralized ApprovalDialog: sticky header · scrolling body · sticky footer */}
+      <ApprovalDialog
+        open={!!acting}
+        onOpenChange={(v) => !v && setActing(null)}
+        testId="approval-action-dialog"
+        title={isPayrollPay
+          ? "Approve & Pay Payroll Batch"
+          : `${(TYPE_META[acting?.item?.request_type] || FALLBACK_META).label} Approval Details`}
+        meta={acting && (
+          <>
+            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-slate-700" data-testid="approval-dialog-reqid">
+              ID: {String(acting.item.request_id || "").slice(0, 10)}
+            </span>
+            <span className={`border px-1.5 py-0.5 font-bold ${(TYPE_META[acting.item.request_type] || FALLBACK_META).color} border-current/20`}>
+              {(TYPE_META[acting.item.request_type] || FALLBACK_META).label}
+            </span>
+            <span className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-bold uppercase text-amber-900">
+              Pending · L{acting.item.current_level || 1}{acting.item.is_final_step ? " · Final step" : ""}
+            </span>
+            <span
+              className={`border px-1.5 py-0.5 font-bold uppercase ${
+                acting.action === "approve" ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : acting.action === "reject" ? "border-red-300 bg-red-50 text-red-700"
+                    : "border-amber-400 bg-amber-100 text-amber-900"}`}
+              data-testid="approval-dialog-mode"
+            >
+              Action: {acting.action === "send_back" ? "Send Back" : acting.action}
+            </span>
+            {acting.item.center_name_of_request && (
+              <span className="border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-cyan-800">🏢 {acting.item.center_name_of_request}</span>
+            )}
+          </>
+        )}
+        footer={acting && (
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-end">
+            <div className="min-w-0 flex-1">
+              <div className="overline mb-1 text-[10px] text-slate-600">
+                Remarks <span className="text-[var(--danger)]">*</span>
+                <span className="ml-1 normal-case text-slate-400">
+                  {acting.action === "send_back"
+                    ? "(min 3 chars — kya change karna hai raiser ko batayein)"
+                    : "(min 3 chars, mandatory — kis shart pe approve/reject kiya)"}
+                </span>
+              </div>
+              <Textarea
+                rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)}
+                placeholder={
+                  acting.action === "approve"
+                    ? "e.g. Verified bank details & invoice — approved"
+                    : (acting.action === "reject"
+                        ? "e.g. Missing cancelled cheque — please attach and resubmit"
+                        : "e.g. Amount galat hai, invoice se match kariye aur dobara submit karein")
+                }
+                className="rounded-none resize-none" data-testid="approval-remarks"
+              />
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <Button variant="outline" onClick={() => setActing(null)} className="rounded-none" data-testid="approval-close">Close</Button>
+              {(acting.item.request_type === "quotation" || acting.item.request_type === "payment") && acting.action !== "send_back" && (
+                <Button variant="outline" onClick={() => switchAction("send_back")} className="rounded-none gap-1 border-amber-300 text-amber-800 hover:bg-amber-50" data-testid="switch-send-back">
+                  <Undo2 size={14} /> Send Back
+                </Button>
+              )}
+              {acting.action !== "reject" && (
+                <Button variant="outline" onClick={() => switchAction("reject")} className="rounded-none gap-1 border-red-300 text-[var(--danger)] hover:bg-red-50" data-testid="switch-reject">
+                  <X size={14} /> Reject
+                </Button>
+              )}
+              {acting.action !== "approve" && (
+                <Button variant="outline" onClick={() => switchAction("approve")} className="rounded-none gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50" data-testid="switch-approve">
+                  <Check size={14} /> Approve
+                </Button>
+              )}
+              <Button
+                onClick={confirmAct}
+                disabled={confirmBusy}
+                className={`rounded-none gap-1 ${
+                  acting.action === "approve"
+                    ? "brand-btn"
+                    : (acting.action === "reject"
+                        ? "bg-[var(--danger)] text-white hover:bg-[var(--danger)]/90"
+                        : "bg-amber-600 text-white hover:bg-amber-700")
+                } ${confirmBusy ? "cursor-not-allowed opacity-60" : ""}`}
+                data-testid="confirm-act"
+              >
+                {confirmBusy ? (
+                  <>⏳ Processing…</>
+                ) : (
+                  <>
+                    {acting.action === "approve" && <Check size={14} />}
+                    {acting.action === "reject" && <X size={14} />}
+                    {acting.action === "send_back" && <Undo2 size={14} />}
+                    {isPayrollPay
+                      ? "Approve & Record Payment"
+                      : `Confirm ${acting.action === "approve" ? "Approve" : (acting.action === "reject" ? "Reject" : "Send Back")}`}
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
+      >
+        {acting && (
+          <ApprovalColumns
+            rightLabel={`Bills · Quotations · Proofs${docGroupCount ? ` (${docGroupCount})` : ""}`}
+            right={<ApprovalDocs groups={docGroups} />}
+            left={(
+            <>
               <div className="border-l-2 border-[var(--brand)] bg-blue-50 p-3 text-sm space-y-1.5">
                 {/* Requester + center — first line so approver sees source immediately */}
                 {(acting.item.requester_name || acting.item.center_name_of_request) && (
@@ -975,15 +1093,8 @@ export default function PendingApprovals() {
                     )}
                   </div>
                   {(acting.item.summary?.payee_proof_attachments || []).length > 0 && (
-                    <div className="border-t border-amber-200 pt-2">
-                      <div className="text-[10px] uppercase text-amber-900 font-bold mb-1">Payee Proof (cheque / QR / passbook)</div>
-                      <div className="flex flex-wrap gap-1">
-                        {acting.item.summary.payee_proof_attachments.map((a) => (
-                          <a key={a.id} href={`${process.env.REACT_APP_BACKEND_URL}/api/files/view?path=${encodeURIComponent(a.path)}`} target="_blank" rel="noreferrer" className="text-[10px] text-amber-900 hover:underline inline-flex items-center gap-1 border border-amber-300 bg-white px-1.5 py-0.5">
-                            📎 {a.filename}
-                          </a>
-                        ))}
-                      </div>
+                    <div className="border-t border-amber-200 pt-2 text-[10px] text-amber-900" data-testid="approval-payee-proof-hint">
+                      📎 {acting.item.summary.payee_proof_attachments.length} payee proof file(s) — preview in the documents panel.
                     </div>
                   )}
                 </div>
@@ -1005,49 +1116,20 @@ export default function PendingApprovals() {
                     <div><span className="text-[var(--muted)]">Original request remarks:</span> {acting.item.summary.quotation_remarks}</div>
                   )}
                   {(acting.item.summary?.inherited_attachments || []).length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1" data-testid="approval-inherited-attachments">
-                      <span className="text-[var(--muted)]">Quotation docs:</span>
-                      {acting.item.summary.inherited_attachments.map((a) => (
-                        <a key={a.id} href={`${process.env.REACT_APP_BACKEND_URL}/api/files/view?path=${encodeURIComponent(a.path)}`} target="_blank" rel="noreferrer" className="text-[10px] text-slate-800 hover:underline inline-flex items-center gap-1 border border-slate-300 bg-white px-1.5 py-0.5">
-                          📎 {a.filename}
-                        </a>
-                      ))}
+                    <div className="pt-1 text-[10px] text-slate-600" data-testid="approval-inherited-attachments">
+                      📎 {acting.item.summary.inherited_attachments.length} quotation document(s) — preview in the documents panel.
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Supporting attachments — visible for EVERY request type so the
-                  approver can review bills / receipts / photos before deciding.
-                  Previously this was tucked inside the payment-only block and
-                  reimbursement approvers couldn't see the raiser's uploaded bill. */}
+              {/* Bills / attachments now live in the right-hand documents panel
+                  (ApprovalDocs) so previews can never push the modal past the
+                  viewport. A count stays here for quick reference. */}
               {(acting.item.summary?.attachments || []).length > 0 && (
-                <div className="border border-blue-200 bg-blue-50/30 p-3 text-xs" data-testid="approval-attachments-block">
-                  <div className="overline font-bold text-blue-900 mb-2">Bill / Attachments ({acting.item.summary.attachments.length}) — cross-check before approving</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {acting.item.summary.attachments.map((a) => {
-                      const url = `${process.env.REACT_APP_BACKEND_URL}/api/files/view?path=${encodeURIComponent(a.path)}`;
-                      const name = (a.filename || "").toLowerCase();
-                      const ct = (a.content_type || "").toLowerCase();
-                      const isImg = ct.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|heic)$/.test(name);
-                      const isPdf = ct.includes("pdf") || name.endsWith(".pdf");
-                      return (
-                        <div key={a.id} className="border border-blue-200 bg-white rounded-md overflow-hidden" data-testid={`attach-preview-${a.id}`}>
-                          <a href={url} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 px-2 py-1 bg-blue-50 border-b border-blue-100 text-[10px] text-blue-900 font-semibold hover:underline">
-                            <span className="truncate">📎 {a.filename}</span>
-                            <span className="shrink-0 text-blue-700">Open ↗</span>
-                          </a>
-                          {isImg ? (
-                            <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={a.filename} className="w-full max-h-52 object-contain bg-slate-50" loading="lazy" /></a>
-                          ) : isPdf ? (
-                            <iframe title={a.filename} src={`${url}#toolbar=0&navpanes=0`} className="w-full h-60 bg-slate-50 border-0" />
-                          ) : (
-                            <div className="px-2 py-5 text-center text-slate-400">Preview not available — click Open ↗</div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="border border-blue-200 bg-blue-50/30 p-2.5 text-[11px] text-blue-900" data-testid="approval-attachments-block">
+                  <b>{acting.item.summary.attachments.length}</b> bill / attachment file(s) attached — cross-check them in the
+                  <b> documents panel</b> {"(right side on desktop, below on mobile)"} before approving.
                 </div>
               )}
 
@@ -1348,59 +1430,14 @@ export default function PendingApprovals() {
                 </div>
               )}
 
-              <div>
-                <div className="overline text-xs mb-1">
-                  Remarks <span className="text-[var(--danger)]">*</span>
-                  <span className="text-[var(--muted)] ml-1 normal-case">
-                    {acting.action === "send_back"
-                      ? "(min 3 chars — kya change karna hai raiser ko batayein)"
-                      : "(min 3 chars, mandatory — kis shart pe approve/reject kiya)"}
-                  </span>
-                </div>
-                <Textarea
-                  rows={3} value={remarks} onChange={(e) => setRemarks(e.target.value)}
-                  placeholder={
-                    acting.action === "approve"
-                      ? "e.g. Verified bank details & invoice — approved"
-                      : (acting.action === "reject"
-                          ? "e.g. Missing cancelled cheque — please attach and resubmit"
-                          : "e.g. Amount galat hai, invoice se match kariye aur dobara submit karein")
-                  }
-                  className="rounded-none" data-testid="approval-remarks"
-                />
+              <div className="pb-1 text-[10px] text-slate-400">
+                Remarks aur action buttons neeche footer me hain — wo hamesha visible rahenge.
               </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setActing(null)} className="rounded-none">Cancel</Button>
-            <Button
-              onClick={confirmAct}
-              disabled={confirmBusy}
-              className={`rounded-none gap-1 ${
-                acting?.action === "approve"
-                  ? "brand-btn"
-                  : (acting?.action === "reject"
-                      ? "bg-[var(--danger)] text-white hover:bg-[var(--danger)]/90"
-                      : "bg-amber-600 text-white hover:bg-amber-700")
-              } ${confirmBusy ? "opacity-60 cursor-not-allowed" : ""}`}
-              data-testid="confirm-act"
-            >
-              {confirmBusy ? (
-                <>⏳ Processing…</>
-              ) : (
-                <>
-                  {acting?.action === "approve" && <Check size={14} />}
-                  {acting?.action === "reject" && <X size={14} />}
-                  {acting?.action === "send_back" && <Undo2 size={14} />}
-                  {isPayrollPay
-                    ? "Approve & Record Payment"
-                    : `Confirm ${acting?.action === "approve" ? "Approve" : (acting?.action === "reject" ? "Reject" : "Send Back")}`}
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </>
+            )}
+          />
+        )}
+      </ApprovalDialog>
     </div>
   );
 }

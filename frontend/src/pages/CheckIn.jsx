@@ -14,6 +14,7 @@ import {
   UserCog, ShieldCheck, ShieldAlert, Upload as UploadIcon,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { ApprovalDialog, ApprovalBody } from "@/components/ApprovalDialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -2213,22 +2214,24 @@ function PendingApprovalsTab() {
       </div>
 
       {/* Action modal — Approve / Reject / Send Back */}
-      <Dialog open={!!action} onOpenChange={(o) => !o && setAction(null)}>
-        <DialogContent className="rounded-none max-w-md" data-testid="approvals-action-modal">
-          <DialogHeader>
-            <DialogTitle className="font-heading tracking-tight">
-              {action?.action === "approve" && "Approve request"}
-              {action?.action === "reject" && "Reject request"}
-              {action?.action === "send_back" && "Send back for edits"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 text-sm">
-            {action?.row?.summary?.description && (
-              <div className="text-xs bg-gray-50 border border-[var(--border)] p-2">
-                <div className="overline">{typeLabel(action.row.request_type)}</div>
-                <div className="font-medium mt-1">{action.row.summary.description}</div>
-              </div>
-            )}
+      <ApprovalDialog
+        open={!!action}
+        onOpenChange={(o) => !o && setAction(null)}
+        size="compact"
+        testId="approvals-action-modal"
+        title={
+          action?.action === "approve" ? "Approve request"
+            : action?.action === "reject" ? "Reject request" : "Send back for edits"
+        }
+        meta={action && (
+          <>
+            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-slate-700">ID: {String(action.row.request_id || "").slice(0, 10)}</span>
+            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 uppercase text-slate-700">{typeLabel(action.row.request_type)}</span>
+            <span className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-bold uppercase text-amber-900">Pending</span>
+          </>
+        )}
+        footer={(
+          <div className="space-y-2">
             <div className="space-y-1.5">
               <Label className="overline">
                 Remarks
@@ -2238,27 +2241,40 @@ function PendingApprovalsTab() {
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder={action?.action === "approve" ? "Optional note for the approval history" : "Reason for rejection / edits needed"}
-                rows={4}
-                className="rounded-none"
+                rows={2}
+                className="rounded-none resize-none"
                 data-testid="approval-remarks"
               />
             </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="outline" onClick={() => setAction(null)} className="rounded-none" data-testid="approval-cancel">Cancel</Button>
+              <Button
+                onClick={submitAction}
+                disabled={submitting || ((action?.action === "reject" || action?.action === "send_back") && !remarks.trim())}
+                className={`rounded-none text-white ${action?.action === "approve" ? "bg-[var(--success)] hover:bg-emerald-700" : action?.action === "reject" ? "bg-red-600 hover:bg-red-700" : "bg-[var(--brand)] hover:opacity-90"}`}
+                data-testid="approval-confirm"
+              >
+                {submitting ? "Submitting…" :
+                  action?.action === "approve" ? "Approve" :
+                  action?.action === "reject" ? "Reject" : "Send Back"}
+              </Button>
+            </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAction(null)} className="rounded-none" data-testid="approval-cancel">Cancel</Button>
-            <Button
-              onClick={submitAction}
-              disabled={submitting || ((action?.action === "reject" || action?.action === "send_back") && !remarks.trim())}
-              className={`rounded-none text-white ${action?.action === "approve" ? "bg-[var(--success)] hover:bg-emerald-700" : action?.action === "reject" ? "bg-red-600 hover:bg-red-700" : "bg-[var(--brand)] hover:opacity-90"}`}
-              data-testid="approval-confirm"
-            >
-              {submitting ? "Submitting…" :
-                action?.action === "approve" ? "Approve" :
-                action?.action === "reject" ? "Reject" : "Send Back"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        )}
+      >
+        <ApprovalBody>
+          <div className="space-y-3 text-sm">
+            {action?.row?.summary?.description ? (
+              <div className="text-xs bg-gray-50 border border-[var(--border)] p-2">
+                <div className="overline">{typeLabel(action.row.request_type)}</div>
+                <div className="font-medium mt-1">{action.row.summary.description}</div>
+              </div>
+            ) : (
+              <div className="text-xs text-[var(--muted)]">Review the request and add your remarks below.</div>
+            )}
+          </div>
+        </ApprovalBody>
+      </ApprovalDialog>
     </div>
   );
 }
