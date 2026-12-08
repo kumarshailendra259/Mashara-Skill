@@ -1,0 +1,39 @@
+{
+  "summary": "Frontend-only test of the redesigned approval dialogs (ApprovalDialog / ApprovalColumns / ApprovalDocs) on Pending Approvals, the Check-in 'My Approvals' modal and ApprovalTimelineModal (HRMS reimbursements). I found 2 bugs that blocked users and fixed both in shared components (CSS and event handling only, no business logic touched), then re-verified everything at 7 resolutions plus emulated browser zoom of 80/100/125/150% at 1366x768. Mandatory remarks validation, the action switcher, bulk dialog cancel, and the end-to-end approve flows (one call per click, no duplicate chain_history entry) all behave as before.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/approvals/pending vs /api/approvals/act", "issue": "Existing data problem, not caused by this task. Reimbursements cdab34ae-37b0-4508-b8ff-45ec1fafa918 and b378ddc2-d65b-4509-bdf3-4b81f05d42b8 (TEST_iter31) have status=paid but still show in the pending list at L1. Acting on them returns 'Already finalised (status=paid)'. The pending query should exclude finalised reimbursements."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ApprovalColumns (ApprovalDialog.jsx)", "issue": "FIXED BY TESTER. On lg+ screens, when the left column was taller than the space available, its content was cut off and could not be scrolled. Cause: the grid used h-full, but the dialog is h-auto + max-h-[92dvh], so the % height never resolved and the body's lg:overflow-hidden clipped the content. Example: 'TEST_UI advance purpose' (354cb7d1) at 1366x768 lost 129px, including the 'Paid By' select needed for final-step advance approvals. Mouse wheel did not scroll. Fix: body lg:flex lg:flex-col; grid lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]; columns lg:min-h-0 instead of lg:h-full. Re-verified: the left column now scrolls (e.g. 646/517) at every desktop size.", "selector": "[data-testid=approval-col-left]", "priority": "CRITICAL"},
+      {"component": "ApprovalDocs full-screen overlay", "issue": "FIXED BY TESTER. The overlay is portalled to document.body, which inherits pointer-events:none from the Radix modal. So it covered the viewport but nothing in it could be clicked. A real mouse click on doc-fullscreen-close landed on the Radix overlay and closed the WHOLE approval dialog; Escape also closed the whole dialog. Fix: added the pointer-events-auto class, plus a capture-phase Escape listener that closes only the preview. Re-verified: close, zoom inside full screen (125%) and Esc all close only the preview, and the dialog stays open.", "selector": "[data-testid=doc-fullscreen-overlay]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Approval dialog on mobile 360x640 and at 150% zoom (911x512 CSS px)", "issues": ["The sticky footer (remarks + 3-4 wrapped buttons) takes about 217px of 640px on mobile and about 150px of 512px at 150% zoom. Only 315px / 238px is left for scrolling content. Consider a 1-row textarea and putting Close/Reject/Approve on one row below sm."]},
+      {"screen": "Compact dialogs (Check-in My Approvals, Timeline)", "issues": ["The Maximize button shows on 820px compact dialogs. It works, but it adds little value for this short content."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/find_pending.py"],
+  "action_items": [
+    "Review and keep the tester fixes in ApprovalDialog.jsx (ApprovalColumns flex chain) and ApprovalDocs.jsx (pointer-events-auto + Esc handler).",
+    "Optional: exclude status=paid reimbursements from /api/approvals/pending (existing data inconsistency).",
+    "Optional: tighten the mobile footer height."
+  ],
+  "critical_code_review_comments": [
+    "ApprovalColumns: never rely on h-full under an h-auto/max-h parent. Use a flex chain with min-h-0 (now fixed).",
+    "Portals rendered outside Radix Dialog.Content inherit body pointer-events:none, and keyboard focus can't reach them because Radix keeps focus inside the dialog. Add pointer-events-auto (done). A nested Radix Dialog for the full-screen preview would also give correct focus handling.",
+    "The review request says the timeline modal opens from the Transactions page, but Transactions.jsx does not import ApprovalTimelineModal. It is used in HRMS, CheckIn and Advances. I tested it via HRMS reimbursements.",
+    "switchAction() keeps the remarks correctly (verified 'keep me' survives approve->reject->send_back->approve)."
+  ],
+  "updated_files": ["/app/frontend/src/components/ApprovalDialog.jsx", "/app/frontend/src/components/ApprovalDocs.jsx", "/app/backend/tests/find_pending.py"],
+  "success_rate": {"backend": "N/A (frontend only)", "frontend": "100% after the 2 tester fixes (2 blocking bugs found before them)"},
+  "seed_data_creation": "None. Approvals made on TEST_ data: reimbursement 9c119dde (L1->L2 via Pending Approvals) and reimbursement 269586ae (L1 approve via timeline modal). Attempted reimbursement cdab34ae via Check-in; the backend refused it because it is already paid.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login admin@finance.app / Admin@123. /pending-approvals: search 'QRN IT400E15-QRN-0003' for the doc test (3 chips: real_proof.png nw=900, real_bill.pdf iframe, x.png 404 dangling stub). Advance 354cb7d1 (final step) has long left-column content and is a good clipping regression case at 1366x768. Zoom was emulated as viewport = 1366x768 / zoom factor. Check-in: the desktop sidebar 'Approvals' button (tab-approvals is the mobile bottom nav, hidden on desktop). HRMS -> tab-reimb -> track-reimb-<id> opens the timeline modal.",
+  "rca of the issue": "1) Column clipping: CSS percentage height under an indefinite-height (h-auto + max-height) flex parent resolves to auto, so the grid grew to content height and the body clipped it. 2) Full-screen overlay unclickable: Radix modal sets body{pointer-events:none}, and only DismissableLayer content resets it. The portalled overlay was outside that subtree, so clicks fell through to the Radix overlay and closed the dialog as an outside click."
+}

@@ -80,12 +80,14 @@ export function ApprovalDialog({
 // long attachment previews can never push the modal past the viewport.
 export function ApprovalColumns({ left, right, rightLabel = "Documents" }) {
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain lg:overflow-hidden" data-testid="approval-dialog-body">
-      <div className="grid h-full grid-cols-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
-        <div className="min-w-0 space-y-3 px-4 py-4 lg:h-full lg:overflow-y-auto lg:overscroll-contain" data-testid="approval-col-left">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-hidden" data-testid="approval-dialog-body">
+      {/* lg: flex chain (not h-full) — the dialog is h-auto + max-h, so a % height never
+          resolves and the columns would be clipped instead of scrolling. */}
+      <div className="grid grid-cols-1 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3 px-4 py-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-testid="approval-col-left">
           {left}
         </div>
-        <div className="min-w-0 border-t border-[var(--border)] bg-slate-50/70 px-4 py-4 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0" data-testid="approval-col-right">
+        <div className="min-w-0 border-t border-[var(--border)] bg-slate-50/70 px-4 py-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0" data-testid="approval-col-right">
           <div className="overline text-[10px] font-bold text-slate-600 mb-2">{rightLabel}</div>
           {right}
         </div>

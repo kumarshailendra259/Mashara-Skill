@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ZoomIn, ZoomOut, Maximize2, Download, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
 
@@ -22,6 +22,16 @@ export function ApprovalDocs({ groups = [] }) {
   const [idx, setIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [fs, setFs] = useState(false);
+
+  // Esc closes only the full-screen preview (captured before Radix closes the dialog).
+  useEffect(() => {
+    if (!fs) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setFs(false); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [fs]);
 
   if (!docs.length) {
     return (
@@ -124,7 +134,7 @@ export function ApprovalDocs({ groups = [] }) {
       {/* Portalled to body — the dialog itself is transformed, which would otherwise
           trap a `fixed` overlay inside the modal box. */}
       {fs && createPortal(
-        <div className="fixed inset-0 z-[70] flex flex-col bg-black/95" data-testid="doc-fullscreen-overlay">
+        <div className="pointer-events-auto fixed inset-0 z-[70] flex flex-col bg-black/95" data-testid="doc-fullscreen-overlay">
           <div className="flex items-center justify-between gap-2 border-b border-white/20 px-3 py-2">
             <div className="min-w-0 truncate text-xs font-semibold text-white">{doc.filename}</div>
             <div className="flex items-center gap-1">

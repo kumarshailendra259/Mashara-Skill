@@ -3559,3 +3559,17 @@ the deeper UI test suite (testing agent) has not been run for this module yet.
   (business verification), then re-send from the Notifications page to confirm.
 - OPEN (optional): the five approved templates have no `{{n}}` variables, so automatic messages carry fixed
   wording without request id / centre / amount. Needs new variable templates submitted in Twilio Content Builder.
+
+
+## 2026-12-08 — Approval modal / responsive dialog (DONE)
+- Every approval dialog in the ERP now uses one centralized component
+  (`components/ApprovalDialog.jsx` + `components/ApprovalDocs.jsx`): sticky header, scrolling middle,
+  sticky footer with the mandatory remarks field and Approve / Reject / Send Back / Close,
+  55/45 two-column desktop layout with a document preview panel (zoom, full screen, download, open),
+  full-screen on mobile, Maximize/Restore on desktop. Used by Pending Approvals (all 13 request types),
+  the Check-in "My Approvals" modal and the Approval Timeline modal.
+- Approval workflow, hierarchy, permissions, attribution, remarks validation and notifications unchanged.
+- OPEN (P2, pre-existing, not caused by this work): `/api/approvals/pending` still lists a few
+  reimbursements whose status is already `paid` (acting on them returns "Already finalised").
+- OPEN (P2, polish): on 360×640 and at 150% zoom the sticky footer takes ~217px, leaving ~315px for
+  content — a one-row textarea / single button row below `sm` would free space.

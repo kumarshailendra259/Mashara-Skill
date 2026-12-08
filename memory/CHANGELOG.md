@@ -417,3 +417,31 @@ transaction ledger — no duplicate masters, no parallel approval engine.
   WABA notifications in WhatsApp Manager; if the number was re-registered, disable 2FA in WhatsApp Manager.
 - `Notifications.jsx`: red "Meta-side blocker — Twilio error 63112" banner (shown when any recent log
   has 63112) plus a per-log 63112 hint.
+
+### 2026-12-08 — Approval modal: centralized responsive ApprovalDialog
+- Root cause of the cramped/overflowing approval popup: shadcn `DialogContent` defaults to
+  `max-w-lg` with NO max-height and no internal scroll. `PendingApprovals` passed only
+  `className="rounded-none"`, so long requests (payee + FY/WO + attachments + remarks) grew past the
+  viewport and the header, remarks box and Approve/Reject buttons were pushed out of reach.
+- NEW `frontend/src/components/ApprovalDialog.jsx` — one modal for every approval surface.
+  Desktop 95vw / max 1600px / max-h 92dvh, mobile full-screen 100dvh with safe-area padding,
+  Maximize+Restore (desktop only), sticky header (title · request id · type · pending level ·
+  current action · centre · close), scrolling middle, sticky footer. Exports `ApprovalColumns`
+  (55/45 split, each column scrolls independently via a flex chain + `min-h-0` — never `h-full`
+  under an `h-auto`+`max-h` parent, that clips) and `ApprovalBody` (single column).
+- NEW `frontend/src/components/ApprovalDocs.jsx` — right-hand documents panel: chips for bills,
+  quotation docs and payee proofs, single preview pane, zoom 50–300%, full-screen overlay
+  (portalled to body + `pointer-events-auto` because Radix sets `body{pointer-events:none}`;
+  capture-phase Esc closes only the preview), download and open-in-new-tab.
+- `PendingApprovals.jsx`: act dialog rebuilt on the new component — left column keeps every existing
+  block (summary, line items, payee, FY/WO, prior approvals, Paid By / Partner / Bank, payroll
+  breakdown and one-screen Approve+Pay), right column owns all attachments; remarks + Close /
+  Send Back / Reject / Confirm moved into the sticky footer; new `switchAction()` switches the
+  mode in place (re-loads payers/bank/payroll batch) while keeping typed remarks. Bulk dialog
+  converted to `size="compact"`.
+- `CheckIn.jsx` My-Approvals modal and `ApprovalTimelineModal.jsx` moved to the same component.
+- `confirmAct()` / `/api/approvals/act` / permissions / attribution rules untouched — UI-only change.
+- Verified at 1920×1080, 1366×768, 1280×720, 1024×768, 768×1024, 390×844, 360×640 and at 80/100/125/150%
+  zoom: header+footer always reachable, only the middle scrolls, background scroll locked, no
+  horizontal overflow; image + PDF previews, zoom, full screen, download and the approve /
+  reject / send-back / bulk flows all pass (no duplicate approvals).
