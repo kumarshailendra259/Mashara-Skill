@@ -153,6 +153,10 @@ async def get_current_user(request: Request) -> dict:
     user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
+    if user.get("is_active") is False:
+        # Covers resigned/terminated staff and manually archived accounts: existing
+        # tokens stop working immediately instead of living until expiry.
+        raise HTTPException(status_code=401, detail="Account deactivated — contact your administrator")
     return user
 
 
@@ -186,6 +190,95 @@ def is_super_admin(user: dict) -> bool:
 
 def is_company_admin(user: dict) -> bool:
     return (user or {}).get("role") in COMPANY_ADMIN_ROLES
+
+
+# ---- Employee exit → login lockout ------------------------------------------
+# A staff row carries `exit_date` (last working day). Once that date has passed
+# the person is shown as RESIGNED in HRMS, and their login must stop working —
+# both for new sign-ins and for sessions that are already open.
+async def _exited_staff_for_user(user: dict) -> Optional[dict]:
+    """Return the staff row of an employee who has already exited, if any."""
+    email = (user.get("email") or "").strip().lower()
+    ors: List[dict] = [{"user_id": user.get("id")}]
+    if email:
+        ors.append({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}})
+    rows = await db.staff.find(
+        {"$or": ors}, {"_id": 0, "id": 1, "name": 1, "exit_date": 1, "employee_code": 1},
+    ).to_list(20)
+    today = _today_ist()
+    for s in rows:
+        ex = str(s.get("exit_date") or "").strip()
+        if ex and ex <= today:
+            return s
+    return None
+
+
+async def _is_last_active_super_admin(user: dict) -> bool:
+    """Guard so marking the only Super Admin as resigned can never lock everyone out."""
+    if (user or {}).get("role") not in SUPER_ADMIN_ROLES:
+        return False
+    others = await db.users.count_documents({
+        "role": {"$in": list(SUPER_ADMIN_ROLES)},
+        "is_active": {"$ne": False},
+        "id": {"$ne": user.get("id")},
+    })
+    return others == 0
+
+
+async def _sync_user_active_with_exit(staff: dict) -> Optional[bool]:
+    """Keep the linked login in step with the staff row's exit date.
+
+    Returns True when the account was deactivated, False when it was restored,
+    None when there was nothing to do.
+    """
+    uid = staff.get("user_id")
+    if not uid:
+        email = (staff.get("email") or "").strip().lower()
+        if not email:
+            return None
+        u = await db.users.find_one({"email": email}, {"_id": 0, "id": 1})
+        uid = (u or {}).get("id")
+    if not uid:
+        return None
+    ex = str(staff.get("exit_date") or "").strip()
+    exited = bool(ex) and ex <= _today_ist()
+    if exited:
+        target = await db.users.find_one({"id": uid}, {"_id": 0, "id": 1, "role": 1, "is_active": 1})
+        if not target or target.get("is_active") is False:
+            return None
+        if await _is_last_active_super_admin(target):
+            return None
+        await db.users.update_one({"id": uid}, {"$set": {
+            "is_active": False,
+            "deactivated_reason": "staff_exit",
+            "deactivated_at": datetime.now(timezone.utc).isoformat(),
+        }})
+        return True
+    # Exit date cleared / moved to the future — restore only what we locked.
+    res = await db.users.update_one(
+        {"id": uid, "deactivated_reason": "staff_exit"},
+        {"$set": {"is_active": True}, "$unset": {"deactivated_reason": "", "deactivated_at": ""}},
+    )
+    return False if res.modified_count else None
+
+
+@app.on_event("startup")
+async def _lock_exited_staff_logins() -> None:
+    """One-off sync on boot: employees who resigned before this feature existed
+    still had an active login. Lock those accounts (idempotent)."""
+    try:
+        rows = await db.staff.find(
+            {"exit_date": {"$nin": [None, ""]}},
+            {"_id": 0, "id": 1, "name": 1, "email": 1, "exit_date": 1, "user_id": 1},
+        ).to_list(5000)
+        locked = 0
+        for s in rows:
+            if await _sync_user_active_with_exit(s) is True:
+                locked += 1
+        if locked:
+            logger.info("Startup: locked %s login(s) for exited staff", locked)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Exited-staff login sync skipped: %s", exc)
 
 
 # ---- Finance Visibility Gate -------------------------------------------------
@@ -2570,6 +2663,29 @@ async def login(body: LoginIn, request: Request, response: Response):
             "reason": "invalid_credentials",
         })
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    exited = await _exited_staff_for_user(user)
+    if exited and not await _is_last_active_super_admin(user):
+        # Resigned / terminated employee — lock the account so open sessions die too.
+        await db.users.update_one({"id": user["id"]}, {"$set": {
+            "is_active": False, "deactivated_reason": "staff_exit", "deactivated_at": now,
+        }})
+        await db.login_logs.insert_one({
+            "id": str(uuid.uuid4()), "email": email, "user_id": user["id"],
+            "success": False, "ip": ip, "user_agent": ua, "at": now,
+            "reason": "staff_exited",
+        })
+        raise HTTPException(
+            status_code=403,
+            detail=(f"Account deactivated — {exited.get('name') or 'this employee'} exited on "
+                    f"{exited.get('exit_date')}. HR must clear the exit date to restore access."),
+        )
+    if user.get("is_active") is False:
+        await db.login_logs.insert_one({
+            "id": str(uuid.uuid4()), "email": email, "user_id": user["id"],
+            "success": False, "ip": ip, "user_agent": ua, "at": now,
+            "reason": "account_inactive",
+        })
+        raise HTTPException(status_code=403, detail="Account deactivated — contact your administrator")
     token = create_access_token(user["id"], user["email"])
     set_auth_cookie(response, token)
     # Record success
@@ -6863,6 +6979,8 @@ async def update_staff(sid: str, body: StaffIn, user=Depends(require_role("admin
     # Best-effort: keep linked user's mobile in sync
     if update.get("mobile") and res.get("user_id"):
         await db.users.update_one({"id": res["user_id"]}, {"$set": {"mobile": update["mobile"]}})
+    # Resignation / rejoining → lock or restore the linked login straight away.
+    await _sync_user_active_with_exit(res)
     return StaffOut(**res)
 
 
@@ -6917,6 +7035,9 @@ async def generate_staff_login(
     login_email = (staff.get("email") or "").strip().lower()
     if not login_email:
         raise HTTPException(400, "Staff has no email — please add one first")
+    exit_date = str(staff.get("exit_date") or "").strip()
+    if exit_date and exit_date <= _today_ist():
+        raise HTTPException(400, f"{staff.get('name')} has exited on {exit_date} — clear the exit date before creating a login")
 
     existing_user = await db.users.find_one({"email": login_email}, {"_id": 0})
     generated_password: Optional[str] = None

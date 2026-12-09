@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import Seo from "@/components/Seo";
 import SeoContent from "@/components/SeoContent";
@@ -70,6 +70,13 @@ export default function Login() {
     }, 5000);
     return () => clearInterval(id);
   }, []);
+
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("reason") === "deactivated") {
+      toast.error("Your account has been deactivated. Please contact your administrator.");
+    }
+  }, [searchParams]);
 
   const submit = async (e) => {
     e.preventDefault();

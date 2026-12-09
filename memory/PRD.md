@@ -3585,3 +3585,12 @@ the deeper UI test suite (testing agent) has not been run for this module yet.
 - OPEN (needs the owner): Google Search Console verification tag. Token must be saved in the secure
   card as `REACT_APP_GOOGLE_SITE_VERIFICATION` (frontend); then add the meta tag to `public/index.html`
   and redeploy. Sitemap also still has to be submitted in Search Console.
+
+
+## 2026-12-09 — Resigned staff login lockout (DONE)
+- Exit date (`staff.exit_date`) is now the single switch: once it is on or before today (IST) the
+  linked login is locked — `/auth/login` returns 403 with the name + exit date, and any open
+  Staff App session gets 401 on its next request. Clearing the exit date restores access.
+- Guard: the last remaining active Super Admin is never auto-locked.
+- Startup backfill locks accounts of employees who resigned before this feature existed.
+- OPEN (P2): HRMS Staff Profile does not yet show a "login locked" badge next to RESIGNED staff.

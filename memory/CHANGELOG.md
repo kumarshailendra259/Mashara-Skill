@@ -468,3 +468,31 @@ transaction ledger — no duplicate masters, no parallel approval engine.
   shows it is still unsaved, so the tag is NOT in index.html yet. Once saved, add
   `<meta name="google-site-verification" content="%REACT_APP_GOOGLE_SITE_VERIFICATION%" />`
   to `public/index.html` and redeploy.
+
+### 2026-12-09 — Resigned staff can no longer log in (auth gate)
+Root cause (three gaps, all in `backend/server.py`):
+1. `POST /api/auth/login` only checked the password — it never looked at `users.is_active`
+   and never at the staff record, so a resigned employee could sign in normally.
+2. `get_current_user()` also ignored `is_active`, so an already-open Staff App session stayed
+   alive until the JWT expired even after the account was archived.
+3. Marking an employee as resigned only writes `staff.exit_date` (HRMS derives the RESIGNED
+   badge from it) — nothing propagated that to the linked `users` row.
+Fix (existing custom JWT auth kept as-is, per the clerk-auth existing-auth recipe):
+- `get_current_user` → 401 "Account deactivated" when `is_active is False` (open sessions die at once).
+- `/auth/login` → 403 with the employee name and exit date when a linked staff row has
+  `exit_date <= today (IST)`, and the user row is locked in the same step; a separate 403 for
+  manually archived accounts. Both outcomes are written to `login_logs`
+  (`reason: staff_exited` / `account_inactive`).
+- New helpers next to the role helpers: `_exited_staff_for_user`, `_sync_user_active_with_exit`
+  (sets `is_active=false, deactivated_reason="staff_exit"`; clearing the exit date restores only
+  accounts we locked) and `_is_last_active_super_admin` — the single remaining Super Admin is never
+  auto-locked, so the owner can't lock the whole company out by marking himself resigned.
+- `PUT /staff/{sid}` propagates resignation / rejoining to the login immediately.
+- `POST /staff/{sid}/generate-login` refuses to create a login for an exited employee.
+- Startup hook `_lock_exited_staff_logins()` backfills everyone who resigned before this existed
+  (idempotent) — this is what closes the Shailendra Kumar case in production.
+- Frontend: `lib/api.js` response interceptor bounces a mid-session 401 "deactivated" to
+  `/login?reason=deactivated`, and the login page shows that reason as a toast.
+Verified with `backend/tests/resign_gate.py` (7/7): active staff logs in → mark resigned →
+open session 401 → fresh login 403 with the exact message → generate-login blocked 400 →
+exit date cleared → login works again → admin never affected. UI toast verified in the browser.

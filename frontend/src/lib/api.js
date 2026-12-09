@@ -70,6 +70,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A mid-session lockout (resigned employee / archived account) must not leave the
+// staff app sitting on a dead session — bounce straight to the login screen.
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const detail = err?.response?.data?.detail;
+    if (
+      err?.response?.status === 401 &&
+      typeof detail === "string" &&
+      detail.toLowerCase().includes("deactivated") &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/login")
+    ) {
+      window.location.replace("/login?reason=deactivated");
+    }
+    return Promise.reject(err);
+  },
+);
+
 export function formatError(err) {
   const d = err?.response?.data?.detail;
   if (!d) return err?.message || "Request failed";
