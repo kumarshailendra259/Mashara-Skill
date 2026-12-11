@@ -413,3 +413,55 @@ async def send_mis_weekly_digest(to_emails: list, digest: dict, portal_url: str)
     except Exception as e:  # noqa: BLE001
         logger.error("MIS weekly digest email failed: %s", e)
         return {"sent": False, "reason": str(e)[:250]}
+
+
+async def send_admin_invite_email(to_email: str, name: str, link: str, purpose: str = "invite") -> dict:
+    """Company Admin invitation / password-reset link. Never raises."""
+    if not _client_ready():
+        logger.warning("Resend not configured — invite email skipped for %s", to_email)
+        return {"sent": False, "reason": "resend_not_configured"}
+
+    sender = os.environ.get("SENDER_EMAIL", "onboarding@resend.dev").strip() or "onboarding@resend.dev"
+    is_reset = purpose == "reset"
+    heading = "Set a new password" if is_reset else "You have been invited as Company Admin"
+    intro = (
+        "A Super Admin has reset the password for your Mashara Finance ERP account."
+        if is_reset else
+        "A Super Admin has created a Company Admin account for you on Mashara Finance ERP."
+    )
+    html = f"""\
+<!DOCTYPE html>
+<html><body style="margin:0;padding:0;background:#f3f5fb;font-family:Arial,Helvetica,sans-serif;color:#111;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f5fb;padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" style="background:#ffffff;border:1px solid #e2e6ec;">
+        <tr><td style="background:#0a3bc5;color:#ffffff;padding:22px 24px;">
+          <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.85;">Mashara Enterprises</div>
+          <div style="font-size:20px;font-weight:900;margin-top:4px;">{heading}</div>
+        </td></tr>
+        <tr><td style="padding:24px;font-size:14px;line-height:1.55;">
+          <p style="margin:0 0 14px;">Namaste{(' ' + name) if name else ''},</p>
+          <p style="margin:0 0 18px;">{intro} Click the button below to set your password and sign in.</p>
+          <p style="margin:0 0 20px;"><a href="{link}" style="background:#0a3bc5;color:#ffffff;text-decoration:none;padding:12px 22px;font-weight:700;display:inline-block;">Set my password</a></p>
+          <p style="margin:0 0 8px;color:#5b6573;font-size:12px;">Link valid for 7 days and usable once. If the button does not work, copy this address:</p>
+          <p style="margin:0;color:#0a3bc5;font-size:12px;word-break:break-all;">{link}</p>
+        </td></tr>
+        <tr><td style="background:#0a3bc5;color:#ffffff;padding:12px 24px;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;text-align:center;">
+          Mashara Finance — Company Administration
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>
+"""
+    params = {
+        "from": sender, "to": [to_email],
+        "subject": "Set your Mashara Finance password" if is_reset else "Your Mashara Finance Company Admin account",
+        "html": html,
+    }
+    try:
+        res = await asyncio.to_thread(resend.Emails.send, params)
+        return {"sent": True, "id": res.get("id") if isinstance(res, dict) else None}
+    except Exception as e:  # noqa: BLE001
+        logger.error("Resend invite send failed for %s: %s", to_email, e)
+        return {"sent": False, "reason": str(e)}

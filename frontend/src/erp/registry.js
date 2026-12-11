@@ -274,6 +274,7 @@ export const MODULES = [
         { id: "a-ratings", label: "Partner Ratings & Associations", to: "/partner-associations", icon: Star, roles: R.adminManager, gm: "partnerships", sm: "partnerships.mapping" },
       ] },
       { key: "a-access", label: "Users & Access", icon: ShieldCheck, items: [
+        { id: "a-company-admins", label: "Company Admin Management", to: "/company-admin-management", icon: Building, roles: R.superAdmin, gm: "org", sm: "org.users" },
         { id: "a-users", label: "User Management & Center Mapping", to: "/users", icon: ShieldCheck, roles: R.anyAdmin, gm: "hr", sm: "org.users" },
         { id: "a-roles", label: "Roles & Permissions", to: "/menu-access-control", icon: ShieldCheck, roles: R.anyAdmin, gm: "org", sm: "org.roles" },
         { id: "a-workflows", label: "Approval Workflow Configuration", to: "/approval-workflows", icon: GitMerge, roles: R.hrOrAdmin, gm: "approvals", sm: "approvals.workflow" },

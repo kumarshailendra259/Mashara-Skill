@@ -61,6 +61,8 @@ const StaffFinancialHistory = lazy(() => import("@/pages/StaffFinancialHistory")
 const Notifications = lazy(() => import("@/pages/Notifications"));
 const SubscriptionBilling = lazy(() => import("@/pages/SubscriptionBilling"));
 const CompaniesAdmin = lazy(() => import("@/pages/CompaniesAdmin"));
+const CompanyAdminManagement = lazy(() => import("@/pages/CompanyAdminManagement"));
+const AcceptInvite = lazy(() => import("@/pages/AcceptInvite"));
 const CenterManagement = lazy(() => import("@/pages/CenterManagement"));
 const CompanySelect = lazy(() => import("@/pages/CompanySelect"));
 const PartnerSettlement = lazy(() => import("@/pages/PartnerSettlement"));
@@ -142,6 +144,7 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route path="/select-company" element={<AuthedOnly><CompanySelect /></AuthedOnly>} />
             <Route path="/" element={<HomeRoute />} />
             <Route path="/m/:moduleKey" element={<ProtectedRoute><Shell><ModuleDashboard /></Shell></ProtectedRoute>} />
@@ -165,6 +168,7 @@ function App() {
             <Route path="/notifications" element={<ProtectedRoute><Shell><Notifications /></Shell></ProtectedRoute>} />
             <Route path="/subscription" element={<ProtectedRoute><Shell><SubscriptionBilling /></Shell></ProtectedRoute>} />
             <Route path="/companies-admin" element={<ProtectedRoute><Shell><CompaniesAdmin /></Shell></ProtectedRoute>} />
+            <Route path="/company-admin-management" element={<ProtectedRoute><Shell><CompanyAdminManagement /></Shell></ProtectedRoute>} />
             <Route path="/center-management" element={<ProtectedRoute><Shell><CenterManagement /></Shell></ProtectedRoute>} />
             <Route path="/course-master" element={<ProtectedRoute><Shell><CourseMaster /></Shell></ProtectedRoute>} />
             <Route path="/rate-config" element={<ProtectedRoute requireAdmin><Shell><RateConfig /></Shell></ProtectedRoute>} />

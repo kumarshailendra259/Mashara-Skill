@@ -444,7 +444,14 @@ async def _role_perm_map(role_key: str, cascade: bool = True) -> dict:
 
 
 async def check_menu_permission(user: dict, menu_id: str, action: str = "view") -> bool:
-    if (user or {}).get("role") in ADMIN_ROLE_KEYS:
+    role = (user or {}).get("role")
+    if role in ADMIN_ROLE_KEYS:
+        return True
+    if role in COMPANY_ADMIN_ROLES:
+        # Super Admin can narrow a Company Admin to selected modules; empty list = all.
+        allow = (user or {}).get("module_access") or []
+        if isinstance(allow, list) and allow:
+            return menu_id in allow or any(menu_id.startswith(f"{a}.") for a in allow)
         return True
     pm = await _role_perm_map(user.get("role") or "")
     return bool(pm.get(menu_id, {}).get(action, False))
@@ -577,7 +584,7 @@ async def rbac_view_enforcement(request: Request, call_next):
         return await call_next(request)  # let endpoint's own auth return 401
     try:
         payload = jwt.decode(token, jwt_secret(), algorithms=[JWT_ALG])
-        u = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "role": 1})
+        u = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "role": 1, "module_access": 1})
     except Exception:
         return await call_next(request)
     if not u:
@@ -590,6 +597,30 @@ async def rbac_view_enforcement(request: Request, call_next):
 
 
 _BATCH_STAGE_PATH = re.compile(r"^/api/batches/([^/]+)/(candidates|attendance|assessment|placement)(/|$)")
+
+
+@app.middleware("http")
+async def company_isolation(request: Request, call_next):
+    """Cross-company record access: logged in report mode, blocked in strict mode."""
+    from tenancy import guard as _tguard
+    if not _tguard.match_path(request.url.path):
+        return await call_next(request)
+    token = request.cookies.get("access_token")
+    if not token:
+        auth = request.headers.get("Authorization", "")
+        token = auth[7:] if auth.startswith("Bearer ") else None
+    if not token:
+        return await call_next(request)
+    try:
+        payload = jwt.decode(token, jwt_secret(), algorithms=[JWT_ALG])
+        u = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "id": 1, "email": 1, "role": 1, "company_id": 1})
+    except Exception:  # noqa: BLE001
+        return await call_next(request)
+    hit = await _tguard.check(db, u, request.url.path, request.method)
+    if hit and hit.get("blocked"):
+        from starlette.responses import JSONResponse
+        return JSONResponse(status_code=403, content={"detail": "This record belongs to another company"})
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -30398,6 +30429,19 @@ _inout_router, _inout_startup = _build_inout({
 })
 app.include_router(_inout_router)
 app.add_event_handler("startup", _inout_startup)
+
+
+# ---------- Multi-company backbone (Company Admin mgmt, mapping, isolation) ----------
+from tenancy import build as _build_tenancy  # noqa: E402
+from email_utils import send_admin_invite_email as _send_admin_invite_email  # noqa: E402
+
+_tenancy_router, _tenancy_startup = _build_tenancy({
+    "db": db, "get_current_user": get_current_user, "hash_password": hash_password,
+    "menu_registry": MENU_REGISTRY, "send_invite_email": _send_admin_invite_email,
+    "portal_url": os.environ.get("PUBLIC_APP_URL", ""),
+})
+app.include_router(_tenancy_router)
+app.add_event_handler("startup", _tenancy_startup)
 
 
 # ---------- ERP module workspaces (home, module dashboards, global search) ----------
