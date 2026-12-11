@@ -532,3 +532,22 @@ Tests: `backend/tests/tenancy_phase1.py` all PASS (isolation, no self-promotion,
 suspension, invitation) + frontend iteration_106 (~85% → the two HIGH findings fixed).
 STILL OPEN for Phase 2: list-endpoint company filters, Company Admin dashboard, Super Admin platform
 dashboard, admin MFA on new device/IP, notification routing by company, exports/PDF scoping.
+
+### 2026-12-11 (later) — Fix: "Network Error" on the Company Admin invitation page
+Root cause: the emailed invite link pointed at `https://invest-analytics-24.emergent.host`
+(built from `PUBLIC_APP_URL`), while the deployed frontend calls the API on its own
+`REACT_APP_BACKEND_URL` host. The call was therefore cross-origin and `*.emergent.host` was NOT in
+the CORS allowlist (`CORS_ORIGINS` / `_default_origins`), so the browser blocked
+`GET /api/auth/invite/<token>` and axios surfaced the generic "Network Error".
+Fix (both layers):
+- `server.py` CORS: added `allow_origin_regex=r"https://[a-z0-9-]+\.(preview\.emergentagent\.com|emergent\.host)$"`
+  alongside the existing allowlist. Verified: `.emergent.host` origin gets
+  `access-control-allow-origin` + credentials, `evil.example.com` gets none.
+- `tenancy/router.py` + `admins.py`: invite / reset links are now built from the Super Admin's own
+  browser origin (`Origin`, else `Referer`, else `PUBLIC_APP_URL`), so the invitee always lands on
+  the same host the API is served from — same-origin, no CORS involved.
+- `AcceptInvite.jsx`: a connection failure now says "Server se connect nahi ho paya… link abhi bhi
+  valid hai" with a Try again button instead of the raw "Network Error".
+Verified in preview: create → link uses the caller's host → invite check 200 from that origin →
+accept → login 200. Links already emailed keep working (CORS regex covers them).
+Needs a publish to reach production.

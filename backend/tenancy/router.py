@@ -4,13 +4,26 @@ from __future__ import annotations
 import os
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from . import backfill, guard
 from .admins import AcceptInviteIn, Admins, CompanyAdminIn, CompanyAdminPatch
 
 SUPER_ROLES = {"admin", "super_admin"}
+
+
+def _origin(request: Request) -> str:
+    """Scheme+host the Super Admin's browser is on, used to build invite links."""
+    o = (request.headers.get("origin") or "").strip()
+    if o.startswith("http"):
+        return o.rstrip("/")
+    ref = (request.headers.get("referer") or "").strip()
+    if ref.startswith("http"):
+        parts = ref.split("/")
+        if len(parts) >= 3:
+            return f"{parts[0]}//{parts[2]}"
+    return ""
 
 
 class ModeIn(BaseModel):
@@ -50,8 +63,8 @@ def build(ctx: dict):
         return [{"id": m["id"], "label": m["label"], "parent": m.get("parent")} for m in menu_registry]
 
     @router.post("/company-admins", status_code=201)
-    async def create_company_admin(body: CompanyAdminIn, actor=Depends(super_admin)):
-        res = await admins.create(body, actor)
+    async def create_company_admin(body: CompanyAdminIn, request: Request, actor=Depends(super_admin)):
+        res = await admins.create(body, actor, _origin(request))
         if res.get("invite_token"):
             mail = await send_invite_email(
                 to_email=res["email"], name=body.name,
@@ -70,16 +83,16 @@ def build(ctx: dict):
         return await admins.set_status(uid, status, actor)
 
     @router.post("/company-admins/{uid}/reset-password")
-    async def reset_password(uid: str, actor=Depends(super_admin)):
-        res = await admins.reset_password(uid, actor)
+    async def reset_password(uid: str, request: Request, actor=Depends(super_admin)):
+        res = await admins.reset_password(uid, actor, _origin(request))
         mail = await send_invite_email(to_email=res["email"], name="", link=res["invite_link"], purpose="reset")
         res["email_sent"] = bool(mail.get("sent"))
         res["email_reason"] = mail.get("reason")
         return res
 
     @router.post("/company-admins/{uid}/resend-invite")
-    async def resend_invite(uid: str, actor=Depends(super_admin)):
-        res = await admins.resend_invite(uid, actor)
+    async def resend_invite(uid: str, request: Request, actor=Depends(super_admin)):
+        res = await admins.resend_invite(uid, actor, _origin(request))
         mail = await send_invite_email(to_email=res["email"], name="", link=res["invite_link"], purpose="invite")
         res["email_sent"] = bool(mail.get("sent"))
         res["email_reason"] = mail.get("reason")

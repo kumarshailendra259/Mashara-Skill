@@ -110,8 +110,11 @@ class Admins:
         })
         return raw
 
-    def invite_link(self, raw: str) -> str:
-        return f"{self.portal_url}/invite/{raw}"
+    def invite_link(self, raw: str, base: str = "") -> str:
+        """Prefer the domain the Super Admin is actually using, so the invitee
+        lands on the same host the API is served from (no cross-origin call)."""
+        root = (base or self.portal_url or "").rstrip("/")
+        return f"{root}/invite/{raw}"
 
     # ---- queries ----------------------------------------------------------
     async def list_admins(self, company_id: Optional[str] = None, status: Optional[str] = None) -> List[dict]:
@@ -158,7 +161,7 @@ class Admins:
         return rows
 
     # ---- mutations --------------------------------------------------------
-    async def create(self, body: CompanyAdminIn, actor: dict) -> dict:
+    async def create(self, body: CompanyAdminIn, actor: dict, base: str = "") -> dict:
         email = body.email.lower().strip()
         if await self.db.users.find_one({"email": email}, {"_id": 1}):
             raise HTTPException(400, "A user with this email already exists")
@@ -188,7 +191,7 @@ class Admins:
             invite = await self._issue_invite(doc, "invite")
         await self._audit(actor, "create", doc, {"admin_code": code, "company": comp.get("name")})
         return {"id": uid, "admin_code": code, "email": email, "company_id": comp["id"],
-                "invite_token": invite, "invite_link": self.invite_link(invite) if invite else None}
+                "invite_token": invite, "invite_link": self.invite_link(invite, base) if invite else None}
 
     async def _get(self, uid: str) -> dict:
         u = await self.db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0})
@@ -233,18 +236,18 @@ class Admins:
     async def set_status(self, uid: str, status: str, actor: dict) -> dict:
         return await self.update(uid, CompanyAdminPatch(status=status), actor)
 
-    async def reset_password(self, uid: str, actor: dict) -> dict:
+    async def reset_password(self, uid: str, actor: dict, base: str = "") -> dict:
         u = await self._get(uid)
         raw = await self._issue_invite(u, "reset")
         await self.db.users.update_one({"id": uid}, {"$set": {"password_hash_set": False}})
         await self._audit(actor, "reset_password", u)
-        return {"ok": True, "invite_token": raw, "invite_link": self.invite_link(raw), "email": u["email"]}
+        return {"ok": True, "invite_token": raw, "invite_link": self.invite_link(raw, base), "email": u["email"]}
 
-    async def resend_invite(self, uid: str, actor: dict) -> dict:
+    async def resend_invite(self, uid: str, actor: dict, base: str = "") -> dict:
         u = await self._get(uid)
         raw = await self._issue_invite(u, "invite")
         await self._audit(actor, "resend_invite", u)
-        return {"ok": True, "invite_token": raw, "invite_link": self.invite_link(raw), "email": u["email"]}
+        return {"ok": True, "invite_token": raw, "invite_link": self.invite_link(raw, base), "email": u["email"]}
 
     # ---- invitation acceptance (public) ------------------------------------
     async def check_invite(self, raw: str) -> dict:

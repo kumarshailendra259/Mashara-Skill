@@ -19,7 +19,16 @@ export default function AcceptInvite() {
   useEffect(() => {
     (async () => {
       try { setInfo((await api.get(`/auth/invite/${token}`)).data); }
-      catch (e) { setInfo({ valid: false, reason: formatError(e) }); }
+      catch (e) {
+        const offline = !e?.response;
+        setInfo({
+          valid: false,
+          reason: offline
+            ? "Server se connect nahi ho paya. Internet check karke page reload kijiye — link abhi bhi valid hai."
+            : formatError(e),
+          retry: offline,
+        });
+      }
     })();
   }, [token]);
 
@@ -50,6 +59,9 @@ export default function AcceptInvite() {
         {info && !info.valid && (
           <div className="space-y-3" data-testid="invite-invalid">
             <div className="border border-red-300 bg-red-50 p-3 text-sm text-red-800">{info.reason || "This invitation link is no longer valid."}</div>
+            {info.retry && (
+              <Button onClick={() => window.location.reload()} className="brand-btn w-full rounded-none" data-testid="invite-retry">Try again</Button>
+            )}
             <Button variant="outline" onClick={() => navigate("/login")} className="w-full rounded-none">Go to sign in</Button>
           </div>
         )}

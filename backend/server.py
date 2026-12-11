@@ -30353,6 +30353,10 @@ if not _allowed_origins:  # last-resort — env explicitly set to "" or "*"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    # Any Emergent-hosted frontend of this app (preview + the default deploy
+    # domain *.emergent.host) must be able to call the API with credentials,
+    # otherwise the browser blocks the request and the UI shows "Network Error".
+    allow_origin_regex=r"https://[a-z0-9-]+\.(preview\.emergentagent\.com|emergent\.host)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
