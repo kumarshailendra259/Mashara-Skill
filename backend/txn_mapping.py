@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 FY_RE = re.compile(r"^\d{4}-\d{2}$")
-FY_OVERRIDE_ROLES = {"admin", "super_admin", "accountant"}
-MAPPING_ROLES = ("admin", "accountant")
+FY_OVERRIDE_ROLES = {"admin", "super_admin", "company_admin", "accountant"}
+MAPPING_ROLES = ("admin", "company_admin", "accountant")
 EMPTY = {"$in": [None, ""]}
 EXPORT_COLUMNS = [
     "Transaction ID", "Transaction Date", "Transaction Type", "Transaction Description", "Financial Year", "Organization Name",

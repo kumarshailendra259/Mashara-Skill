@@ -16,12 +16,12 @@ export function rememberModule(uid, key) {
 
 // Resolves the authorised modules, the module that owns the current URL and the active sidebar item.
 export function useErpNav() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const { can, loading } = usePerm();
   const { pathname, search } = useLocation();
   const uid = user?.id;
 
-  const modules = useMemo(() => visibleModules(user?.role, can), [user?.role, can]);
+  const modules = useMemo(() => visibleModules(user?.role, can, isSuperAdmin), [user?.role, can, isSuperAdmin]);
 
   const resolved = useMemo(() => {
     if (pathname === "/") return { module: null, item: null, isDashboard: false };

@@ -149,7 +149,7 @@ function App() {
             <Route path="/" element={<HomeRoute />} />
             <Route path="/m/:moduleKey" element={<ProtectedRoute><Shell><ModuleDashboard /></Shell></ProtectedRoute>} />
             <Route path="/dashboard" element={<ProtectedRoute requireFinance><Shell><RoleHome /></Shell></ProtectedRoute>} />
-            <Route path="/companies" element={<ProtectedRoute><Shell><Entities etype="company" /></Shell></ProtectedRoute>} />
+            <Route path="/companies" element={<ProtectedRoute requireSuper><Shell><Entities etype="company" /></Shell></ProtectedRoute>} />
             <Route path="/partners" element={<ProtectedRoute><Shell><Entities etype="partner" /></Shell></ProtectedRoute>} />
             <Route path="/centers" element={<ProtectedRoute><Shell><Entities etype="center" /></Shell></ProtectedRoute>} />
             <Route path="/projects" element={<ProtectedRoute><Shell><Entities etype="project" /></Shell></ProtectedRoute>} />
@@ -167,8 +167,8 @@ function App() {
             <Route path="/hr-settings" element={<ProtectedRoute><Shell><HrSettings /></Shell></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><Shell><Notifications /></Shell></ProtectedRoute>} />
             <Route path="/subscription" element={<ProtectedRoute><Shell><SubscriptionBilling /></Shell></ProtectedRoute>} />
-            <Route path="/companies-admin" element={<ProtectedRoute><Shell><CompaniesAdmin /></Shell></ProtectedRoute>} />
-            <Route path="/company-admin-management" element={<ProtectedRoute><Shell><CompanyAdminManagement /></Shell></ProtectedRoute>} />
+            <Route path="/companies-admin" element={<ProtectedRoute requireSuper><Shell><CompaniesAdmin /></Shell></ProtectedRoute>} />
+            <Route path="/company-admin-management" element={<ProtectedRoute requireSuper><Shell><CompanyAdminManagement /></Shell></ProtectedRoute>} />
             <Route path="/center-management" element={<ProtectedRoute><Shell><CenterManagement /></Shell></ProtectedRoute>} />
             <Route path="/course-master" element={<ProtectedRoute><Shell><CourseMaster /></Shell></ProtectedRoute>} />
             <Route path="/rate-config" element={<ProtectedRoute requireAdmin><Shell><RateConfig /></Shell></ProtectedRoute>} />

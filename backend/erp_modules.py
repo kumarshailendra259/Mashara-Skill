@@ -9,17 +9,27 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 MODULE_KEYS = ("center", "finance", "vendor", "hrms", "admin")
-BATCH_ROLES = {"admin", "manager", "senior_manager", "hr", "accountant", "partner", "center_manager", "center_staff"}
-PAYROLL_ROLES = {"admin", "hr", "accountant", "senior_manager", "manager", "center_manager", "center_staff"}
+BATCH_ROLES = {"admin", "company_admin", "manager", "senior_manager", "hr", "accountant", "partner", "center_manager", "center_staff"}
+PAYROLL_ROLES = {"admin", "company_admin", "hr", "accountant", "senior_manager", "manager", "center_manager", "center_staff"}
 MILESTONE_ROLES = {"admin", "company_admin", "partner", "senior_manager", "hr", "accountant", "center_manager"}
 IST = timezone(timedelta(hours=5, minutes=30))
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 PRESENT_WEIGHT = {"present": 1.0, "auto_closed": 1.0, "half": 0.5}
 
 
+class _AllAccess(dict):
+    """Every menu, every action — used for the two administrator roles."""
+
+    def get(self, key, default=None):  # noqa: D102
+        return {"view": True, "create": True, "edit": True, "delete": True,
+                "approve": True, "export": True, "print": True}
+
+
 def _in(user: dict, roles) -> bool:
+    """Role membership. The Super Admin and the Company Admin (inside its own
+    company) are admitted wherever `admin` is."""
     role = user.get("role")
-    return role in roles or (role == "super_admin" and "admin" in roles)
+    return role in roles or (role in ("super_admin", "company_admin") and "admin" in roles)
 
 
 def _n(v) -> float:
@@ -73,7 +83,10 @@ def build_router(d: dict) -> APIRouter:
     router = APIRouter(prefix="/api/erp")
 
     async def _perms(user: dict) -> dict:
-        return await d["role_perm_map"](user.get("role") or "")
+        role = user.get("role") or ""
+        if role in ("admin", "super_admin", "company_admin"):
+            return _AllAccess()
+        return await d["role_perm_map"](role, company_id=user.get("company_id"))
 
     def _view(pm: dict, menu_id: str) -> bool:
         return bool(pm.get(menu_id, {}).get("view"))
@@ -374,6 +387,11 @@ def build_router(d: dict) -> APIRouter:
     # ------------------------------------------------------------------- admin
     async def _admin(c: dict) -> dict:
         user = c["user"]
+        ids = c["ids"]
+        # Same panels for both administrators; a Company Admin's numbers count
+        # its own company only.
+        cid = user.get("company_id") if user.get("role") == "company_admin" else None
+        cf = {"company_id": cid} if cid else {}
         kpis = []
         for etype, label, link in (("company", "Companies", "/companies"), ("partner", "Partners", "/partners"),
                                    ("center", "Centers", "/centers"), ("project", "Projects", "/projects")):
@@ -382,20 +400,23 @@ def build_router(d: dict) -> APIRouter:
             kpis.append(_kpi(etype, label, count, link=link))
         panels, acts = [], []
         if _in(user, {"admin"}):
-            kpis.append(_kpi("users", "Users", await db.users.count_documents({}), link="/users"))
+            kpis.append(_kpi("users", "Users", await db.users.count_documents(cf), link="/users"))
+            chain_q = {"$or": [{"company_id": cid}, {"center_ids": {"$in": list(ids or [])}}]} if cid else {}
             panels.append({"key": "access", "title": "Access Control", "type": "rows", "link": "/menu-access-control", "rows": [
-                _row("Custom roles", await db.roles.count_documents({"is_system": {"$ne": True}}), link="/menu-access-control"),
-                _row("Role restrictions saved", await db.role_menu_permissions.count_documents({}), link="/menu-access-control"),
-                _row("Approval workflows", await db.approval_chains.count_documents({}), link="/approval-workflows"),
+                _row("Custom roles", await db.roles.count_documents({"is_system": {"$ne": True}, **cf}), link="/menu-access-control"),
+                _row("Role restrictions saved", await db.role_menu_permissions.count_documents(cf), link="/menu-access-control"),
+                _row("Approval workflows", await db.approval_chains.count_documents(chain_q), link="/approval-workflows"),
             ]})
+            login_q: dict = {}
+            if cid:
+                emails = [u["email"] async for u in db.users.find(cf, {"_id": 0, "email": 1}) if u.get("email")]
+                login_q = {"email": {"$in": emails}}
             logins = [_row(lg.get("email") or "—", "Success" if lg.get("success") else "Failed", "text", link="/login-history")
-                      async for lg in db.login_logs.find({}, {"_id": 0, "email": 1, "success": 1}).sort("at", -1).limit(6)]
+                      async for lg in db.login_logs.find(login_q, {"_id": 0, "email": 1, "success": 1}).sort("at", -1).limit(6)]
             panels.append({"key": "logins", "title": "Recent Sign-ins", "type": "rows", "link": "/login-history", "rows": logins})
-            async for a in db.entity_mapping_audit.find({}, {"_id": 0, "actor_name": 1, "action": 1, "at": 1}).sort("at", -1).limit(6):
+            async for a in db.entity_mapping_audit.find(cf, {"_id": 0, "actor_name": 1, "action": 1, "at": 1}).sort("at", -1).limit(6):
                 acts.append({"text": f"{a.get('actor_name') or 'User'} · center mapping {a.get('action') or 'changed'}",
                              "sub": "Entity mapping", "at": a.get("at"), "link": "/entity-mappings"})
-        elif user.get("role") == "company_admin" and user.get("company_id"):
-            kpis.append(_kpi("users", "Users", await db.users.count_documents({"company_id": user["company_id"]}), link="/users"))
         return {"kpis": kpis, "charts": [], "panels": panels, "activities": acts}
 
     builders = {"center": _center, "finance": _finance, "vendor": _vendor, "hrms": _hrms, "admin": _admin}

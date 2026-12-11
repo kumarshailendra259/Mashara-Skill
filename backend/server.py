@@ -59,7 +59,11 @@ def _json_safe(obj):
 # ---------- DB ----------
 mongo_url = os.environ["MONGO_URL"]
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ["DB_NAME"]]
+# Wrapped so every write made by a company-scoped admin is stamped with their
+# company_id (see tenancy/scope.py). Reads and every other Motor API are untouched.
+from tenancy import scope as tscope  # noqa: E402
+
+db = tscope.TenantDB(client[os.environ["DB_NAME"]])
 
 
 # ---------- App ----------
@@ -157,6 +161,19 @@ async def get_current_user(request: Request) -> dict:
         # Covers resigned/terminated staff and manually archived accounts: existing
         # tokens stop working immediately instead of living until expiry.
         raise HTTPException(status_code=401, detail="Account deactivated — contact your administrator")
+    # Company Admin: resolve the company's centres once per request so every
+    # scope helper sees the full tenant, and stamp new records with the company.
+    if user.get("role") in COMPANY_ADMIN_ROLES:
+        await _enrich_user_with_associations(user)
+    if user.get("role") not in SUPER_ADMIN_ROLES and user.get("company_id"):
+        tscope.CURRENT_COMPANY.set(user["company_id"])
+    return user
+
+
+def require_super_admin(user: dict = Depends(get_current_user)) -> dict:
+    """Global administrative authority — companies, company admins, platform settings."""
+    if user.get("role") not in SUPER_ADMIN_ROLES:
+        raise HTTPException(status_code=403, detail="Only the Super Admin can perform this action")
     return user
 
 
@@ -165,12 +182,14 @@ def require_role(*roles: str):
       * `admin` and `super_admin` are treated as the SAME internal role — so
         every legacy `require_role("admin")` invocation transparently accepts
         the renamed `super_admin` too.
-      * When a caller wants to allow the new tenant-scoped Company Admin they
-        must pass "company_admin" explicitly.
+      * `company_admin` mirrors the Super Admin on every operational endpoint
+        (its data is confined to its own company by the scope helpers), so it is
+        admitted wherever `admin` is. Platform-level surfaces are carved out by
+        `require_super_admin` / the global-exclusive guard, never by this gate.
     """
     allowed = set(roles)
     if "admin" in allowed or "super_admin" in allowed:
-        allowed.update({"admin", "super_admin"})
+        allowed.update({"admin", "super_admin", "company_admin"})
     async def dep(user: dict = Depends(get_current_user)):
         if user.get("role") not in allowed:
             raise HTTPException(status_code=403, detail="Forbidden")
@@ -298,7 +317,23 @@ FINANCE_VISIBLE_ROLES = {"admin", "super_admin", "company_admin", "partner", "se
 # roles default to ALL-OFF; admin/super_admin always have full access.
 
 ADMIN_ROLE_KEYS = {"admin", "super_admin"}
+# Roles a Company Admin may never create, restrict or delete (only the Super
+# Admin can) — it manages its subordinate roles only.
+PROTECTED_ROLE_KEYS = {"admin", "super_admin", "company_admin"}
 PERMISSION_ACTIONS = ["view", "create", "edit", "delete", "approve", "export", "print"]
+
+
+def _rbac_row_scope(user: dict) -> dict:
+    """Which permission rows this administrator writes: global or its company's."""
+    return {"company_id": user.get("company_id") if is_company_admin(user) else None}
+
+
+def _assert_role_manageable(user: dict, role: dict) -> None:
+    if is_company_admin(user):
+        if role.get("key") in PROTECTED_ROLE_KEYS:
+            raise HTTPException(403, "Only the Super Admin can manage administrator roles")
+        if not role.get("is_system") and role.get("company_id") not in (None, user.get("company_id")):
+            raise HTTPException(403, "This role belongs to another company")
 
 SYSTEM_ROLES = [
     {"key": "admin", "label": "Admin", "is_system": True, "protected": True},
@@ -420,15 +455,27 @@ def _default_perm(is_system: bool) -> dict:
     return {a: v for a in PERMISSION_ACTIONS}
 
 
-async def _role_perm_map(role_key: str, cascade: bool = True) -> dict:
-    """menu_id -> {action: bool} for a role, merging stored rows over defaults."""
+async def _role_perm_map(role_key: str, cascade: bool = True, company_id: Optional[str] = None) -> dict:
+    """menu_id -> {action: bool} for a role, merging stored rows over defaults.
+
+    Rows carry an optional `company_id`: a Super Admin edits the global row
+    (company_id absent), a Company Admin edits its own company's row. The
+    company row wins inside that company, so one tenant's role matrix can never
+    change another tenant's.
+    """
     if role_key in ADMIN_ROLE_KEYS:
         return {mid: {a: True for a in PERMISSION_ACTIONS} for mid in MENU_IDS}
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     is_system = bool(role and role.get("is_system"))
-    stored = {}
+    glob, mine = {}, {}
     async for row in db.role_menu_permissions.find({"role_key": role_key}, {"_id": 0}):
-        stored[row["menu_id"]] = {a: bool(row.get("can_" + a, False)) for a in PERMISSION_ACTIONS}
+        vals = {a: bool(row.get("can_" + a, False)) for a in PERMISSION_ACTIONS}
+        row_company = row.get("company_id")
+        if not row_company:
+            glob[row["menu_id"]] = vals
+        elif company_id and row_company == company_id:
+            mine[row["menu_id"]] = vals
+    stored = {**glob, **mine}
     out = {}
     for mid in MENU_IDS:
         out[mid] = stored.get(mid, _default_perm(is_system))
@@ -448,12 +495,11 @@ async def check_menu_permission(user: dict, menu_id: str, action: str = "view") 
     if role in ADMIN_ROLE_KEYS:
         return True
     if role in COMPANY_ADMIN_ROLES:
-        # Super Admin can narrow a Company Admin to selected modules; empty list = all.
-        allow = (user or {}).get("module_access") or []
-        if isinstance(allow, list) and allow:
-            return menu_id in allow or any(menu_id.startswith(f"{a}.") for a in allow)
+        # Same operational surface as the Super Admin, inside its own company —
+        # every present and future menu, with the global-exclusive surfaces
+        # carved out by `global_exclusive_guard`.
         return True
-    pm = await _role_perm_map(user.get("role") or "")
+    pm = await _role_perm_map(user.get("role") or "", company_id=(user or {}).get("company_id"))
     return bool(pm.get(menu_id, {}).get(action, False))
 
 
@@ -600,6 +646,35 @@ _BATCH_STAGE_PATH = re.compile(r"^/api/batches/([^/]+)/(candidates|attendance|as
 
 
 @app.middleware("http")
+async def global_exclusive_guard(request: Request, call_next):
+    """Platform-level administration stays with the Super Admin.
+
+    Blocks the UI, a hand-typed URL and a raw API call alike, so a Company Admin
+    can never create a company, mint another administrator or touch global
+    settings.
+    """
+    path = request.url.path
+    if not path.startswith("/api") or not tscope.is_global_exclusive(path, request.method):
+        return await call_next(request)
+    token = request.cookies.get("access_token")
+    if not token:
+        auth = request.headers.get("Authorization", "")
+        token = auth[7:] if auth.startswith("Bearer ") else None
+    if not token:
+        return await call_next(request)  # unauthenticated → endpoint's own 401
+    try:
+        payload = jwt.decode(token, jwt_secret(), algorithms=[JWT_ALG])
+        u = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "role": 1})
+    except Exception:  # noqa: BLE001
+        return await call_next(request)
+    if u and u.get("role") not in SUPER_ADMIN_ROLES:
+        from starlette.responses import JSONResponse
+        return JSONResponse(status_code=403, content={
+            "detail": "This is a Super Admin only action"})
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def company_isolation(request: Request, call_next):
     """Cross-company record access: logged in report mode, blocked in strict mode."""
     from tenancy import guard as _tguard
@@ -677,10 +752,14 @@ async def rbac_menus(_=Depends(require_role("admin"))):
 
 
 @api.get("/rbac/roles")
-async def rbac_roles(_=Depends(require_role("admin"))):
+async def rbac_roles(user=Depends(require_role("admin"))):
     await _ensure_system_roles()
-    roles = await db.roles.find({}, {"_id": 0}).sort("is_system", -1).to_list(200)
-    return roles
+    q: dict = {}
+    if is_company_admin(user):
+        # System roles + the custom roles this company created.
+        q = {"$or": [{"is_system": True}, {"company_id": user.get("company_id")}]}
+    roles = await db.roles.find(q, {"_id": 0}).sort("is_system", -1).to_list(200)
+    return [r for r in roles if not (is_company_admin(user) and r.get("key") in PROTECTED_ROLE_KEYS)]
 
 
 @api.post("/rbac/roles", status_code=201)
@@ -698,37 +777,39 @@ async def rbac_create_role(body: RoleIn, user=Depends(require_role("admin"))):
 
 
 @api.patch("/rbac/roles/{role_key}")
-async def rbac_rename_role(role_key: str, body: RoleIn, _=Depends(require_role("admin"))):
+async def rbac_rename_role(role_key: str, body: RoleIn, user=Depends(require_role("admin"))):
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     if not role:
         raise HTTPException(404, "Role not found")
     if role.get("protected"):
         raise HTTPException(400, "Admin role cannot be modified")
+    _assert_role_manageable(user, role)
     await db.roles.update_one({"key": role_key}, {"$set": {"label": body.label.strip()}})
     return {"ok": True}
 
 
 @api.delete("/rbac/roles/{role_key}", status_code=204)
-async def rbac_delete_role(role_key: str, _=Depends(require_role("admin"))):
+async def rbac_delete_role(role_key: str, user=Depends(require_role("admin"))):
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     if not role:
         raise HTTPException(404, "Role not found")
     if role.get("is_system"):
         raise HTTPException(400, "System roles cannot be deleted")
+    _assert_role_manageable(user, role)
     if await db.users.count_documents({"role": role_key}) > 0:
         raise HTTPException(400, "Cannot delete a role that is assigned to users")
     await db.roles.delete_one({"key": role_key})
-    await db.role_menu_permissions.delete_many({"role_key": role_key})
+    await db.role_menu_permissions.delete_many({"role_key": role_key, **_rbac_row_scope(user)})
     return Response(status_code=204)
 
 
 @api.get("/rbac/permissions/{role_key}")
-async def rbac_get_permissions(role_key: str, _=Depends(require_role("admin"))):
+async def rbac_get_permissions(role_key: str, user=Depends(require_role("admin"))):
     await _ensure_system_roles()
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     if not role:
         raise HTTPException(404, "Role not found")
-    pm = await _role_perm_map(role_key, cascade=False)
+    pm = await _role_perm_map(role_key, cascade=False, company_id=_own_company_id(user))
     rows = [{"menu_id": mid, **{("can_" + a): pm[mid][a] for a in PERMISSION_ACTIONS}} for mid in MENU_IDS]
     return {"role": role, "is_admin": role_key in ADMIN_ROLE_KEYS, "permissions": rows}
 
@@ -740,7 +821,9 @@ async def rbac_save_permissions(role_key: str, body: PermissionsSaveIn, user=Dep
         raise HTTPException(404, "Role not found")
     if role_key in ADMIN_ROLE_KEYS:
         raise HTTPException(400, "Admin always has full access and cannot be restricted")
-    before = await _role_perm_map(role_key, cascade=False)
+    _assert_role_manageable(user, role)
+    row_scope = _rbac_row_scope(user)
+    before = await _role_perm_map(role_key, cascade=False, company_id=_own_company_id(user))
     audit_changes = []
     now = datetime.now(timezone.utc).isoformat()
     for p in body.permissions:
@@ -752,8 +835,8 @@ async def rbac_save_permissions(role_key: str, body: PermissionsSaveIn, user=Dep
             if bool(oldvals.get(a)) != newvals[a]:
                 audit_changes.append({"menu_id": p.menu_id, "action": a, "old": bool(oldvals.get(a)), "new": newvals[a]})
         await db.role_menu_permissions.update_one(
-            {"role_key": role_key, "menu_id": p.menu_id},
-            {"$set": {"role_key": role_key, "menu_id": p.menu_id,
+            {"role_key": role_key, "menu_id": p.menu_id, **row_scope},
+            {"$set": {"role_key": role_key, "menu_id": p.menu_id, **row_scope,
                       **{("can_" + a): newvals[a] for a in PERMISSION_ACTIONS}, "updated_at": now}},
             upsert=True)
     if audit_changes:
@@ -772,7 +855,8 @@ async def rbac_reset_permissions(role_key: str, user=Depends(require_role("admin
         raise HTTPException(404, "Role not found")
     if role_key in ADMIN_ROLE_KEYS:
         raise HTTPException(400, "Admin role is always full access")
-    await db.role_menu_permissions.delete_many({"role_key": role_key})
+    _assert_role_manageable(user, role)
+    await db.role_menu_permissions.delete_many({"role_key": role_key, **_rbac_row_scope(user)})
     await db.permission_audit.insert_one({
         "id": str(uuid.uuid4()), "actor_id": user["id"],
         "actor_name": user.get("name") or user.get("email"),
@@ -783,8 +867,10 @@ async def rbac_reset_permissions(role_key: str, user=Depends(require_role("admin
 
 
 @api.get("/rbac/audit")
-async def rbac_audit(role_key: Optional[str] = None, _=Depends(require_role("admin"))):
+async def rbac_audit(role_key: Optional[str] = None, user=Depends(require_role("admin"))):
     q = {"role_key": role_key} if role_key else {}
+    if is_company_admin(user):
+        q["company_id"] = user.get("company_id")
     logs = await db.permission_audit.find(q, {"_id": 0}).sort("at", -1).to_list(300)
     return logs
 
@@ -794,25 +880,11 @@ async def my_permissions(user=Depends(get_current_user)):
     """Effective permissions for the logged-in user's role (drives sidebar + button gating)."""
     role = user.get("role") or ""
     if role in COMPANY_ADMIN_ROLES:
-        # Mirror check_menu_permission: a Company Admin has every action inside their
-        # company, limited to `module_access` when the Super Admin narrowed it.
-        allow = user.get("module_access") or []
-        full = {a: True for a in PERMISSION_ACTIONS}
-        none = {a: False for a in PERMISSION_ACTIONS}
-        pm = {}
-        for m in MENU_REGISTRY:
-            mid = m["id"]
-            granted = (
-                (not allow)
-                or mid in allow
-                or any(mid.startswith(f"{a}.") for a in allow)
-                # Workspace shells stay open — the pages inside them are still gated
-                # by their own menu ids, so narrowing by module keeps working.
-                or mid == "dashboard" or mid == "erp" or mid.startswith("erp.")
-            )
-            pm[mid] = dict(full if granted else none)
-        return {"role": role, "is_admin": False, "permissions": pm}
-    pm = await _role_perm_map(role)
+        # Identical operational surface to the Super Admin — including menus added
+        # in future releases — scoped to the admin's own company by the backend.
+        return {"role": role, "is_admin": True, "is_company_admin": True,
+                "permissions": {m["id"]: {a: True for a in PERMISSION_ACTIONS} for m in MENU_REGISTRY}}
+    pm = await _role_perm_map(role, company_id=user.get("company_id"))
     return {"role": role, "is_admin": role in ADMIN_ROLE_KEYS, "permissions": pm}
 
 
@@ -1251,6 +1323,17 @@ def _txn_scope_for_user(user: dict) -> dict:
         return {"partner_id": {"$in": all_pids}}
     if role == "viewer":
         return {"created_by": user["id"]}
+    if role == "company_admin":
+        # Full company-level access: every centre of the company plus the
+        # company's own centre-less records. Never another company's.
+        cid = user.get("company_id")
+        if not cid:
+            return {"_never_": True}
+        ors: List[dict] = [{"company_id": cid}]
+        centers = user.get("_associated_center_ids") or []
+        if centers:
+            ors.append({"center_id": {"$in": list(centers)}})
+        return {"$and": [{"$or": ors}]}
     # Every other role (hr, accountant, manager, center_manager, center_staff,
     # ops, trainer, mobilizer, project_manager, ...): strict center mapping.
     cids = user.get("assigned_center_ids") or []
@@ -1277,7 +1360,9 @@ def _scoped_center_ids(user: dict) -> Optional[List[str]]:
         cids = user.get("_associated_center_ids")
         if cids is not None:
             return list(cids)
-        return None  # Best-effort None; resolved by _enrich_user_with_associations elsewhere
+        # Not enriched yet (background jobs / legacy call sites): fail closed on a
+        # company-less admin, otherwise let the caller enrich and retry.
+        return [] if not user.get("company_id") else None
     if role == "partner":
         cids = user.get("_associated_center_ids")
         if cids is not None:
@@ -1659,7 +1744,10 @@ async def _enrich_user_with_associations(user: dict) -> dict:
         if user.get("_associated_center_ids") is None:
             cid = user.get("company_id")
             if cid:
-                centers = await db.centers.find({"company_id": cid}, {"_id": 0, "id": 1}).to_list(1000)
+                centers = await db.centers.find(
+                    {"$or": [{"company_id": cid}, {"mappings.company_id": cid}]},
+                    {"_id": 0, "id": 1},
+                ).to_list(5000)
                 user["_associated_center_ids"] = [c["id"] for c in centers]
             else:
                 user["_associated_center_ids"] = []
@@ -1759,6 +1847,47 @@ async def _store_idempotency(key: Optional[str], user_id: str, response: dict) -
 _ENTITY_FULL_ACCESS_ROLES = {"admin", "senior_manager"}
 
 
+def _own_company_id(user: dict) -> Optional[str]:
+    """The company a non-super user acts inside (None for the Super Admin)."""
+    return None if is_super_admin(user) else (user.get("company_id") or None)
+
+
+def _assert_same_company(user: dict, company_id: Optional[str]) -> None:
+    """A Company Admin may only touch records of its own company."""
+    if not is_company_admin(user):
+        return
+    mine = user.get("company_id")
+    if not mine:
+        raise HTTPException(403, "Your administrator account is not linked to a company yet")
+    if company_id and company_id != mine:
+        raise HTTPException(403, "This record belongs to another company")
+
+
+async def _company_entity_ids(company_id: Optional[str], etype: str):
+    """Companies / centers / partners / projects visible to one company."""
+    if not company_id:
+        return set()
+    if etype == "company":
+        return {company_id}
+    center_q = {"$or": [{"company_id": company_id}, {"mappings.company_id": company_id}]}
+    if etype == "center":
+        rows = await db.centers.find(center_q, {"_id": 0, "id": 1}).to_list(5000)
+        return {r["id"] for r in rows}
+    if etype not in ("partner", "project"):
+        return set()
+    field = "partner_id" if etype == "partner" else "project_id"
+    ids: set = set()
+    async for c in db.centers.find(center_q, {"_id": 0, field: 1, "mappings": 1}):
+        if c.get(field):
+            ids.add(c[field])
+        for m in (c.get("mappings") or []):
+            if m.get(field):
+                ids.add(m[field])
+    async for row in db[ENTITY_COLLECTION[etype]].find({"company_id": company_id}, {"_id": 0, "id": 1}):
+        ids.add(row["id"])
+    return ids
+
+
 async def _visible_entity_ids(user: dict, etype: str):
     """Return the set of entity IDs a given user is allowed to see for `etype`,
     or `None` when the user has unrestricted visibility.
@@ -1776,6 +1905,9 @@ async def _visible_entity_ids(user: dict, etype: str):
     role = user.get("role")
     if role in _ENTITY_FULL_ACCESS_ROLES:
         return None  # unrestricted
+
+    if role == "company_admin":
+        return await _company_entity_ids(user.get("company_id"), etype)
 
     # ---- Determine the user's center + partner footprint --------------------
     center_ids: set = set()
@@ -2752,9 +2884,17 @@ async def login_history(
     email: Optional[str] = None, user_id: Optional[str] = None, limit: int = 200,
     user=Depends(get_current_user),
 ):
-    """Admin/HR see all; other users see only their own login attempts."""
+    """Super Admin/HR see all, a Company Admin sees its own company, everyone else only themselves."""
     q: dict = {}
-    if user.get("role") not in ("admin", "hr"):
+    if is_company_admin(user):
+        own = [u["id"] async for u in db.users.find(
+            {"company_id": user.get("company_id")}, {"_id": 0, "id": 1})]
+        if user_id and user_id not in own:
+            raise HTTPException(403, "This user belongs to another company")
+        q["user_id"] = user_id if user_id else {"$in": own}
+        if email:
+            q["email"] = email.lower()
+    elif user.get("role") not in ("admin", "hr"):
         q["user_id"] = user["id"]
     else:
         if email:
@@ -2913,7 +3053,7 @@ async def list_users(
 
 
 @api.get("/users/payers")
-async def list_payers(_=Depends(get_current_user)):
+async def list_payers(user=Depends(get_current_user)):
     """Return the roster of users who can be selected as `paid_by` when
     releasing money against a Payment Request / Reimbursement final approval.
     Scoped to finance-adjacent roles: admin, hr, accountant, senior_manager,
@@ -2921,8 +3061,12 @@ async def list_payers(_=Depends(get_current_user)):
     approver (often an Accountant) can populate the dropdown without needing
     admin-list privileges."""
     PAYER_ROLES = ("admin", "hr", "accountant", "senior_manager", "manager", "center_manager")
+    query: dict = {"role": {"$in": list(PAYER_ROLES)}, "active": {"$ne": False}}
+    my_company = _own_company_id(user)
+    if my_company:
+        query["company_id"] = my_company
     docs = await db.users.find(
-        {"role": {"$in": list(PAYER_ROLES)}, "active": {"$ne": False}},
+        query,
         {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1},
     ).sort("name", 1).to_list(500)
     return docs
@@ -3552,6 +3696,17 @@ async def list_entities(etype: EntityType, q: Optional[str] = None, user=Depends
 async def create_entity(etype: EntityType, body: EntityIn, user=Depends(require_role("admin", "manager"))):
     col = ENTITY_COLLECTION[etype]
     doc = _entity_doc(body, etype)
+    # Automatic company mapping: a Company Admin's records always belong to its
+    # own company, whatever the payload says.
+    if is_company_admin(user):
+        if etype == "company":
+            raise HTTPException(403, "Only the Super Admin can create a company")
+        _assert_same_company(user, None)
+        doc["company_id"] = user["company_id"]
+        if etype == "center":
+            for m in (doc.get("mappings") or []):
+                _assert_same_company(user, m.get("company_id"))
+                m["company_id"] = user["company_id"]
     # Phase 89 — Center MUST be mapped to ≥1 complete Partner→Project→Company.
     if etype == "center":
         await _normalize_center_mappings(doc)
@@ -3590,6 +3745,10 @@ async def update_entity(etype: EntityType, eid: str, body: EntityIn, user=Depend
     existing = await db[col].find_one({"id": eid}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "Not found")
+    if is_company_admin(user):
+        if etype == "company":
+            raise HTTPException(403, "Only the Super Admin can manage companies")
+        _assert_same_company(user, existing.get("company_id"))
     update = body.model_dump()
     update.pop("linked_user_id", None)  # cannot be set from client
     update.pop("entity_uid", None)      # Unique ID is permanent — never changes
@@ -3628,10 +3787,15 @@ async def update_entity(etype: EntityType, eid: str, body: EntityIn, user=Depend
 
 
 @api.delete("/entities/{etype}/{eid}")
-async def delete_entity(etype: EntityType, eid: str, _=Depends(require_role("admin"))):
+async def delete_entity(etype: EntityType, eid: str, user=Depends(require_role("admin"))):
     col = ENTITY_COLLECTION[etype]
-    if not await db[col].find_one({"id": eid}, {"_id": 0, "id": 1}):
+    existing = await db[col].find_one({"id": eid}, {"_id": 0, "id": 1, "company_id": 1})
+    if not existing:
         raise HTTPException(404, "Not found")
+    if is_company_admin(user):
+        if etype == "company":
+            raise HTTPException(403, "Only the Super Admin can manage companies")
+        _assert_same_company(user, existing.get("company_id"))
     deps = await _entity_dependency_count(etype, eid)
     if deps:
         detail = ", ".join(f"{v} {k}" for k, v in deps.items())
@@ -9145,10 +9309,9 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 {"batch_id": rec["id"]}, {"$set": {"batch_status": "pending_payment"}},
             )
             # Notify accountants that a batch is ready for payment.
-            accs = await db.users.find({"role": "accountant"}, {"_id": 0, "id": 1}).to_list(200)
-            for _acc in accs:
+            for _acc_id in await _role_user_ids(["accountant"], user.get("company_id"), 200):
                 await _notify(
-                    _acc["id"],
+                    _acc_id,
                     f"Payroll {rec.get('month'):02d}/{rec.get('year')} approved — ₹{float(rec.get('net_payable') or 0):,.0f} ready for payment",
                     ntype="payroll_ready", ref_id=rec["id"], link="/payroll-batches",
                 )
@@ -11756,10 +11919,9 @@ async def submit_regularisation(body: RegularisationIn, user=Depends(get_current
                 if uid and uid != user["id"]:
                     notified.add(uid)
     if not notified:
-        admins = await db.users.find({"role": {"$in": ["admin", "hr"]}}, {"_id": 0, "id": 1}).to_list(50)
-        for a in admins:
-            if a["id"] != user["id"]:
-                notified.add(a["id"])
+        for aid in await _role_user_ids(["admin", "hr"], user.get("company_id"), 50):
+            if aid != user["id"]:
+                notified.add(aid)
     for uid in notified:
         await _notify(uid, f"New attendance regularisation request from {staff.get('name')} for {doc['date']}",
                       ntype="regularisation_pending", ref_id=doc["id"], link="/pending-approvals")
@@ -18970,8 +19132,20 @@ async def _notify(user_ids, message: str, ntype: str = "info", ref_id: Optional[
             pass
 
 
-async def _accountant_admin_user_ids() -> list:
-    docs = await db.users.find({"role": {"$in": ["admin", "accountant"]}}, {"_id": 0, "id": 1}).to_list(1000)
+async def _accountant_admin_user_ids(company_id: Optional[str] = None) -> list:
+    return await _role_user_ids(["admin", "accountant"], company_id)
+
+
+async def _role_user_ids(roles: List[str], company_id: Optional[str] = None, limit: int = 1000) -> list:
+    """User ids for a role broadcast, confined to one company when known.
+
+    The Super Admin always stays on the list so platform oversight is not lost.
+    """
+    q: dict = {"role": {"$in": list(roles)}}
+    if company_id:
+        q = {"$and": [q, {"$or": [{"company_id": company_id},
+                                  {"role": {"$in": list(SUPER_ADMIN_ROLES)}}]}]}
+    docs = await db.users.find(q, {"_id": 0, "id": 1}).to_list(limit)
     return [d["id"] for d in docs]
 
 
@@ -19249,10 +19423,9 @@ async def create_asset_transfer(body: AssetTransferIn, user=Depends(get_current_
     }
     await db.asset_transfers.insert_one(doc)
     # Notify admins
-    admins = await db.users.find({"role": "admin"}, {"_id": 0, "id": 1}).to_list(50)
-    for a in admins:
-        if a["id"] != user["id"]:
-            await _notify(a["id"], f"Asset transfer requested: {asset.get('name')}",
+    for aid in await _role_user_ids(["admin"], user.get("company_id"), 50):
+        if aid != user["id"]:
+            await _notify(aid, f"Asset transfer requested: {asset.get('name')}",
                           ntype="asset_transfer_pending", ref_id=doc["id"], link="/assets")
     doc.pop("_id", None)
     return doc
@@ -30513,6 +30686,21 @@ async def _startup_center_ops():
             {"role_key": row["role_key"], "menu_id": "batch.certification"},
             {"$setOnInsert": {**row, "menu_id": "batch.certification", "id": str(uuid.uuid4())}}, upsert=True)
 
+
+# ---------------------------------------------------------------------------
+# Automatic feature inheritance for the Company Admin.
+# Every operational role list that admits the Super Admin also admits the
+# Company Admin, whose data is confined to its own company by the scope helpers
+# above. A new module therefore needs no extra wiring, while global authority
+# (companies, administrators, platform settings) stays carved out by
+# `require_super_admin` / `global_exclusive_guard`.
+_NEVER_INHERIT = {"SUPER_ADMIN_ROLES", "COMPANY_ADMIN_ROLES", "_ENTITY_FULL_ACCESS_ROLES"}
+for _rl_name, _rl_val in list(globals().items()):
+    if (_rl_name.endswith("_ROLES") and _rl_name not in _NEVER_INHERIT
+            and isinstance(_rl_val, (set, frozenset, tuple, list))
+            and "admin" in _rl_val and "company_admin" not in _rl_val):
+        globals()[_rl_name] = (_rl_val | {"company_admin"} if isinstance(_rl_val, (set, frozenset))
+                               else type(_rl_val)([*_rl_val, "company_admin"]))
 
 app.include_router(_build_erp_router({
     "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,

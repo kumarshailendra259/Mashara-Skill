@@ -38,7 +38,7 @@ export default function Users() {
   const { t } = useLang();
   const { user: currentUser } = useAuth();
   const isAdmin = currentUser?.role === "admin" || currentUser?.role === "company_admin";
-  const isSuperAdmin = currentUser?.role === "admin";
+  const isSuperAdmin = ["admin", "super_admin"].includes(currentUser?.actual_role || currentUser?.role);
   const [users, setUsers] = useState([]);
   const [centers, setCenters] = useState([]);
   const [partners, setPartners] = useState([]);

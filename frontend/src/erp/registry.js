@@ -263,7 +263,7 @@ export const MODULES = [
     ],
     categories: [
       { key: "a-masters", label: "Masters", icon: Building2, items: [
-        { id: "a-companies", label: "Company Master", to: "/companies", icon: Building2, gm: "org", sm: "org.companies" },
+        { id: "a-companies", label: "Company Master", to: "/companies", icon: Building2, superOnly: true, gm: "org", sm: "org.companies" },
         { id: "a-partners", label: "Partner Master", to: "/partners", icon: Users, gm: "org", sm: "org.partners" },
         { id: "a-centers", label: "Center Master", to: "/centers", icon: MapPin, gm: "org", sm: "org.centers" },
         { id: "a-center-access", label: "Center Codes & Access", to: "/center-management", icon: MapPin, roles: R.anyAdmin, gm: "org", sm: "org.centers" },
@@ -274,7 +274,7 @@ export const MODULES = [
         { id: "a-ratings", label: "Partner Ratings & Associations", to: "/partner-associations", icon: Star, roles: R.adminManager, gm: "partnerships", sm: "partnerships.mapping" },
       ] },
       { key: "a-access", label: "Users & Access", icon: ShieldCheck, items: [
-        { id: "a-company-admins", label: "Company Admin Management", to: "/company-admin-management", icon: Building, roles: R.superAdmin, gm: "org", sm: "org.users" },
+        { id: "a-company-admins", label: "Company Admin Management", to: "/company-admin-management", icon: Building, superOnly: true, gm: "org", sm: "org.users" },
         { id: "a-users", label: "User Management & Center Mapping", to: "/users", icon: ShieldCheck, roles: R.anyAdmin, gm: "hr", sm: "org.users" },
         { id: "a-roles", label: "Roles & Permissions", to: "/menu-access-control", icon: ShieldCheck, roles: R.anyAdmin, gm: "org", sm: "org.roles" },
         { id: "a-workflows", label: "Approval Workflow Configuration", to: "/approval-workflows", icon: GitMerge, roles: R.hrOrAdmin, gm: "approvals", sm: "approvals.workflow" },
@@ -292,7 +292,7 @@ export const MODULES = [
       { key: "a-system", label: "System", icon: Settings2, items: [
         planned("a-fy", "Financial Year Settings", CalendarRange, "Use the Financial Year selector in the top bar today"),
         { id: "a-subscription", label: "Subscription & Billing", to: "/subscription", icon: CreditCard, roles: R.anyAdmin, gm: "subscription" },
-        { id: "a-tenants", label: "Tenant Companies", to: "/companies-admin", icon: Building, roles: R.superAdmin, gm: "subscription" },
+        { id: "a-tenants", label: "Tenant Companies", to: "/companies-admin", icon: Building, superOnly: true, gm: "subscription" },
         planned("a-backup", "Backup & System Settings", Database),
       ] },
     ],
@@ -309,8 +309,11 @@ export const HOME_QUICK = [
 export const dashboardPath = (key) => `/m/${key}`;
 
 // Same role / RBAC gates the old sidebar applied, now per item.
-export function canSeeItem(it, role, can) {
+// `superOnly` items are the global administrative surfaces (companies, company
+// admins, platform settings) — every other item is shared by both admins.
+export function canSeeItem(it, role, can, isSuperAdmin = false) {
   if (it.planned) return false;
+  if (it.superOnly && !isSuperAdmin) return false;
   if (it.roles && !it.roles.includes(role)) return false;
   if (it.deny && it.deny.includes(role)) return false;
   if (it.gm && !can(it.gm, "view")) return false;
@@ -319,10 +322,10 @@ export function canSeeItem(it, role, can) {
 }
 
 // Modules the user may open: the module switch is on AND at least one real screen is visible.
-export function visibleModules(role, can) {
+export function visibleModules(role, can, isSuperAdmin = false) {
   return MODULES.map((m) => {
     const categories = m.categories
-      .map((c) => ({ ...c, items: c.items.filter((it) => it.planned || canSeeItem(it, role, can)) }))
+      .map((c) => ({ ...c, items: c.items.filter((it) => it.planned || canSeeItem(it, role, can, isSuperAdmin)) }))
       .filter((c) => c.items.length > 0);
     const items = categories.flatMap((c) => c.items.filter((it) => !it.planned).map((it) => ({ ...it, category: c })));
     return { ...m, categories, items };

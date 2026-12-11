@@ -38,7 +38,7 @@ def _now() -> str:
 
 async def get_mode(db) -> str:
     doc = await db[SETTINGS].find_one({"id": "mode"}, {"_id": 0, "value": 1})
-    return (doc or {}).get("value") or "report"
+    return (doc or {}).get("value") or "strict"
 
 
 async def set_mode(db, mode: str, actor: dict) -> dict:

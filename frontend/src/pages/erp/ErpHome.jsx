@@ -6,7 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useErpNav, readLastModule, rememberModule } from "@/erp/useErpNav";
 import { HOME_QUICK, dashboardPath } from "@/erp/registry";
 
-const roleLabel = (role) => (role === "admin" ? "Super Admin" : (role || "").replace(/_/g, " "));
+const roleLabel = (role) => (role === "admin" || role === "super_admin" ? "Super Admin" : (role || "").replace(/_/g, " "));
 
 function ModuleCard({ m, stat, isLast, delay }) {
   const Icon = m.icon;
@@ -84,11 +84,13 @@ export default function ErpHome() {
         </div>
         <div className="flex flex-col items-start gap-1.5 text-xs">
           <span className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-3 py-1 font-semibold text-slate-700 capitalize" data-testid="erp-home-role">
-            Signed in as {roleLabel(user?.role)}
+            Signed in as {roleLabel(user?.actual_role || user?.role)}
           </span>
           {info && (
             <span className="text-slate-500 pl-1" data-testid="erp-home-scope">
-              {info.org_wide ? "Organisation-wide access" : "Data limited to the centers mapped to you"}
+              {info.org_wide ? "Organisation-wide access"
+                : user?.actual_role === "company_admin" ? "Every record of your company"
+                : "Data limited to the centers mapped to you"}
             </span>
           )}
         </div>

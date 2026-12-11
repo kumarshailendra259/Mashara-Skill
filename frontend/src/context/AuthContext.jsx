@@ -3,6 +3,17 @@ import { api, formatError } from "@/lib/api";
 
 const AuthContext = createContext(null);
 
+// A Company Admin runs the SAME dashboards, menus and screens as the Super
+// Admin — only its data scope differs — so every role gate in the UI sees it as
+// an admin. `actual_role` keeps the real identity for labels and for the few
+// Super-Admin-only surfaces (companies, company admins, platform settings).
+const SUPER = ["admin", "super_admin"];
+const withRoleAlias = (data) => {
+  if (!data || typeof data !== "object") return data;
+  const actual = data.role;
+  return { ...data, actual_role: actual, role: actual === "company_admin" ? "admin" : actual };
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null); // null = unknown, false = guest, object = user
   const [loading, setLoading] = useState(true);
@@ -36,7 +47,7 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(async () => {
     try {
       const { data } = await api.get("/auth/me");
-      setUser(data);
+      setUser(withRoleAlias(data));
       await hydrate();
     } catch {
       setUser(false);
@@ -54,7 +65,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     try {
       const { data } = await api.post("/auth/login", { email, password });
-      setUser(data);
+      setUser(withRoleAlias(data));
       // New login → force the company selector to show again (requirement 4b).
       try { sessionStorage.removeItem("companyChosen"); } catch { /* ignore */ }
       await hydrate();
@@ -70,7 +81,7 @@ export function AuthProvider({ children }) {
       try { sessionStorage.setItem("companyChosen", "1"); } catch { /* ignore */ }
       // Re-pull user + scope so role/centers reflect the newly active company.
       const { data } = await api.get("/auth/me");
-      setUser(data);
+      setUser(withRoleAlias(data));
       await hydrate();
       return { ok: true };
     } catch (e) {
@@ -91,7 +102,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (payload) => {
     try {
       const { data } = await api.post("/auth/register", payload);
-      setUser(data);
+      setUser(withRoleAlias(data));
       return { ok: true };
     } catch (e) {
       return { ok: false, error: formatError(e) };
@@ -107,12 +118,16 @@ export function AuthProvider({ children }) {
     setCompanies([]);
   }, []);
 
+  const isSuperAdmin = SUPER.includes(user?.actual_role);
+  const isCompanyAdmin = user?.actual_role === "company_admin";
+
   const value = useMemo(
     () => ({
-      user, loading, scope, companies, isSuperCompanies,
+      user, loading, scope, companies, isSuperCompanies, isSuperAdmin, isCompanyAdmin,
       login, register, logout, refresh, switchCompany, loadCompanies, startTrial,
     }),
-    [user, loading, scope, companies, isSuperCompanies, login, register, logout, refresh, switchCompany, loadCompanies, startTrial],
+    [user, loading, scope, companies, isSuperCompanies, isSuperAdmin, isCompanyAdmin,
+     login, register, logout, refresh, switchCompany, loadCompanies, startTrial],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

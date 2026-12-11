@@ -4,7 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 
 // Roles that may see investments / income / expense / profit-loss / milestones / TDS.
 // Must mirror FINANCE_VISIBLE_ROLES in backend/server.py.
-const FINANCE_VISIBLE_ROLES = ["admin", "partner", "senior_manager", "hr", "accountant"];
+const FINANCE_VISIBLE_ROLES = ["admin", "super_admin", "company_admin", "partner", "senior_manager", "hr", "accountant"];
 
 // Roles that DO see a dashboard at `/` (but a different, operational one — no financial data).
 // Used by App.js to route `/` to the right component.
@@ -22,8 +22,8 @@ const LANDING_FOR_ROLE = {
   center_manager:      "/",
 };
 
-export default function ProtectedRoute({ children, requireFinance = false, requireAdmin = false }) {
-  const { user, loading, companies, isSuperCompanies } = useAuth();
+export default function ProtectedRoute({ children, requireFinance = false, requireAdmin = false, requireSuper = false }) {
+  const { user, loading, companies, isSuperCompanies, isSuperAdmin, isCompanyAdmin } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
@@ -34,10 +34,16 @@ export default function ProtectedRoute({ children, requireFinance = false, requi
   }
   if (!user) return <Navigate to="/login" replace />;
   // Phase 72 — multi-company gate: non-super users pick a company after login.
+  // A Company Admin belongs to exactly one company and cannot switch, so it
+  // goes straight to the workspace.
   let chosen = false;
   try { chosen = sessionStorage.getItem("companyChosen") === "1"; } catch { chosen = false; }
-  if (!isSuperCompanies && !chosen && (companies?.length || 0) >= 1) {
+  if (!isSuperCompanies && !isSuperAdmin && !isCompanyAdmin && !chosen && (companies?.length || 0) >= 1) {
     return <Navigate to="/select-company" replace />;
+  }
+  // Global administration (companies, company admins, platform settings).
+  if (requireSuper && !isSuperAdmin) {
+    return <Navigate to="/" replace />;
   }
   if (requireAdmin && !["admin", "super_admin"].includes(user.role)) {
     return <Navigate to="/" replace />;

@@ -25,7 +25,6 @@ const blank = {
 export default function AdminsTab() {
   const [rows, setRows] = useState([]);
   const [companies, setCompanies] = useState([]);
-  const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [form, setForm] = useState(null);
@@ -36,14 +35,12 @@ export default function AdminsTab() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [a, c, m] = await Promise.all([
+      const [a, c] = await Promise.all([
         api.get("/company-admins"),
         api.get("/entities/company"),
-        api.get("/company-admins/modules"),
       ]);
       setRows(a.data || []);
       setCompanies(c.data || []);
-      setModules((m.data || []).filter((x) => !x.parent));
     } catch (e) { toast.error(formatError(e)); }
     finally { setLoading(false); }
   }, []);
@@ -102,11 +99,6 @@ export default function AdminsTab() {
     } catch (e) { toast.error(formatError(e)); }
   };
 
-  const toggleModule = (id) => setForm((f) => ({
-    ...f,
-    module_access: f.module_access.includes(id) ? f.module_access.filter((x) => x !== id) : [...f.module_access, id],
-  }));
-
   return (
     <div className="space-y-4" data-testid="company-admins-tab">
       <div className="flex flex-wrap items-center gap-2">
@@ -125,7 +117,7 @@ export default function AdminsTab() {
         <table className="w-full text-xs" data-testid="ca-table">
           <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
             <tr>
-              {["Admin ID", "Name & Email", "Company", "Designation", "Status", "Modules", "Last login", "Actions"].map((h) => (
+              {["Admin ID", "Name & Email", "Company", "Designation", "Status", "Access", "Last login", "Actions"].map((h) => (
                 <th key={h} className="px-3 py-2 text-left font-bold">{h}</th>
               ))}
             </tr>
@@ -148,7 +140,7 @@ export default function AdminsTab() {
                   <span className={`border px-1.5 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[r.status] || STATUS_STYLE.inactive}`}>{r.status}</span>
                   {!r.password_set && <span className="ml-1 border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">invite pending</span>}
                 </td>
-                <td className="px-3 py-2 text-[11px]">{(r.module_access || []).length ? r.module_access.join(", ") : "all modules"}</td>
+                <td className="px-3 py-2 text-[11px]">Full company access</td>
                 <td className="px-3 py-2 text-[11px]">{dt(r.last_login_at)}</td>
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1">
@@ -237,15 +229,10 @@ export default function AdminsTab() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="sm:col-span-2">
-                <Label className="overline">Module access <span className="normal-case text-slate-400">(none selected = every module of their company)</span></Label>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {modules.map((m) => (
-                    <button key={m.id} type="button" onClick={() => toggleModule(m.id)}
-                      className={`border px-2 py-1 text-[11px] font-semibold ${form.module_access.includes(m.id) ? "border-[var(--brand)] bg-blue-50 text-[var(--brand)]" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"}`}
-                      data-testid={`ca-module-${m.id}`}>{m.label}</button>
-                  ))}
-                </div>
+              <div className="sm:col-span-2 border border-blue-200 bg-blue-50/60 px-3 py-2 text-[11px] text-slate-700" data-testid="ca-access-note">
+                <b>Access:</b> a Company Admin gets the same dashboards, menus, modules and
+                features as you — every record of <b>their company only</b>. Creating companies,
+                other administrators and platform settings stay with the Super Admin.
               </div>
             </div>
           )}

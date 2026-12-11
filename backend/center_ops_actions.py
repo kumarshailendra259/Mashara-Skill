@@ -19,8 +19,8 @@ FILE_KINDS = {"certificate": ("certification", "certificate_file", "Certificate"
               "joining_letter": ("placement", "joining_letter_file", "Joining letter")}
 FILE_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 MAX_FILE = 5 * 1024 * 1024
-VERIFY_ROLES = {"admin", "manager", "senior_manager", "hr"}
-RULE_ROLES = {"admin", "manager", "senior_manager"}
+VERIFY_ROLES = {"admin", "company_admin", "manager", "senior_manager", "hr"}
+RULE_ROLES = {"admin", "company_admin", "manager", "senior_manager"}
 RESULTS = {"passed", "failed", "absent"}
 VERIFY_MODES = {"phone", "visit", "document", "employer"}
 ALL_LOCKS = {"basic_locked": True, "attendance_locked": True, "assessment_locked": True, "placement_locked": True}

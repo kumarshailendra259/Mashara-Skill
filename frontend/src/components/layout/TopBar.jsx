@@ -8,7 +8,7 @@ import CompanySwitcher from "@/components/CompanySwitcher";
 import FYSwitcher from "@/components/FYSwitcher";
 import { dashboardPath } from "@/erp/registry";
 
-const roleLabel = (role) => (role === "admin" ? "Super Admin" : (role || "").replace(/_/g, " "));
+const roleLabel = (role) => (role === "admin" || role === "super_admin" ? "Super Admin" : (role || "").replace(/_/g, " "));
 
 export default function TopBar({
   module, modules, user, lang, switchLang, pending, notifs, onNotifClick, onMarkAllRead, onOpenSearch, onOpenMenu, onLogout,
@@ -141,7 +141,7 @@ export default function TopBar({
             <span className="w-7 h-7 rounded-full bg-white text-slate-800 text-[12px] font-bold flex items-center justify-center shrink-0">{initial}</span>
             <span className="hidden md:block text-left leading-tight min-w-0">
               <span className="block truncate max-w-[130px] text-[12.5px]">{user?.name || user?.email}</span>
-              <span className="block text-[10px] font-medium opacity-80 capitalize">{roleLabel(user?.role)}</span>
+              <span className="block text-[10px] font-medium opacity-80 capitalize">{roleLabel(user?.actual_role || user?.role)}</span>
             </span>
             <ChevronDown size={13} className="hidden md:block opacity-80" />
           </button>
@@ -149,7 +149,7 @@ export default function TopBar({
         <DropdownMenuContent align="end" className="rounded-xl w-56">
           <DropdownMenuLabel className="text-xs">
             <div className="font-medium truncate" data-testid="user-menu-email">{user?.email}</div>
-            <div className="text-[var(--muted)] overline mt-1" data-testid="user-menu-role">{roleLabel(user?.role)}</div>
+            <div className="text-[var(--muted)] overline mt-1" data-testid="user-menu-role">{roleLabel(user?.actual_role || user?.role)}</div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => nav("/me/profile")} className="gap-2 cursor-pointer" data-testid="user-menu-profile"><UserCog size={14} /> My Profile</DropdownMenuItem>

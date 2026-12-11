@@ -42,7 +42,7 @@ function Kpi({ label, value, tone = "slate", testid }) {
 
 export default function CenterManagement() {
   const { user, companies, isSuperCompanies } = useAuth();
-  const isSuperAdmin = user?.role === "admin";
+  const isSuperAdmin = ["admin", "super_admin"].includes(user?.actual_role || user?.role);
 
   const [companyId, setCompanyId] = useState("");
   const [centers, setCenters] = useState([]);
