@@ -39,7 +39,8 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 
 export default function SubscriptionBilling() {
   const { user, refresh } = useAuth();
-  const isAdmin = user?.role === "admin";
+  // Platform pricing, coupons and the global order book stay with the Super Admin.
+  const isAdmin = ["admin", "super_admin"].includes(user?.actual_role || user?.role);
 
   const [pricing, setPricing]   = useState({ license_pricing: [], features: [], addons: [], gst_rate_pct: 18 });
   const [hrmsQty, setHrmsQty]   = useState(20);

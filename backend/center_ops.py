@@ -45,8 +45,10 @@ BATCH_FIELDS = {"_id": 0, "id": 1, "name": 1, "sdms_batch_id": 1, "project_id": 
 
 
 def is_role(user: dict, roles) -> bool:
+    """Role membership. The Super Admin and the Company Admin (confined to its
+    own company by the centre scope) are admitted wherever `admin` is."""
     role = user.get("role")
-    return role in roles or (role == "super_admin" and "admin" in roles)
+    return role in roles or (role in ("super_admin", "company_admin") and "admin" in roles)
 
 
 def today_ist() -> str:

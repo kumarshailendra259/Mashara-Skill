@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { api, formatError } from "@/lib/api";
 import { useErpNav } from "@/erp/useErpNav";
+import { useAuth } from "@/context/AuthContext";
 import FYSwitcher from "@/components/FYSwitcher";
 import { useFY } from "@/context/FYContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -37,6 +38,7 @@ function FilterSelect({ name, value, options, onChange }) {
 }
 
 function DashboardBody({ module }) {
+  const { user } = useAuth();
   const nav = useNavigate();
   const { fy } = useFY();
   const storeKey = `erp_filters_${module.key}`;
@@ -103,7 +105,9 @@ function DashboardBody({ module }) {
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 truncate" data-testid="module-dashboard-title">{module.label} Dashboard</h1>
             <p className="text-xs text-slate-500 truncate" data-testid="module-dashboard-scope">
-              {data ? (data.scope.org_wide ? "Organisation-wide view" : `Showing ${data.scope.centers} center${data.scope.centers === 1 ? "" : "s"} mapped to you`) : module.tagline}
+              {data ? (data.scope.org_wide ? "Organisation-wide view"
+                : user?.actual_role === "company_admin" ? `Your company · ${data.scope.centers} centre${data.scope.centers === 1 ? "" : "s"}`
+                : `Showing ${data.scope.centers} center${data.scope.centers === 1 ? "" : "s"} mapped to you`) : module.tagline}
             </p>
           </div>
         </div>

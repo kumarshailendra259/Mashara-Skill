@@ -560,3 +560,12 @@ email opens the production site. Preview keeps its own host so test invites stil
 the preview database.
 Verified: from .emergent.host → finance.masharaskills.com, from the custom domain → same,
 from preview → preview, with no Origin header → canonical.
+
+## 11 Dec 2026 — Unified Super Admin / Company Admin (hardening pass)
+- Company Admin now opens every Center Management page (role-perm map + `center_ops.is_role` treat it as admin-level inside its company).
+- Added central read filter `_company_read_filter`/`_apply_company_read`; applied to batches, payments, quotations, work orders, vendors, offer letters, payment vouchers, entity mappings (+options/audit), stock, assets, asset transfers, employee transfers, approval chains, bank transactions, income filters.
+- Approvals: company-level bypass with company post-filter and per-record company check in `_user_can_act_on_request`.
+- `PATCH /auth/users/{id}`: a Company Admin can no longer edit any administrator account.
+- Payroll role set + transaction auto-approve/edit/delete admin paths include `company_admin`.
+- UI: subscription admin calls and "centers mapped to you" wording gated for Company Admin.
+- Tests: unified_admin 47/47, supplement 21/21, attendance security 2/2. Audit report at `memory/UNIFIED_ADMIN_AUDIT.md`.

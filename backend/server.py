@@ -463,7 +463,9 @@ async def _role_perm_map(role_key: str, cascade: bool = True, company_id: Option
     company row wins inside that company, so one tenant's role matrix can never
     change another tenant's.
     """
-    if role_key in ADMIN_ROLE_KEYS:
+    if role_key in ADMIN_ROLE_KEYS or role_key in COMPANY_ADMIN_ROLES:
+        # A Company Admin carries the same menu matrix as the Super Admin; the
+        # platform-only surfaces are carved out by `global_exclusive_guard`.
         return {mid: {a: True for a in PERMISSION_ACTIONS} for mid in MENU_IDS}
     role = await db.roles.find_one({"key": role_key}, {"_id": 0})
     is_system = bool(role and role.get("is_system"))
@@ -1788,7 +1790,7 @@ async def _enrich_user_with_associations(user: dict) -> dict:
 
 
 def _can_auto_approve(user: dict) -> bool:
-    return user.get("role") == "admin"
+    return user.get("role") in ("admin", "super_admin", "company_admin")
 
 
 # ---------------------------------------------------------------------------
@@ -1850,6 +1852,33 @@ _ENTITY_FULL_ACCESS_ROLES = {"admin", "senior_manager"}
 def _own_company_id(user: dict) -> Optional[str]:
     """The company a non-super user acts inside (None for the Super Admin)."""
     return None if is_super_admin(user) else (user.get("company_id") or None)
+
+
+def _company_read_filter(user: dict, center_field: str = "center_id") -> Optional[dict]:
+    """Read filter for a Company Admin — its own company's records only.
+
+    A record belongs to the company when it carries the company_id or sits at
+    one of the company's centres. Returns None for every other role, whose own
+    scoping already applies.
+    """
+    if not is_company_admin(user):
+        return None
+    cid = user.get("company_id")
+    if not cid:
+        return {"_never_": True}
+    ors: List[dict] = [{"company_id": cid}]
+    centers = user.get("_associated_center_ids") or []
+    if centers:
+        ors.append({center_field: {"$in": list(centers)}})
+    return {"$or": ors}
+
+
+def _apply_company_read(query: dict, user: dict, center_field: str = "center_id") -> dict:
+    """Merge the company read filter into a Mongo query (mutates + returns)."""
+    f = _company_read_filter(user, center_field)
+    if f:
+        query.setdefault("$and", []).append(f)
+    return query
 
 
 def _assert_same_company(user: dict, company_id: Optional[str]) -> None:
@@ -3089,8 +3118,8 @@ async def update_user(uid: str, body: UserUpdateIn, current=Depends(require_role
         # and cannot demote a Super Admin.
         if update.get("role") in ("admin", "super_admin", "company_admin"):
             raise HTTPException(403, "Cannot assign privileged role")
-        if existing.get("role") in ("admin", "super_admin"):
-            raise HTTPException(403, "Cannot edit a Super Admin")
+        if existing.get("role") in ("admin", "super_admin", "company_admin"):
+            raise HTTPException(403, "Only the Super Admin can manage administrator accounts")
     # Normalise `super_admin` → `admin` (internal canonical) if passed.
     if update.get("role") == "super_admin":
         update["role"] = "admin"
@@ -3808,11 +3837,13 @@ async def delete_entity(etype: EntityType, eid: str, user=Depends(require_role("
 
 @api.get("/entity-mapping-options")
 async def entity_relationship_options(partner_id: Optional[str] = None, project_id: Optional[str] = None,
-                                       _=Depends(require_role("admin", "manager", "senior_manager"))):
+                                       user=Depends(require_role("admin", "manager", "senior_manager"))):
     """Cascading options for Center mapping, derived from the existing center-mapping graph.
     If no mappings exist yet for the chosen partner, all active entities are allowed."""
-    all_projects = await db.projects.find({}, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1}).sort("name", 1).to_list(2000)
-    all_companies = await db.companies.find({}, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1, "company_code": 1}).sort("name", 1).to_list(2000)
+    pq = {"company_id": user["company_id"]} if is_company_admin(user) else {}
+    cq = {"id": user["company_id"]} if is_company_admin(user) else {}
+    all_projects = await db.projects.find(pq, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1}).sort("name", 1).to_list(2000)
+    all_companies = await db.companies.find(cq, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1, "company_code": 1}).sort("name", 1).to_list(2000)
     if not partner_id:
         return {"projects": all_projects, "companies": all_companies}
     # Projects/Companies historically mapped WITH this partner (same mapping row), via $unwind.
@@ -4073,6 +4104,7 @@ async def entity_mappings(q: Optional[str] = None, partner_id: Optional[str] = N
     if partner_id: query["$or"] = [{"partner_id": partner_id}, {"mappings.partner_id": partner_id}]
     if project_id: query.setdefault("$and", []).append({"$or": [{"project_id": project_id}, {"mappings.project_id": project_id}]})
     if company_id: query.setdefault("$and", []).append({"$or": [{"company_id": company_id}, {"mappings.company_id": company_id}]})
+    _apply_company_read(query, user, "id")
     centers = await db.centers.find(query, {"_id": 0}).sort("created_at", -1).to_list(3000)
     pmap = {p["id"]: p for p in await db.partners.find({}, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1}).to_list(3000)}
     prmap = {p["id"]: p for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1, "entity_uid": 1}).to_list(3000)}
@@ -4108,8 +4140,9 @@ async def entity_mappings(q: Optional[str] = None, partner_id: Optional[str] = N
 
 
 @api.get("/entity-mappings/audit")
-async def entity_mappings_audit(center_id: Optional[str] = None, _=Depends(require_role("admin", "manager"))):
+async def entity_mappings_audit(center_id: Optional[str] = None, user=Depends(require_role("admin", "manager"))):
     query = {"center_id": center_id} if center_id else {}
+    _apply_company_read(query, user)
     logs = await db.entity_mapping_audit.find(query, {"_id": 0}).sort("at", -1).to_list(500)
     return logs
 
@@ -4691,7 +4724,7 @@ async def update_transaction(tid: str, body: TransactionIn, user=Depends(get_cur
     if not existing:
         raise HTTPException(404, "Not found")
     role = user.get("role")
-    is_admin = role == "admin"
+    is_admin = role in ("admin", "super_admin", "company_admin")
     is_owner = existing.get("created_by") == user["id"]
     # Admin can edit any. Non-admin creator (with editor role) can edit own entry;
     # if it was approved, editing resets status back to pending.
@@ -7496,9 +7529,10 @@ async def resend_offer_letter(sid: str, user=Depends(require_role("admin", "hr")
 @api.get("/offer-letters", response_model=List[dict])
 async def list_offer_letters(
     staff_id: Optional[str] = None,
-    _=Depends(require_role("admin", "hr", "manager")),
+    user=Depends(require_role("admin", "hr", "manager")),
 ):
     q: dict = {}
+    _apply_company_read(q, user)
     if staff_id:
         q["staff_id"] = staff_id
     docs = await db.offer_letters.find(q, {"_id": 0}).sort("generated_at", -1).to_list(500)
@@ -8547,9 +8581,13 @@ async def _current_step(request_doc: dict) -> Optional[dict]:
 
 
 async def _user_can_act_on_request(user: dict, request_doc: dict) -> bool:
-    # Admin bypass: admin can always act on any pending step
-    if user.get("role") == "admin":
+    # Admin bypass: the Super Admin can act on any pending step; a Company Admin
+    # on any step inside its own company.
+    if user.get("role") in ("admin", "super_admin"):
         return True
+    if is_company_admin(user):
+        return (request_doc.get("company_id") == user.get("company_id")
+                or request_doc.get("center_id") in set(user.get("_associated_center_ids") or []))
     step = await _current_step(request_doc)
     if not step:
         return False
@@ -8665,8 +8703,13 @@ async def _validate_chain_steps(steps: list) -> None:
 
 
 @api.get("/approval-chains", response_model=List[ApprovalChainOut])
-async def list_approval_chains(_=Depends(get_current_user)):
-    docs = await db.approval_chains.find({}, {"_id": 0}).sort([("type", 1), ("created_at", 1)]).to_list(200)
+async def list_approval_chains(user=Depends(get_current_user)):
+    q: dict = {}
+    if is_company_admin(user):
+        # Own company's chains plus the global default fallback.
+        q = {"$or": [{"company_id": user.get("company_id")},
+                     {"center_ids": {"$in": list(user.get("_associated_center_ids") or [])}}]}
+    docs = await db.approval_chains.find(q, {"_id": 0}).sort([("type", 1), ("created_at", 1)]).to_list(200)
     return docs
 
 
@@ -9495,7 +9538,7 @@ async def list_pending_approvals(user=Depends(get_current_user)):
     checks in-memory. Also fetches all approval-type collections in PARALLEL via
     asyncio.gather.
     """
-    is_admin = user.get("role") == "admin"
+    is_admin = user.get("role") in ("admin", "super_admin") or is_company_admin(user)
     user_id = user["id"]
     user_role = user.get("role")
     user_center_ids = set(user.get("assigned_center_ids") or [])
@@ -9743,6 +9786,10 @@ async def list_pending_approvals(user=Depends(get_current_user)):
 
     # Sort newest first
     out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    if is_company_admin(user):
+        # A Company Admin approves everything of its own company — and nothing else.
+        cid, centers = user.get("company_id"), set(user.get("_associated_center_ids") or [])
+        out = [r for r in out if r.get("company_id") == cid or r.get("center_id") in centers]
     return out
 
 
@@ -10819,7 +10866,7 @@ async def list_payroll(
     # Payroll rows are salary-sensitive: only admin/hr/accountant/senior_manager/manager
     # /center_manager/center_staff can see the payroll roster. Staff (or any other role)
     # must use `/payroll/my` which scopes to their own linked staff record.
-    if user.get("role") not in ("admin", "hr", "accountant", "senior_manager", "manager", "center_manager", "center_staff"):
+    if user.get("role") not in ("admin", "hr", "accountant", "senior_manager", "manager", "center_manager", "center_staff", "company_admin"):
         raise HTTPException(403, "Only HR / Accounts / Admin can view the full payroll list. Use /payroll/my for your own salary.")
     query: dict = {}
     # Phase 65 — center-based scoping. Payroll rows carry the staff_id, so we
@@ -12054,6 +12101,11 @@ def _vendor_scope_visible(user: dict, vendor: dict) -> bool:
       - vendors that have at least one center overlap, OR
       - legacy vendors with empty center_ids (backwards compat — old vendors were global)."""
     role = user.get("role")
+    if role == "company_admin":
+        # Own company's vendors: stamped with the company, or at one of its centres.
+        if vendor.get("company_id") == user.get("company_id"):
+            return True
+        return bool(set(vendor.get("center_ids") or []) & set(user.get("_associated_center_ids") or []))
     if role in ("admin", "hr", "manager", "senior_manager", "accountant"):
         return True
     vendor_centers = set(vendor.get("center_ids") or [])
@@ -12450,6 +12502,7 @@ async def _quotation_query(user: dict, status_filter: Optional[str] = None,
         blank = {"$in": [None, ""]}
         q = {"$and": [q, {"$or": [{"financial_year": blank}, {"work_order_id": blank},
                                   {"vendor_id": blank}, {"remarks": blank}]}]}
+    _apply_company_read(q, user)
     return q
 
 
@@ -12566,7 +12619,7 @@ async def delete_quotation(qid: str, user=Depends(get_current_user)):
         raise HTTPException(404, "Not found")
     role = user.get("role")
     is_owner = q.get("created_by") == user["id"]
-    if not (role == "admin" or (is_owner and q.get("status") == "pending")):
+    if not (role in ("admin", "super_admin", "company_admin") or (is_owner and q.get("status") == "pending")):
         raise HTTPException(403, "Cannot delete this quotation")
     if q.get("status") == "paid":
         raise HTTPException(400, "Cannot delete a quotation with a linked payment — undo the payment first")
@@ -12970,6 +13023,7 @@ async def list_payments(
     user=Depends(get_current_user),
 ):
     q: dict = {}
+    _apply_company_read(q, user)
     if status_filter:
         q["status"] = status_filter
     if center_id:
@@ -14471,6 +14525,7 @@ async def list_stock(
     The earliest occurrence per name is marked is_duplicate=False ("First").
     """
     q: dict = {}
+    _apply_company_read(q, user)
     if center_id:
         q["center_id"] = center_id
     # Center-manager / center-staff scoping
@@ -14975,6 +15030,7 @@ class ReceivePaymentIn(BaseModel):
 async def list_batches(project_id: Optional[str] = None, center_id: Optional[str] = None,
                        user=Depends(require_role("admin", "manager", "senior_manager", "hr", "accountant", "partner", "center_manager", "center_staff"))):
     q: dict = {}
+    _apply_company_read(q, user)
     if project_id:
         q["project_id"] = project_id
     if center_id:
@@ -16427,11 +16483,12 @@ async def _enrich_work_order(doc: dict) -> dict:
 
 
 def _wo_center_filter(user: dict, q: dict) -> dict:
-    """Restrict a WO query to the caller's assigned centres when center_manager."""
+    """Restrict a WO query to the caller's centres (center_manager) or company
+    (Company Admin)."""
     if user.get("role") == "center_manager":
         assigned = user.get("assigned_center_ids") or ["__none__"]
         q["center_id"] = {"$in": assigned}
-    return q
+    return _apply_company_read(q, user)
 
 
 @api.post("/work-orders", response_model=WorkOrderOut, status_code=201)
@@ -19182,8 +19239,9 @@ async def mark_read(nid: str, user=Depends(get_current_user)):
 async def my_tasks(user=Depends(get_current_user)):
     role = user.get("role")
     counts = {"txn_pending": 0, "reimb_l1": 0, "reimb_accountant": 0, "reimb_pay": 0, "payroll_pay": 0, "pending_approvals": 0}
-    if role == "admin":
-        counts["txn_pending"] = await db.transactions.count_documents({"status": "pending"})
+    if role in ("admin", "super_admin", "company_admin"):
+        counts["txn_pending"] = await db.transactions.count_documents(
+            {**_txn_scope_for_user(user), "status": "pending"})
     my_staff = await _staff_for_user(user["id"])
     if my_staff:
         counts["reimb_l1"] = await db.reimbursements.count_documents({"l1_approver_id": my_staff["id"], "status": "submitted"})
@@ -19340,6 +19398,7 @@ async def list_assets(
     user=Depends(get_current_user),
 ):
     q: dict = {}
+    _apply_company_read(q, user)
     role = user.get("role")
     if role in ("center_manager", "center_staff", "center_partner"):
         cids = user.get("assigned_center_ids") or []
@@ -19434,6 +19493,7 @@ async def create_asset_transfer(body: AssetTransferIn, user=Depends(get_current_
 @api.get("/asset-transfers")
 async def list_asset_transfers(status: Optional[str] = None, user=Depends(get_current_user)):
     q: dict = {}
+    _apply_company_read(q, user, "from_center_id")
     role = user.get("role")
     if role in ("center_manager", "center_staff", "center_partner"):
         cids = user.get("assigned_center_ids") or []
@@ -19524,6 +19584,7 @@ async def create_employee_transfer(body: EmployeeTransferIn, user=Depends(get_cu
 @api.get("/employee-transfers")
 async def list_employee_transfers(status: Optional[str] = None, user=Depends(get_current_user)):
     q: dict = {}
+    _apply_company_read(q, user, "from_center_id")
     role = user.get("role")
     if role in ("center_manager", "center_staff", "center_partner"):
         cids = user.get("assigned_center_ids") or []
@@ -20566,7 +20627,7 @@ async def cancel_advance_request(aid: str, user=Depends(get_current_user)):
     row = await db.advance_requests.find_one({"id": aid}, {"_id": 0})
     if not row:
         raise HTTPException(404, "Not found")
-    is_admin = user.get("role") == "admin"
+    is_admin = user.get("role") in ("admin", "super_admin", "company_admin")
     if row.get("created_by") != user["id"] and not is_admin:
         raise HTTPException(403, "Only the requester or admin can cancel")
     if row.get("status") in ("released", "adjusting", "settled") and not is_admin:
@@ -20785,6 +20846,7 @@ async def list_payment_vouchers(
 ):
     """Admin/Finance list of all generated payment vouchers with search on voucher_no or vendor."""
     query: dict = {}
+    _apply_company_read(query, user)
     if q:
         rx = {"$regex": q.strip(), "$options": "i"}
         query["$or"] = [{"voucher_no": rx}, {"vendor_name": rx}, {"qrn": rx}]
@@ -21000,6 +21062,7 @@ async def list_bank_transactions(
     user=Depends(require_role(*BANK_ACCESS_ROLES)),
 ):
     query: dict = {}
+    _apply_company_read(query, user)
     if account_id:
         query["account_id"] = account_id
     if source:

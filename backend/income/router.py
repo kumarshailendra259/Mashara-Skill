@@ -800,8 +800,11 @@ def build(d: dict):
         wq = await core.visible_wo_query(user)
         wos = await db.work_orders.find(wq, {"_id": 0, "id": 1, "wo_number": 1, "fy": 1,
                                              "center_id": 1, "project_id": 1}).to_list(3000)
-        projects = await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
-        companies = await db.companies.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+        own = user.get("company_id") if user.get("role") == "company_admin" else None
+        projects = await db.projects.find({"company_id": own} if own else {},
+                                          {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+        companies = await db.companies.find({"id": own} if own else {},
+                                            {"_id": 0, "id": 1, "name": 1}).to_list(1000)
         banks = await db.bank_accounts.find({}, {"_id": 0, "id": 1, "account_name": 1,
                                                  "bank_name": 1, "account_no": 1}).to_list(200)
         return {"centers": centers, "work_orders": wos, "projects": projects,
