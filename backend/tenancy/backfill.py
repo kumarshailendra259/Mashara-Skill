@@ -111,7 +111,25 @@ async def apply(db, actor: dict, collections: Optional[List[str]] = None) -> dic
 
 async def review_queue(db, status: str = "pending", limit: int = 200) -> List[dict]:
     q = {} if status == "all" else {"status": status}
-    return await db[REVIEW].find(q, {"_id": 0}).sort("queued_at", -1).to_list(limit)
+    rows = await db[REVIEW].find(q, {"_id": 0}).sort("queued_at", -1).to_list(5000)
+    if status == "pending":
+        # Auto-close items whose record has since been mapped (by a later apply or manually).
+        fresh: List[dict] = []
+        stale: List[str] = []
+        for r in rows:
+            doc = await db[r["collection"]].find_one({"id": r["record_id"]}, {"_id": 0, "company_id": 1})
+            if not doc:
+                stale.append(r["id"])
+            elif doc.get("company_id"):
+                stale.append(r["id"])
+            else:
+                fresh.append(r)
+        if stale:
+            await db[REVIEW].update_many({"id": {"$in": stale}}, {"$set": {
+                "status": "auto_closed", "resolved_at": _now(),
+            }})
+        rows = fresh
+    return rows[:limit]
 
 
 async def resolve_review(db, review_id: str, company_id: str, actor: dict) -> dict:

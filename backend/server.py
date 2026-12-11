@@ -792,8 +792,28 @@ async def rbac_audit(role_key: Optional[str] = None, _=Depends(require_role("adm
 @api.get("/auth/me/permissions")
 async def my_permissions(user=Depends(get_current_user)):
     """Effective permissions for the logged-in user's role (drives sidebar + button gating)."""
-    pm = await _role_perm_map(user.get("role") or "")
-    return {"role": user.get("role"), "is_admin": user.get("role") in ADMIN_ROLE_KEYS, "permissions": pm}
+    role = user.get("role") or ""
+    if role in COMPANY_ADMIN_ROLES:
+        # Mirror check_menu_permission: a Company Admin has every action inside their
+        # company, limited to `module_access` when the Super Admin narrowed it.
+        allow = user.get("module_access") or []
+        full = {a: True for a in PERMISSION_ACTIONS}
+        none = {a: False for a in PERMISSION_ACTIONS}
+        pm = {}
+        for m in MENU_REGISTRY:
+            mid = m["id"]
+            granted = (
+                (not allow)
+                or mid in allow
+                or any(mid.startswith(f"{a}.") for a in allow)
+                # Workspace shells stay open — the pages inside them are still gated
+                # by their own menu ids, so narrowing by module keeps working.
+                or mid == "dashboard" or mid == "erp" or mid.startswith("erp.")
+            )
+            pm[mid] = dict(full if granted else none)
+        return {"role": role, "is_admin": False, "permissions": pm}
+    pm = await _role_perm_map(role)
+    return {"role": role, "is_admin": role in ADMIN_ROLE_KEYS, "permissions": pm}
 
 
 

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ShieldCheck, Building2, Network } from "lucide-react";
 import Seo from "@/components/Seo";
+import { useAuth } from "@/context/AuthContext";
 import AdminsTab from "@/pages/compadmin/AdminsTab";
 import MappingTab from "@/pages/compadmin/MappingTab";
 import IsolationTab from "@/pages/compadmin/IsolationTab";
@@ -12,8 +13,20 @@ const TABS = [
 ];
 
 export default function CompanyAdminManagement() {
+  const { user } = useAuth();
   const [tab, setTab] = useState("admins");
   const Active = (TABS.find((t) => t.key === tab) || TABS[0]).Comp;
+
+  if (user && !["admin", "super_admin"].includes(user.role)) {
+    return (
+      <div className="mx-auto max-w-xl border border-red-300 bg-red-50 p-6 text-center" data-testid="cam-access-denied">
+        <div className="font-heading text-lg font-black text-red-800">Access denied</div>
+        <p className="mt-1 text-sm text-red-700">
+          Only the Super Admin can manage Company Admins. Your role is <b>{user.role}</b>.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5" data-testid="company-admin-management">

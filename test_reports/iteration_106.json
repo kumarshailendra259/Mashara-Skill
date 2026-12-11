@@ -1,0 +1,51 @@
+{
+  "summary": "Frontend-only test of Phase 1 Company Admin Management (Super Admin console, mapping, isolation, invite acceptance, Company-Admin negative case, regression). PASS: 3 tabs + left-nav entry; Create Company Admin (Admin ID 3TQEY5-CA004, company, ACTIVE, INVITE PENDING, 'org, finance'); edit pre-fill (email disabled, modules pre-selected) and designation update; reset password ('Reset link emailed'), resend invite ('Invitation re-sent'), Deactivate->INACTIVE+Activate button, Activate->ACTIVE, Suspend->SUSPENDED; Login history + Activity dialogs (activity lists create/update/reset_password/resend_invite); Mapping KPIs, 12-row per-collection table with 'Derived from', review-queue assign removes row (300->299); Isolation REPORT->STRICT->REPORT (left in REPORT); /invite/<token> shows name/email/company, rejects <8 chars and mismatch, success redirects to /login, reused/garbage token shows invalid; new CA can log in; CA nav has no Company Admin Management item; Super Admin /users, /companies, /pending-approvals load. FAIL: (1) a Company Admin opening /company-admin-management directly still sees the whole console (tabs, empty table, 'Create Company Admin' button) - APIs return 403 but there is no route guard; (2) every Company Admin sees 'No module is assigned to your account yet' and an empty Select Module menu, even with module_access org+finance, because /api/auth/me/permissions ignores module_access.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/auth/me/permissions", "issue": "For role company_admin this returns view:false for all 73 menus, including the granted 'org' and 'finance'. my_permissions() (server.py:792) calls _role_perm_map(role). There is no 'company_admin' document in db.roles (only 8 system roles: admin, senior_manager, manager, center_manager, center_staff, accountant, hr, partner), so is_system=False and the custom-role default is all OFF. check_menu_permission() (server.py:450) uses module_access for COMPANY_ADMIN_ROLES (empty = all), but my_permissions does not. Result: the frontend (PermissionContext -> useErpNav.visibleModules) hides every module for every Company Admin. This affects test.ca.phase1 and new invitees, and companyadmin1 goes through the same code path.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/tenancy/review", "issue": "The pending queue holds 899 stale items (batches 325, partners 175, staff 171, centers 161, projects 65, work_orders 2), but the current dry analysis says only 300 need review (e.g. batches unresolved=16 vs 325 queued). Queue items are not re-checked or auto-closed when a later apply or the analysis makes the record derivable or mapped."},
+      {"endpoint": "PATCH /api/company-admins/{uid}", "issue": "The audit 'changed' list contains every field the UI sends (name, mobile, module_access, account_status, is_active...), even unchanged ones. Editing only the designation logged changed=[account_status, designation, is_active, mobile, module_access, name]. Compare with the stored values before adding a field to upd. Also, reactivating via PATCH status=active does not unset deactivated_reason/deactivated_at (the accept_invite path does)."},
+      {"endpoint": "POST /api/tenancy/review/{id}/resolve", "issue": "Returns ok:false (200) instead of 404 for an unknown id. It also does not refuse items that are already resolved."},
+      {"endpoint": "GET /api/partners", "issue": "Returns 404 and is called by PendingApprovals.jsx:331 (allPartners filter list). The error is swallowed but shows as a console 404. Probably pre-existing."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App.js route /company-admin-management", "issue": "A Company Admin opening the URL directly sees the full console: header, 3 tabs, search, 'Create Company Admin' button and 'No Company Admins yet - create the first one.' No error is shown (the API 403s on /company-admins and /company-admins/modules). Wrap it in a super-admin-only guard (redirect or 'Access denied' panel), as other admin-only routes do.", "selector": "[data-testid='company-admin-management'], [data-testid='ca-create']", "priority": "HIGH"},
+      {"component": "ErpHome / Select Module menu for company_admin", "issue": "Shows 'No module is assigned to your account yet' and only 'ERP Home - all modules', despite module_access [org, finance]. Root cause is in the backend (/auth/me/permissions, see above).", "selector": "text=No module is assigned to your account yet", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Mapping review queue", "issue": "The UI fetches limit=300 and the header says 'Review queue - 300 record(s)', but 899 items are pending. The count is silently truncated and there is no pagination or total.", "affected_selectors": ["[data-testid='map-review-queue']"]}
+    ],
+    "design_issues": [
+      {"screen": "Company Admins table", "issues": ["Modules column shows raw ids ('org, finance') instead of labels ('Organization Management, Finance & Accounting')", "The Activate button (icon + text) wraps onto 2 lines in the Actions cell, so it is taller than its sibling buttons", "test.ca.phase1 shows 'INVITE PENDING' even though it has a last login. Reset-password sets password_hash_set=False (admins.py:239), which makes the badge misleading for an account that is already in use"]},
+      {"screen": "Mapping review queue 'Assign company…' dropdown", "issues": ["Company names are listed without codes, and there are duplicates (e.g. several 'TEST_Updated') that cannot be told apart. The Create dialog shows the codes; do the same here"]},
+      {"screen": "Accept invite page", "issues": ["Earlier validation toasts stay visible after later attempts and success (toasts stack), which is minor"]},
+      {"screen": "Dev build", "issues": ["A 'ResizeObserver loop completed with undelivered notifications' webpack runtime overlay appears when opening the Create dialog (Radix Select). It is dev-only noise but blocks clicks in preview. Consider filtering this benign error"]},
+      {"screen": "/companies", "issues": ["Page title reads 'companys' (pre-existing typo)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/ui_invite_helper.py"],
+  "action_items": [
+    "HIGH: In GET /api/auth/me/permissions, for COMPANY_ADMIN_ROLES build the map from user.module_access: empty = all True; otherwise True only for menus equal to or prefixed by a granted module, plus the ERP module rollups. This matches check_menu_permission. Without it, no Company Admin can see any module in the UI",
+    "HIGH: Guard /company-admin-management in App.js (super admin only); a Company Admin must not see the console or the Create button",
+    "Re-evaluate or auto-close stale tenancy_review items (mapped/derivable records) and show the real pending total (or paginate) in the Mapping tab",
+    "Audit diff for PATCH /company-admins: record only fields that actually changed",
+    "Show module labels instead of ids in the Modules column; show company codes in the review-queue dropdown"
+  ],
+  "critical_code_review_comments": [
+    "server.py my_permissions vs check_menu_permission disagree for company_admin, so the UI and the API apply different permission rules",
+    "AdminsTab.save PATCH always sends status, which re-writes is_active/account_status on every edit and adds noise to the audit",
+    "MappingTab review limit is hard-coded to 300 and the header shows queue.length as if it were the total",
+    "CompanyAdminManagement route has only ProtectedRoute (auth), not a role guard"
+  ],
+  "updated_files": ["/app/backend/tests/ui_invite_helper.py (new helper, creates a uitest CA via API and prints the invite token)"],
+  "success_rate": {"backend": "not tested (frontend only)", "frontend": "~85% (all 8 Super Admin journeys pass; the Company-Admin negative case fails on the direct URL; module visibility for CAs is broken)"},
+  "seed_data_creation": "Created 2 Company Admins: uitest.ca+26571@finance.app (3TQEY5-CA004, id 3a924c01-...) and uitest.ca+inv49154@finance.app (3TQEY5-CA005, id e9a68914-...). Both were deleted by id from users, together with their 4 admin_invites rows. Their audit_log entries remain (audit trail). DATA CHANGE ON NON-TEST-CREATED RECORD (requested by the review): review item 7b4e5c4e-a64e-4a5f-9f0d-60f741c2c4e8 (staff 'TEST_SFH Staff') was resolved and assigned company Acme_8f686b. Isolation mode was switched to strict and back; it was left in REPORT. POST /api/tenancy/apply was not run.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login with admin@finance.app/Admin@123. Hide the webpack overlay before clicking (add_style_tag '#webpack-dev-server-client-overlay{display:none!important}'). Create invitees via /app/backend/tests/ui_invite_helper.py (prints invite_token). After the fixes, retest: (a) CA with module_access [org, finance] sees the Organization + Finance modules on ErpHome; (b) CA at /company-admin-management is redirected or denied; (c) review queue count matches the analysis. The isolation mode must stay REPORT.",
+  "rca of the issue": "Company Admin sees no modules: PermissionContext calls GET /api/auth/me/permissions -> my_permissions -> _role_perm_map('company_admin'). db.roles has no 'company_admin' row, so is_system=False and the defaults are all False, and module_access is never consulted. Fix: special-case COMPANY_ADMIN_ROLES in my_permissions using the same rule as check_menu_permission (server.py:450-455). Direct URL exposure: App.js:171 wraps CompanyAdminManagement only in ProtectedRoute (any logged-in user)."
+}

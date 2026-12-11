@@ -12,6 +12,7 @@ export default function MappingTab() {
   const [runs, setRuns] = useState([]);
   const [queue, setQueue] = useState([]);
   const [companies, setCompanies] = useState([]);
+  const [pending, setPending] = useState(0);
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
@@ -24,6 +25,7 @@ export default function MappingTab() {
         api.get("/entities/company"),
       ]);
       setReport(a.data); setRuns(r.data || []); setQueue(q.data || []); setCompanies(c.data || []);
+      try { setPending((await api.get("/tenancy/review/count")).data.pending || 0); } catch { setPending((q.data || []).length); }
     } catch (e) { toast.error(formatError(e)); }
     finally { setBusy(""); }
   }, []);
@@ -97,7 +99,7 @@ export default function MappingTab() {
       </div>
 
       <div>
-        <div className="overline mb-1 flex items-center gap-1 text-amber-800"><AlertTriangle size={13} /> Review queue — {queue.length} record(s) with no derivable company</div>
+        <div className="overline mb-1 flex items-center gap-1 text-amber-800"><AlertTriangle size={13} /> Review queue — {pending} record(s) with no derivable company{pending > queue.length ? ` · showing latest ${queue.length}` : ""}</div>
         <div className="max-h-[360px] space-y-1 overflow-y-auto border border-[var(--border)] bg-white p-2" data-testid="map-review-queue">
           {queue.length === 0 && <div className="flex items-center gap-1 px-2 py-6 text-xs text-emerald-700"><CheckCircle2 size={14} /> Nothing pending — every record has a company.</div>}
           {queue.map((item) => (
@@ -107,7 +109,7 @@ export default function MappingTab() {
               <Select onValueChange={(v) => resolveOne(item, v)}>
                 <SelectTrigger className="h-7 w-[220px] rounded-none text-[11px]" data-testid={`review-select-${item.id}`}><SelectValue placeholder="Assign company…" /></SelectTrigger>
                 <SelectContent>
-                  {companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  {companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}{c.company_code ? ` (${c.company_code})` : ""}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

@@ -496,3 +496,39 @@ Fix (existing custom JWT auth kept as-is, per the clerk-auth existing-auth recip
 Verified with `backend/tests/resign_gate.py` (7/7): active staff logs in → mark resigned →
 open session 401 → fresh login 403 with the exact message → generate-login blocked 400 →
 exit date cleared → login works again → admin never affected. UI toast verified in the browser.
+
+### 2026-12-11 — Multi-company Phase 1: Company backbone
+Approved plan: company backbone first · email invitation · MFA only on new device/IP (NOT built yet)
+· auto-map from relationships with a review queue · isolation in report mode first.
+NEW backend package `backend/tenancy/` (mounted in server.py, nothing moved out of existing modules):
+- `resolver.py` — company derivation: forward hops (company_id → center → project → work_order →
+  batch → partner → user/creator) and REVERSE hops (most common company among the children that
+  point back: work_orders/transactions/batches/staff). PASS_ORDER maps parents before children.
+- `backfill.py` — `analyze()` dry run (per collection: total / already mapped / derivable /
+  needs review / derived-from breakdown), `apply()` writes `company_id` + `company_mapped_by` +
+  `company_mapped_at` and queues the rest in `tenancy_review`, `resolve_review()` for manual
+  assignment. `review_queue()` auto-closes items whose record has since been mapped.
+- `guard.py` — single-record cross-company access on /api/{centers,projects,work-orders,batches,
+  candidates,staff,payments,transactions,reimbursements,advances,quotations,partners,vendors}/{id}.
+  `tenancy_settings.mode` = report (log to `tenancy_violations`) or strict (403). Super Admin exempt.
+- `admins.py` + `router.py` — Company Admin Management: list/create/edit/assign company/activate/
+  deactivate/suspend/reset password/resend invitation/login history/activity log/module access.
+  Auto Admin ID `<COMPANYCODE>-CA00N`, single-use 7-day invite tokens (`admin_invites`, sha256),
+  every action written to `audit_log` (scope company_admin). Suspension sets is_active=false so the
+  open session dies on the next request (reuses the exit-lockout check in get_current_user).
+- `email_utils.send_admin_invite_email()` — branded invite / reset mail via Resend (verified sending).
+server.py changes: `check_menu_permission` honours `users.module_access` for company_admin;
+`/auth/me/permissions` now builds the company_admin map from module_access (empty = all) and always
+grants the `erp.*` workspace shells + dashboard — without this a Company Admin saw "No module is
+assigned"; menu middleware projection now fetches module_access.
+Frontend: `pages/CompanyAdminManagement.jsx` (Super-Admin-only, role guard) with tabs
+`compadmin/AdminsTab.jsx`, `MappingTab.jsx`, `IsolationTab.jsx`; public `pages/AcceptInvite.jsx`
+at `/invite/:token`; nav item `a-company-admins` under Administration → Users & Access.
+Preview migration result: 2,659 records scanned, 1,470 mapped on the first apply (centers 41,
+projects 47, partners 54, batches 28, candidates 112, staff 85, payments 39, quotations 58,
+reimbursements 78, transactions 925), review queue 114 after auto-close. Re-running apply maps more
+because children can then see their parents.
+Tests: `backend/tests/tenancy_phase1.py` all PASS (isolation, no self-promotion, module gating,
+suspension, invitation) + frontend iteration_106 (~85% → the two HIGH findings fixed).
+STILL OPEN for Phase 2: list-endpoint company filters, Company Admin dashboard, Super Admin platform
+dashboard, admin MFA on new device/IP, notification routing by company, exports/PDF scoping.

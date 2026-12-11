@@ -119,6 +119,10 @@ def build(ctx: dict):
     async def review(status: str = "pending", limit: int = Query(200, le=1000), _=Depends(super_admin)):
         return await backfill.review_queue(db, status, limit)
 
+    @router.get("/tenancy/review/count")
+    async def review_count(_=Depends(super_admin)):
+        return {"pending": await db[backfill.REVIEW].count_documents({"status": "pending"})}
+
     @router.post("/tenancy/review/{review_id}/resolve")
     async def resolve(review_id: str, body: ReviewResolveIn, actor=Depends(super_admin)):
         res = await backfill.resolve_review(db, review_id, body.company_id, actor)

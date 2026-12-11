@@ -3594,3 +3594,18 @@ the deeper UI test suite (testing agent) has not been run for this module yet.
 - Guard: the last remaining active Super Admin is never auto-locked.
 - Startup backfill locks accounts of employees who resigned before this feature existed.
 - OPEN (P2): HRMS Staff Profile does not yet show a "login locked" badge next to RESIGNED staff.
+
+
+## 2026-12-11 — Multi-company ERP, Phase 1 of 4 (DONE)
+Phase 1 (company backbone) shipped: Company Admin Management console (Super Admin only), company_id
+backfill engine with review queue, isolation guard in report/strict mode, email invitations,
+per-admin module access. See CHANGELOG 2026-12-11 for detail.
+Remaining phases (P0 order):
+1. P0 — Strict isolation on LIST endpoints + exports/PDF/search/notifications (currently only
+   single-record paths are guarded; lists still rely on center scoping).
+2. P0 — Company Admin dashboard (company KPIs + 4 coloured modules + Company Administration section).
+3. P1 — Super Admin platform dashboard (companies, admins, company-wise finance, subscriptions,
+   platform audit log, company selector).
+4. P1 — Admin MFA on a new device/IP (user chose this option; not built yet).
+5. P2 — Custom roles below Company Admin created by the Company Admin; notification routing by
+   company/center/hierarchy; migration rollback procedure document.
