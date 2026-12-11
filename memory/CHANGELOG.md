@@ -551,3 +551,12 @@ Fix (both layers):
 Verified in preview: create → link uses the caller's host → invite check 200 from that origin →
 accept → login 200. Links already emailed keep working (CORS regex covers them).
 Needs a publish to reach production.
+
+### 2026-12-11 — Invitation emails now always carry the branded domain
+`CANONICAL_APP_URL=https://finance.masharaskills.com` added to `backend/.env`; `tenancy/router.py`
+`_origin()` rewrites any non-preview origin (including the default deploy host
+`invest-analytics-24.emergent.host`) to that canonical URL, so every "Set my password" link in the
+email opens the production site. Preview keeps its own host so test invites still resolve against
+the preview database.
+Verified: from .emergent.host → finance.masharaskills.com, from the custom domain → same,
+from preview → preview, with no Origin header → canonical.

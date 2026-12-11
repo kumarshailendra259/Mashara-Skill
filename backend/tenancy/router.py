@@ -14,16 +14,25 @@ SUPER_ROLES = {"admin", "super_admin"}
 
 
 def _origin(request: Request) -> str:
-    """Scheme+host the Super Admin's browser is on, used to build invite links."""
+    """Host to put in emailed links.
+
+    Live traffic can arrive on the default deploy domain (*.emergent.host) as well
+    as the customer's own domain, but every invitation must carry the branded
+    domain, so any non-preview origin is rewritten to CANONICAL_APP_URL. Preview
+    keeps its own host, otherwise test invites would point at production.
+    """
+    canonical = (os.environ.get("CANONICAL_APP_URL") or "").strip().rstrip("/")
     o = (request.headers.get("origin") or "").strip()
-    if o.startswith("http"):
-        return o.rstrip("/")
-    ref = (request.headers.get("referer") or "").strip()
-    if ref.startswith("http"):
+    if not o.startswith("http"):
+        ref = (request.headers.get("referer") or "").strip()
         parts = ref.split("/")
-        if len(parts) >= 3:
-            return f"{parts[0]}//{parts[2]}"
-    return ""
+        o = f"{parts[0]}//{parts[2]}" if ref.startswith("http") and len(parts) >= 3 else ""
+    o = o.rstrip("/")
+    if not o:
+        return canonical
+    if canonical and "preview.emergentagent.com" not in o and "localhost" not in o:
+        return canonical
+    return o
 
 
 class ModeIn(BaseModel):
