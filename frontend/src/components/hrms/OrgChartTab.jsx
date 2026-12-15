@@ -52,7 +52,7 @@ const DeptRow = ({ node, depth, open, onToggle }) => {
   );
 };
 
-export const OrgChartTab = ({ companyId }) => {
+export const OrgChartTab = ({ companyId, ready }) => {
   const [data, setData] = useState({ roots: [], designations_without_department: [] });
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(new Set());
@@ -63,20 +63,20 @@ export const OrgChartTab = ({ companyId }) => {
   });
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!ready) return;
     setLoading(true);
     try {
-      const r = await api.get("/hrms/org-chart", { params: { company_id: companyId } });
+      const r = await api.get("/hrms/org-chart", { params: { company_id: companyId || undefined } });
       setData(r.data || { roots: [] });
       setExpanded(new Set((r.data?.roots || []).map((n) => n.id)));
     } catch (e) { toast.error(formatError(e)); }
     finally { setLoading(false); }
-  }, [companyId]);
+  }, [companyId, ready]);
   useEffect(() => { load(); }, [load]);
 
   const backfill = async () => {
     try {
-      const r = await api.post("/hrms/org-backfill", null, { params: { company_id: companyId } });
+      const r = await api.post("/hrms/org-backfill", null, { params: { company_id: companyId || undefined } });
       toast.success(`${r.data.departments_created} departments · ${r.data.designations_created} designations created · ${r.data.employees_linked} employees linked`);
       load();
     } catch (e) { toast.error(formatError(e)); }

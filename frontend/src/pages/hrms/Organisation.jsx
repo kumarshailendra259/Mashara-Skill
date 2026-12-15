@@ -11,7 +11,7 @@ import OrgChartTab from "@/components/hrms/OrgChartTab";
 
 export default function Organisation() {
   const { user } = useAuth();
-  const { companies, companyId, setCompanyId, isSuper } = useHrmsCompanies();
+  const { companies, companyId, setCompanyId, isSuper, ready } = useHrmsCompanies();
   const canManage = ["admin", "super_admin", "company_admin", "hr"].includes(user?.role);
   const [summary, setSummary] = useState(null);
   const [departments, setDepartments] = useState([]);
@@ -19,16 +19,16 @@ export default function Organisation() {
   const [tab, setTab] = useState("departments");
 
   const loadShared = useCallback(async () => {
-    if (!companyId) return;
+    if (!ready) return;
     try {
       const [s, dpt, st] = await Promise.all([
-        api.get("/hrms/org-summary", { params: { company_id: companyId } }),
-        api.get("/hrms/departments", { params: { company_id: companyId } }),
-        api.get("/hrms/reporting/options", { params: { company_id: companyId } }),
+        api.get("/hrms/org-summary", { params: { company_id: companyId || undefined } }),
+        api.get("/hrms/departments", { params: { company_id: companyId || undefined } }),
+        api.get("/hrms/reporting/options", { params: { company_id: companyId || undefined } }),
       ]);
       setSummary(s.data); setDepartments(dpt.data || []); setStaff(st.data || []);
     } catch (e) { toast.error(formatError(e)); }
-  }, [companyId]);
+  }, [companyId, ready]);
   useEffect(() => { loadShared(); }, [loadShared]);
 
   const company = companies.find((c) => c.id === companyId);
@@ -63,13 +63,13 @@ export default function Organisation() {
           <TabsTrigger value="chart" data-testid="tab-org-chart">Organisation Chart</TabsTrigger>
         </TabsList>
         <TabsContent value="departments" className="mt-4">
-          <DepartmentsTab companyId={companyId} staff={staff} canManage={canManage} onChanged={loadShared} />
+          <DepartmentsTab companyId={companyId} ready={ready} staff={staff} canManage={canManage} onChanged={loadShared} />
         </TabsContent>
         <TabsContent value="designations" className="mt-4">
-          <DesignationsTab companyId={companyId} departments={departments} canManage={canManage} onChanged={loadShared} />
+          <DesignationsTab companyId={companyId} ready={ready} departments={departments} canManage={canManage} onChanged={loadShared} />
         </TabsContent>
         <TabsContent value="chart" className="mt-4">
-          <OrgChartTab companyId={companyId} />
+          <OrgChartTab companyId={companyId} ready={ready} />
         </TabsContent>
       </Tabs>
     </div>

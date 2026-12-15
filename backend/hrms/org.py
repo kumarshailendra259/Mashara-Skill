@@ -6,12 +6,15 @@ and gains `department_id` / `designation_id` pointing at these masters.
 """
 from __future__ import annotations
 
+import re
+
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
-from .core import (D, HR_READ_ROLES, HR_WRITE_ROLES, audit, company_filter, is_super, next_code,
+from .core import (D, HR_READ_ROLES, HR_WRITE_ROLES, assert_staff_access, audit, company_filter,
+                   is_super, next_code,
                    parse_table_upload, pdf_response, require_roles, resolve_company, stamp_create,
                    stamp_update, staff_scope_filter, xlsx_response)
 
@@ -60,6 +63,16 @@ def _norm(name: str) -> str:
     return " ".join((name or "").split()).strip()
 
 
+async def _assert_head_in_scope(d: D, user: dict, head_staff_id: Optional[str]) -> None:
+    """A department head must be an employee the caller can already see."""
+    if not head_staff_id:
+        return
+    staff = await d.db.staff.find_one({"id": head_staff_id}, {"_id": 0, "id": 1})
+    if not staff:
+        raise HTTPException(404, "Department head not found")
+    await assert_staff_access(d, user, staff)
+
+
 def mount(router: APIRouter, d: D) -> None:
 
     # ---------------- Department Master ----------------
@@ -101,12 +114,13 @@ def mount(router: APIRouter, d: D) -> None:
         require_roles(user, HR_WRITE_ROLES, "creating a department")
         cid = await resolve_company(d, user, body.company_id)
         name = _norm(body.name)
-        if await d.db.departments.find_one({"company_id": cid, "name": {"$regex": f"^{name}$", "$options": "i"}}):
+        if await d.db.departments.find_one({"company_id": cid, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}):
             raise HTTPException(409, "A department with this name already exists for the company")
         if body.parent_department_id:
             parent = await d.db.departments.find_one({"id": body.parent_department_id}, {"_id": 0, "company_id": 1})
             if not parent or parent.get("company_id") != cid:
                 raise HTTPException(400, "Parent department must belong to the same company")
+        await _assert_head_in_scope(d, user, body.head_staff_id)
         doc = stamp_create(user, {
             "code": await next_code(d, "DEPT", cid), "name": name, "company_id": cid,
             "parent_department_id": body.parent_department_id, "head_staff_id": body.head_staff_id,
@@ -127,7 +141,7 @@ def mount(router: APIRouter, d: D) -> None:
         name = _norm(body.name)
         clash = await d.db.departments.find_one({
             "company_id": cid, "id": {"$ne": dept_id},
-            "name": {"$regex": f"^{name}$", "$options": "i"}})
+            "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}})
         if clash:
             raise HTTPException(409, "Another department already uses this name")
         if body.parent_department_id == dept_id:
@@ -140,6 +154,7 @@ def mount(router: APIRouter, d: D) -> None:
                 seen.add(cur)
                 nxt = await d.db.departments.find_one({"id": cur}, {"_id": 0, "parent_department_id": 1})
                 cur = (nxt or {}).get("parent_department_id")
+        await _assert_head_in_scope(d, user, body.head_staff_id)
         patch = stamp_update(user, {
             "name": name, "parent_department_id": body.parent_department_id,
             "head_staff_id": body.head_staff_id, "description": body.description, "active": body.active})
@@ -227,7 +242,7 @@ def mount(router: APIRouter, d: D) -> None:
         name = _norm(body.name)
         if await d.db.designations.find_one({
                 "company_id": cid, "department_id": body.department_id,
-                "name": {"$regex": f"^{name}$", "$options": "i"}}):
+                "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}):
             raise HTTPException(409, "This designation already exists in the selected department")
         if body.department_id:
             dept = await d.db.departments.find_one({"id": body.department_id}, {"_id": 0, "company_id": 1})
@@ -254,7 +269,7 @@ def mount(router: APIRouter, d: D) -> None:
         name = _norm(body.name)
         clash = await d.db.designations.find_one({
             "company_id": cid, "department_id": body.department_id, "id": {"$ne": desig_id},
-            "name": {"$regex": f"^{name}$", "$options": "i"}})
+            "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}})
         if clash:
             raise HTTPException(409, "Another designation in this department already uses this name")
         if body.reports_to_designation_id == desig_id:
@@ -415,18 +430,22 @@ def mount(router: APIRouter, d: D) -> None:
             if not name:
                 errors.append(f"Row {i}: name is required")
                 continue
-            if await d.db.departments.find_one({"company_id": cid, "name": {"$regex": f"^{name}$", "$options": "i"}}):
+            if await d.db.departments.find_one({"company_id": cid, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}):
                 skipped += 1
                 continue
             parent = None
             if r.get("parent"):
                 p = await d.db.departments.find_one(
-                    {"company_id": cid, "name": {"$regex": f"^{_norm(r['parent'])}$", "$options": "i"}}, {"_id": 0, "id": 1})
+                    {"company_id": cid, "name": {"$regex": f"^{re.escape(_norm(r['parent']))}$", "$options": "i"}}, {"_id": 0, "id": 1})
                 parent = (p or {}).get("id")
             head = None
             if r.get("head_employee_code"):
-                s = await d.db.staff.find_one({"employee_code": r["head_employee_code"]}, {"_id": 0, "id": 1})
+                scope = await staff_scope_filter(d, user, cid)
+                s = await d.db.staff.find_one({**scope, "employee_code": r["head_employee_code"]},
+                                              {"_id": 0, "id": 1})
                 head = (s or {}).get("id")
+                if not head:
+                    errors.append(f"Row {i}: employee {r['head_employee_code']} is not in this company")
             doc = stamp_create(user, {
                 "code": await next_code(d, "DEPT", cid), "name": name, "company_id": cid,
                 "parent_department_id": parent, "head_staff_id": head,
@@ -453,13 +472,13 @@ def mount(router: APIRouter, d: D) -> None:
             dept_id = None
             if r.get("department"):
                 dep = await d.db.departments.find_one(
-                    {"company_id": cid, "name": {"$regex": f"^{_norm(r['department'])}$", "$options": "i"}}, {"_id": 0, "id": 1})
+                    {"company_id": cid, "name": {"$regex": f"^{re.escape(_norm(r['department']))}$", "$options": "i"}}, {"_id": 0, "id": 1})
                 if not dep:
                     errors.append(f"Row {i}: department '{r['department']}' not found")
                     continue
                 dept_id = dep["id"]
             if await d.db.designations.find_one({"company_id": cid, "department_id": dept_id,
-                                                 "name": {"$regex": f"^{name}$", "$options": "i"}}):
+                                                 "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}):
                 skipped += 1
                 continue
             try:
@@ -483,9 +502,7 @@ def mount(router: APIRouter, d: D) -> None:
         staff records and link every employee to them. Safe to run repeatedly."""
         require_roles(user, HR_WRITE_ROLES, "the organisation backfill")
         cid = await resolve_company(d, user, company_id)
-        centers = await d.db.centers.find(
-            {"$or": [{"company_id": cid}, {"mappings.company_id": cid}]}, {"_id": 0, "id": 1}).to_list(5000)
-        staff_q = {"$or": [{"company_id": cid}, {"center_id": {"$in": [c["id"] for c in centers]}}]}
+        staff_q = await staff_scope_filter(d, user, cid)
         rows = await d.db.staff.find(staff_q, {"_id": 0, "id": 1, "department": 1, "designation": 1,
                                                "department_id": 1, "designation_id": 1}).to_list(20000)
         made_d, made_g, linked = 0, 0, 0
@@ -497,7 +514,7 @@ def mount(router: APIRouter, d: D) -> None:
                 key = dname.lower()
                 if key not in dept_cache:
                     found = await d.db.departments.find_one(
-                        {"company_id": cid, "name": {"$regex": f"^{dname}$", "$options": "i"}}, {"_id": 0, "id": 1})
+                        {"company_id": cid, "name": {"$regex": f"^{re.escape(dname)}$", "$options": "i"}}, {"_id": 0, "id": 1})
                     if not found:
                         doc = stamp_create(user, {"code": await next_code(d, "DEPT", cid), "name": dname,
                                                   "company_id": cid, "parent_department_id": None,
@@ -514,7 +531,7 @@ def mount(router: APIRouter, d: D) -> None:
                 if key not in desig_cache:
                     found = await d.db.designations.find_one(
                         {"company_id": cid, "department_id": dept_id,
-                         "name": {"$regex": f"^{gname}$", "$options": "i"}}, {"_id": 0, "id": 1})
+                         "name": {"$regex": f"^{re.escape(gname)}$", "$options": "i"}}, {"_id": 0, "id": 1})
                     if not found:
                         doc = stamp_create(user, {"code": await next_code(d, "DESG", cid), "name": gname,
                                                   "company_id": cid, "department_id": dept_id, "grade": "",

@@ -76,13 +76,18 @@ def require_roles(user: dict, roles: set, what: str = "this action") -> None:
 # company they belong to (plus the companies of the centers mapped to them).
 # ---------------------------------------------------------------------------
 async def allowed_company_ids(d: D, user: dict) -> Optional[List[str]]:
-    """Company ids the caller may touch; None means unrestricted (Super Admin)."""
+    """Company ids the caller may touch; None means unrestricted (Super Admin).
+
+    A user that belongs to a company never reaches outside it — not even through
+    a centre shared with another company. Only a user without a company (legacy
+    accounts mapped to centres alone) has its companies derived from its centres.
+    """
     if is_super(user):
         return None
     await d.enrich(user)
-    ids = set()
     if user.get("company_id"):
-        ids.add(user["company_id"])
+        return [user["company_id"]]
+    ids = set()
     centers = d.scoped_center_ids(user)
     if centers:
         async for c in d.db.centers.find({"id": {"$in": list(centers)}},
@@ -144,37 +149,45 @@ async def staff_company_id(d: D, staff: dict) -> Optional[str]:
     return None
 
 
+NO_COMPANY = [{"company_id": None}, {"company_id": ""}, {"company_id": {"$exists": False}}]
+
+
+def company_match(company_ids: List[str], center_ids: List[str]) -> dict:
+    """A record belongs to these companies when it carries one of their company_id,
+    or sits at one of their centres WITHOUT another company's stamp."""
+    return {"$or": [
+        {"company_id": {"$in": company_ids}},
+        {"$and": [{"center_id": {"$in": center_ids}}, {"$or": NO_COMPANY}]},
+    ]}
+
+
 async def staff_scope_filter(d: D, user: dict, company_id: Optional[str] = None) -> dict:
-    """A db.staff filter for the caller: their centers, inside their companies."""
+    """A db.staff filter for the caller: their centers, inside their companies.
+
+    An employee stamped with another company is never returned, even when they
+    sit at a centre the caller can see.
+    """
     q: dict = {}
     d.scope_staff_query(user, q)
     ids = await allowed_company_ids(d, user)
-    if company_id:
-        if ids is not None and company_id not in ids:
-            raise HTTPException(403, "This company is not mapped to you")
-        centers = await company_center_ids(d, company_id)
-        q["$and"] = [*(q.get("$and") or []),
-                     {"$or": [{"company_id": company_id}, {"center_id": {"$in": centers}}]}]
-    elif ids is not None:
+    if company_id and ids is not None and company_id not in ids:
+        raise HTTPException(403, "This company is not mapped to you")
+    targets = [company_id] if company_id else (ids if ids is not None else [])
+    if targets:
         centers: List[str] = []
-        for cid in ids:
+        for cid in targets:
             centers.extend(await company_center_ids(d, cid))
-        q["$and"] = [*(q.get("$and") or []),
-                     {"$or": [{"company_id": {"$in": ids}}, {"center_id": {"$in": centers}}]}]
+        q["$and"] = [*(q.get("$and") or []), company_match(targets, centers)]
     return q
 
 
 async def assert_staff_access(d: D, user: dict, staff: dict) -> None:
-    """A caller may only act on an employee inside their company + center scope."""
+    """A caller may only act on an employee their own list query would return."""
     if is_super(user):
         return
-    ids = await allowed_company_ids(d, user)
-    cid = await staff_company_id(d, staff)
-    if ids is not None and cid and cid not in ids:
-        raise HTTPException(403, "This employee belongs to another company")
-    centers = d.scoped_center_ids(user)
-    if centers is not None and staff.get("center_id") and staff["center_id"] not in set(centers):
-        raise HTTPException(403, "This employee's center is not mapped to you")
+    flt = await staff_scope_filter(d, user)
+    if not await d.db.staff.count_documents({**flt, "id": staff["id"]}, limit=1):
+        raise HTTPException(403, "This employee is outside your company / center scope")
 
 
 # ---------------------------------------------------------------------------

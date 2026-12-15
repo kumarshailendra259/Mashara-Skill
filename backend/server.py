@@ -6623,7 +6623,7 @@ class StaffIn(BaseModel):
 
 class StaffOut(StaffIn):
     id: str
-    created_at: str
+    created_at: str = ""  # tolerate legacy rows written before the field existed
     # Phase 33 — today's attendance status ("present"|"absent"|"half"|"leave"|None)
     today_status: Optional[str] = None
 
@@ -7114,6 +7114,30 @@ async def import_staff(file: UploadFile = File(...), user=Depends(require_role("
     return {"created": created, "skipped": skipped, "errors": errors[:50]}
 
 
+async def _link_staff_org_masters(doc: dict, fallback_company_id: Optional[str] = None) -> None:
+    """Keep staff.department_id / designation_id in step with the text fields so
+    the Department & Designation masters always count every employee."""
+    company_id = doc.get("company_id") or fallback_company_id
+    if not company_id and doc.get("center_id"):
+        c = await db.centers.find_one({"id": doc["center_id"]}, {"_id": 0, "company_id": 1, "mappings": 1})
+        company_id = (c or {}).get("company_id") or next(
+            (m.get("company_id") for m in ((c or {}).get("mappings") or []) if m.get("company_id")), None)
+    if not company_id:
+        return
+    for text_field, id_field, coll in (("department", "department_id", db.departments),
+                                       ("designation", "designation_id", db.designations)):
+        if text_field not in doc:
+            continue
+        name = (doc.get(text_field) or "").strip()
+        if not name:
+            doc[id_field] = None
+            continue
+        row = await coll.find_one(
+            {"company_id": company_id, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}},
+            {"_id": 0, "id": 1})
+        doc[id_field] = (row or {}).get("id")
+
+
 @api.post("/staff")
 async def create_staff(body: StaffIn, user=Depends(require_role("admin", "manager", "hr"))):
     doc = body.model_dump()
@@ -7171,6 +7195,7 @@ async def create_staff(body: StaffIn, user=Depends(require_role("admin", "manage
         await db.users.update_one({"id": doc["user_id"]}, {"$set": {"mobile": mobile}})
     doc["id"] = str(uuid.uuid4())
     doc["created_at"] = datetime.now(timezone.utc).isoformat()
+    await _link_staff_org_masters(doc)
     await db.staff.insert_one(doc)
     # Offer-letter generation (fire-and-log; never blocks staff creation).
     offer_letter_result = None
@@ -7212,7 +7237,7 @@ async def update_staff(sid: str, body: StaffIn, user=Depends(require_role("admin
         existing = await db.staff.find_one({"id": sid}, {"_id": 0, "reports_to_id": 1})
         update["reports_to_id"] = (existing or {}).get("reports_to_id")
     # Auto-unverify bank if any bank field changed
-    prev = await db.staff.find_one({"id": sid}, {"_id": 0, "bank_account_no": 1, "ifsc": 1, "bank_name": 1, "account_holder_name": 1, "bank_verified": 1})
+    prev = await db.staff.find_one({"id": sid}, {"_id": 0, "bank_account_no": 1, "ifsc": 1, "bank_name": 1, "account_holder_name": 1, "bank_verified": 1, "company_id": 1, "center_id": 1})
     if prev and prev.get("bank_verified"):
         bank_changed = any(
             (prev.get(k) or "") != (update.get(k) or "")
@@ -7227,6 +7252,7 @@ async def update_staff(sid: str, body: StaffIn, user=Depends(require_role("admin
         update["bank_verified"] = False
         update["bank_verified_at"] = None
         update["bank_verified_by"] = None
+    await _link_staff_org_masters(update, (prev or {}).get("company_id"))
     res = await db.staff.find_one_and_update(
         {"id": sid}, {"$set": update}, return_document=True
     )

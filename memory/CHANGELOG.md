@@ -569,3 +569,15 @@ from preview → preview, with no Origin header → canonical.
 - Payroll role set + transaction auto-approve/edit/delete admin paths include `company_admin`.
 - UI: subscription admin calls and "centers mapped to you" wording gated for Company Admin.
 - Tests: unified_admin 47/47, supplement 21/21, attendance security 2/2. Audit report at `memory/UNIFIED_ADMIN_AUDIT.md`.
+
+## 15 Dec 2026 — HRMS Phase 1: Department & Designation + Reporting Manager (PLANNED → live)
+- New backend package `backend/hrms/` (core/org/reporting/router) mounted at `/api/hrms`, with new menus `hr.org` + `hr.reporting` in MENU_REGISTRY and the API→menu map.
+- Department Master: auto code DEPT-000N, parent hierarchy (circular parent blocked), department head, active/inactive, duplicate-name block, delete blocked while employees/designations/sub-departments are linked, reassign-and-deactivate flow, Excel/PDF export, CSV/XLSX import.
+- Designation Master: auto code DESG-000N, department mapping, grade, level 1-20, reports-to designation, job responsibilities, same protection/export/import set.
+- Organisation chart: department → sub-department → designation tree with live employee counts, plus `POST /api/hrms/org-backfill` that builds the masters from the department/designation text already on staff records (idempotent; 10 designations + 83 employees linked on the main company).
+- Reporting Manager: primary (existing `staff.reports_to_id`), secondary, functional, escalation manager, department head (from the master), effective dates, bulk mapping, temporary delegation, full change history (`reporting_history`), reporting chart, team endpoint, Excel/PDF export. Self-reporting, circular chains, exited managers and cross-company managers are rejected.
+- Every write is audited in `hrms_audit` with previous → new values; in-app bell notifications to the employee and the new manager.
+- Company isolation: a user with a company_id never reaches outside it (even through a shared centre); records stamped with another company are never returned; department heads and imported head codes must be inside the caller's scope.
+- Staff create/edit now keeps `department_id` / `designation_id` in step with the text fields, so master counts include new and edited employees.
+- Fixed `/api/staff` 500 caused by legacy rows without `created_at` (StaffOut now tolerates it).
+- Frontend: `/hrms/organisation` and `/hrms/reporting` (purple HRMS theme), shared `components/hrms/*`; PLANNED badge removed for these two items only.

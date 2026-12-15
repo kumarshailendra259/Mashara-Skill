@@ -15,7 +15,7 @@ import { StatusBadge, useDownload } from "@/components/hrms/common";
 
 const EMPTY = { name: "", parent_department_id: null, head_staff_id: null, description: "", active: true };
 
-export const DepartmentsTab = ({ companyId, staff, canManage, onChanged }) => {
+export const DepartmentsTab = ({ companyId, ready, staff, canManage, onChanged }) => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
@@ -30,14 +30,14 @@ export const DepartmentsTab = ({ companyId, staff, canManage, onChanged }) => {
   const download = useDownload();
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!ready) return;
     setLoading(true);
     try {
-      const r = await api.get("/hrms/departments", { params: { company_id: companyId } });
+      const r = await api.get("/hrms/departments", { params: { company_id: companyId || undefined } });
       setRows(r.data || []);
     } catch (e) { toast.error(formatError(e)); setRows([]); }
     finally { setLoading(false); }
-  }, [companyId]);
+  }, [companyId, ready]);
   useEffect(() => { load(); }, [load]);
 
   const filtered = useMemo(() => rows.filter((r) => {

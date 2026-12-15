@@ -60,3 +60,25 @@
 - Action-level permissions per module (Create / Edit / Delete / Approve / Pay / Export) surfaced in Roles & Permissions.
 - Portal sync: redeploy so production gets the second India connection + retry relay; user to complete a real SIDH / JSDMS login (OTP) and confirm post-login screens. Optional: move Sankalp to connection 2 and drop the residential plan.
 - Clean up React key warnings (module dashboard rows, /reports).
+
+## HRMS activation plan (user choice: phase-wise; letters from company DOCX templates;
+## standard Indian statutory defaults, company-editable; in-app bell notifications only)
+- P0 Phase 1 — Department & Designation + Reporting Manager — DONE 15 Dec 2026
+- P0 Phase 2 — Employee Onboarding (draft → submitted → HR verification → document verification →
+  authorized approval → activation, auto staff profile + login + mappings + payroll eligibility +
+  appointment letter) and Employee Documents (categories, expiry reminders, verification workflow,
+  masked Aadhaar/PAN/bank, version history)
+- P1 Phase 3 — Staff profile / attendance / leave / payroll integration checks for onboarding output
+- P1 Phase 4 — Performance & Appraisal (KPI/KRA, cycles, self-appraisal → manager → HR → management,
+  outcomes incl. increment/promotion with payroll effect from the approved date)
+- P1 Phase 5 — Resignation & Exit (separation types, notice period, clearance checklist, exit interview)
+- P1 Phase 6 — Full & Final Settlement (earnings/deductions, gratuity, notice recovery, finance
+  integration, duplicate-payment prevention, F&F statement + relieving + experience letters)
+- P2 Phase 7 — HRMS dashboard cards, HR reports, notification escalations, end-to-end testing
+### Open items from the Phase 1 test report (not yet fixed)
+- Delegation and secondary/escalation managers are stored but approval routing still reads only
+  `reports_to_id`; future-dated manager changes apply immediately.
+- Exports send only the company filter, not the on-screen search/status filters.
+- Master renames do not rewrite the text copy on existing staff records.
+- Delete buttons have no confirmation step; bulk mapping has no per-employee result list.
+- Staff Profile editor can still set a manager without the hierarchy validations/history.

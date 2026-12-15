@@ -12,6 +12,7 @@ export const useHrmsCompanies = () => {
   const isSuper = ["admin", "super_admin"].includes(user?.role);
   const [companies, setCompanies] = useState([]);
   const [companyId, setCompanyId] = useState("");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -22,12 +23,15 @@ export const useHrmsCompanies = () => {
         const rows = (r.data || []).filter((c) => c.active !== false);
         setCompanies(rows);
         setCompanyId((prev) => prev || (rows.length ? rows[0].id : ""));
-      } catch { /* dropdown stays empty — the page still loads the user's scope */ }
+      } catch { /* dropdown stays empty — the page still loads the user's own scope */ }
+      finally { if (alive) setReady(true); }
     })();
     return () => { alive = false; };
   }, []);
 
-  return { companies, companyId, setCompanyId, isSuper };
+  // `ready` lets a page load even when the dropdown is empty: the backend then
+  // scopes the data to the signed-in user's own company.
+  return { companies, companyId, setCompanyId, isSuper, ready };
 };
 
 export const CompanyFilter = ({ companies, companyId, setCompanyId, testId = "hrms-company-filter" }) => (

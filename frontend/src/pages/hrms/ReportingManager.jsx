@@ -55,7 +55,7 @@ const TreeRow = ({ node, depth, open, onToggle }) => {
 
 export default function ReportingManager() {
   const { user } = useAuth();
-  const { companies, companyId, setCompanyId, isSuper } = useHrmsCompanies();
+  const { companies, companyId, setCompanyId, isSuper, ready } = useHrmsCompanies();
   const canManage = ["admin", "super_admin", "company_admin", "hr"].includes(user?.role);
   const download = useDownload();
 
@@ -81,15 +81,15 @@ export default function ReportingManager() {
   });
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!ready) return;
     setLoading(true);
     try {
       const [r, s, sm, dp, ch] = await Promise.all([
-        api.get("/hrms/reporting", { params: { company_id: companyId, unmapped: onlyUnmapped ? "true" : undefined } }),
-        api.get("/hrms/reporting/options", { params: { company_id: companyId } }),
-        api.get("/hrms/reporting/summary", { params: { company_id: companyId } }),
-        api.get("/hrms/departments", { params: { company_id: companyId } }),
-        api.get("/hrms/reporting/chart", { params: { company_id: companyId } }),
+        api.get("/hrms/reporting", { params: { company_id: companyId || undefined, unmapped: onlyUnmapped ? "true" : undefined } }),
+        api.get("/hrms/reporting/options", { params: { company_id: companyId || undefined } }),
+        api.get("/hrms/reporting/summary", { params: { company_id: companyId || undefined } }),
+        api.get("/hrms/departments", { params: { company_id: companyId || undefined } }),
+        api.get("/hrms/reporting/chart", { params: { company_id: companyId || undefined } }),
       ]);
       setRows(r.data || []); setStaff(s.data || []); setSummary(sm.data);
       setDepartments(dp.data || []); setChart(ch.data || { roots: [] });
@@ -97,7 +97,7 @@ export default function ReportingManager() {
       setSelected([]);
     } catch (e) { toast.error(formatError(e)); }
     finally { setLoading(false); }
-  }, [companyId, onlyUnmapped]);
+  }, [companyId, onlyUnmapped, ready]);
   useEffect(() => { load(); }, [load]);
 
   const filtered = useMemo(() => rows.filter((r) => {

@@ -116,7 +116,10 @@ def mount(router: APIRouter, d: D) -> None:
         require_roles(user, HR_READ_ROLES, "the reporting hierarchy")
         flt = await staff_scope_filter(d, user, company_id)
         if center_id:
-            flt["center_id"] = center_id
+            allowed = d.scoped_center_ids(user)
+            if allowed is not None and center_id not in set(allowed):
+                raise HTTPException(403, "This center is not mapped to you")
+            flt["$and"] = [*(flt.get("$and") or []), {"center_id": center_id}]
         if department_id:
             flt["department_id"] = department_id
         if include_exited != "true":
