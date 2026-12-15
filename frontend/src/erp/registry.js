@@ -211,8 +211,8 @@ export const MODULES = [
       { key: "h-employees", label: "Employees", icon: Users, items: [
         { id: "h-staff", label: "Staff Profile", to: "/hrms?tab=staff", icon: Users, gm: "hr", sm: "hr.employees", sub: "hr" },
         planned("h-onboarding", "Employee Onboarding", UserPlus, "Offer letters are issued from Staff Profile today"),
-        planned("h-dept", "Department & Designation", Building, "Recorded on each staff profile today"),
-        planned("h-reporting", "Reporting Manager", Network, "Set on each staff profile today"),
+        { id: "h-dept", label: "Department & Designation", to: "/hrms/organisation", icon: Building, roles: R.hrLine, gm: "hr", sm: "hr.org", sub: "hr" },
+        { id: "h-reporting", label: "Reporting Manager", to: "/hrms/reporting", icon: Network, roles: R.hrLine, gm: "hr", sm: "hr.reporting", sub: "hr" },
         { id: "h-transfers", label: "Employee Transfers", to: "/employee-transfers", icon: UserCog, roles: R.hrLine, gm: "hr", sub: "hr" },
         planned("h-docs", "Employee Documents", FolderOpen, "Available inside each Staff Profile today"),
       ] },

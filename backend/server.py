@@ -396,6 +396,8 @@ MENU_REGISTRY = [
     {"id": "candidates.reports", "label": "Candidate Reports", "parent": "candidates", "prefixes": []},
     {"id": "hr", "label": "Employee / HR Management", "parent": None, "prefixes": []},
     {"id": "hr.employees", "label": "Employees", "parent": "hr", "prefixes": []},
+    {"id": "hr.org", "label": "Department & Designation", "parent": "hr", "prefixes": []},
+    {"id": "hr.reporting", "label": "Reporting Manager", "parent": "hr", "prefixes": []},
     {"id": "hr.attendance", "label": "Attendance", "parent": "hr", "prefixes": []},
     {"id": "hr.leave", "label": "Leave", "parent": "hr", "prefixes": []},
     {"id": "hr.salary", "label": "Salary", "parent": "hr", "prefixes": []},
@@ -562,6 +564,13 @@ _ACTION_PREFIX_MENU = sorted([
     ("/api/vendors", "procurement.vendors"),
     ("/api/asset-purchase-requests", "procurement.purchase_requests"),
     ("/api/candidates", "candidates.list"),
+    ("/api/hrms/departments", "hr.org"),
+    ("/api/hrms/designations", "hr.org"),
+    ("/api/hrms/org-chart", "hr.org"),
+    ("/api/hrms/org-summary", "hr.org"),
+    ("/api/hrms/org-backfill", "hr.org"),
+    ("/api/hrms/reporting", "hr.reporting"),
+    ("/api/hrms/audit", "hr.employees"),
     ("/api/staff-documents", "hr.documents"),
     ("/api/staff", "hr.employees"),
     ("/api/attendance", "hr.attendance"),
@@ -30774,6 +30783,20 @@ app.include_router(_build_erp_router({
     "CANDIDATE_ROLES": set(CANDIDATE_ROLES), "FINANCE_VISIBLE_ROLES": FINANCE_VISIBLE_ROLES,
     "SALARY_VISIBLE_ROLES": SALARY_VISIBLE_ROLES, "center_overview": _center_overview,
 }))
+
+
+# ---------- HRMS workspace (organisation structure, onboarding, documents, exit) ----------
+from hrms import build as _build_hrms  # noqa: E402
+
+_hrms_router, _hrms_startup = _build_hrms({
+    "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
+    "scoped_center_ids": _scoped_center_ids, "scope_staff_query": _scope_staff_query,
+    "notify": _notify, "json_safe": _json_safe, "put_object": _put_object, "get_object": _get_object,
+    "storage_prefix": APP_STORAGE_PREFIX, "attach_chain": _attach_chain_to_request,
+    "hash_password": hash_password, "fy_for_date": _fy_for_date, "fy_options": _fy_options,
+})
+app.include_router(_hrms_router)
+app.add_event_handler("startup", _hrms_startup)
 
 
 # ---------- Income & Billing Management (milestones, fooding, invoices, receipts) ----------
