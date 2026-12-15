@@ -1,0 +1,1507 @@
+{
+ "batches": [
+  "center_ops_actions.py:add_closure_document",
+  "center_ops_actions.py:import_detail",
+  "center_ops_actions.py:remove_closure_document",
+  "erp_modules.py:modules",
+  "erp_modules.py:search",
+  "income/router.py:global_mandays",
+  "income/router.py:readiness",
+  "income/router.py:wo_batches",
+  "inoutreport/router.py:master_batch",
+  "inoutreport/router.py:masters_batches",
+  "inoutreport/router.py:masters_candidates",
+  "portal_sync/router.py:batch_status",
+  "portal_sync/router.py:link_options",
+  "server.py:advance_batch_lifecycle",
+  "server.py:approve_extension_request",
+  "server.py:backfill_candidates",
+  "server.py:batch_assessment_summary",
+  "server.py:batch_attendance_summary",
+  "server.py:batch_management_financials",
+  "server.py:batch_placement_summary",
+  "server.py:batches_bulk_commit",
+  "server.py:batches_bulk_upload",
+  "server.py:batches_under_target",
+  "server.py:bulk_assess_candidates",
+  "server.py:bulk_delete_batches",
+  "server.py:bulk_place_candidates",
+  "server.py:center_ops_dashboard",
+  "server.py:cleanup_orphan_milestone_txns",
+  "server.py:close_batch",
+  "server.py:compute_first_milestone",
+  "server.py:compute_milestones",
+  "server.py:create_batch",
+  "server.py:create_extension_request",
+  "server.py:create_fooding",
+  "server.py:dashboard_overview",
+  "server.py:delete_batch",
+  "server.py:list_batch_candidates",
+  "server.py:list_batch_payments",
+  "server.py:list_batches",
+  "server.py:list_extension_requests",
+  "server.py:mark_batch_attendance",
+  "server.py:mis_live_drilldown",
+  "server.py:receive_batch_payment",
+  "server.py:receive_fooding",
+  "server.py:reconcile_batch_work_orders",
+  "server.py:regenerate_missing_milestone_txns",
+  "server.py:remove_batch_candidate",
+  "server.py:reopen_batch",
+  "server.py:role_widgets",
+  "server.py:set_candidate_assessment",
+  "server.py:set_candidate_placement",
+  "server.py:suggest_mandays",
+  "server.py:update_batch",
+  "server.py:update_batch_assessment",
+  "server.py:update_batch_candidate"
+ ],
+ "centers": [
+  "erp_modules.py:modules",
+  "hrms/exits.py:submit_resignation",
+  "hrms/reporting.py:list_reporting",
+  "hrms/settlement.py:create_settlement",
+  "income/router.py:filters",
+  "inoutreport/router.py:master_batch",
+  "portal_sync/router.py:link_options",
+  "server.py:add_center_partner",
+  "server.py:add_center_staff",
+  "server.py:approval_act",
+  "server.py:batches_bulk_upload",
+  "server.py:calculate_wo",
+  "server.py:candidate_filter_options",
+  "server.py:center_mapped_partners",
+  "server.py:center_ops_dashboard",
+  "server.py:centers_create",
+  "server.py:centers_list",
+  "server.py:centers_patch",
+  "server.py:centers_reports",
+  "server.py:centers_set_access",
+  "server.py:create_batch",
+  "server.py:create_batch_target",
+  "server.py:create_quotation",
+  "server.py:create_work_order",
+  "server.py:entity_mappings",
+  "server.py:entity_relationship_options",
+  "server.py:entity_relationships",
+  "server.py:generate_slip",
+  "server.py:get_staff_profile",
+  "server.py:import_transactions",
+  "server.py:list_payroll_batches",
+  "server.py:list_pending_approvals",
+  "server.py:list_stock",
+  "server.py:mess_centers",
+  "server.py:mess_close_day",
+  "server.py:mess_create_receipt",
+  "server.py:mess_post_consumption",
+  "server.py:mess_post_stock_count",
+  "server.py:mis_live_drilldown",
+  "server.py:mis_pjt_create",
+  "server.py:my_scope",
+  "server.py:my_summary",
+  "server.py:my_team",
+  "server.py:partner_mapped_centers",
+  "server.py:partners_mapped_centers",
+  "server.py:payment_dashboard_summary",
+  "server.py:payroll_finalise",
+  "server.py:payroll_finalise_preview",
+  "server.py:reconcile_batch_work_orders",
+  "server.py:record_settlement",
+  "server.py:remove_center_partner",
+  "server.py:report_attendance",
+  "server.py:report_consolidated",
+  "server.py:report_payroll",
+  "server.py:role_widgets",
+  "server.py:set_district_lwe",
+  "server.py:settlement_view",
+  "server.py:staff_mapped_centers",
+  "server.py:switch_company",
+  "server.py:tds_register",
+  "server.py:update_batch",
+  "server.py:update_center_partner",
+  "server.py:update_work_order",
+  "server.py:user_memberships_set",
+  "server.py:work_order_pnl"
+ ],
+ "quotations": [
+  "erp_modules.py:modules",
+  "erp_modules.py:search",
+  "server.py:approval_act",
+  "server.py:create_payment",
+  "server.py:create_quotation",
+  "server.py:dashboard_overview",
+  "server.py:delete_quotation",
+  "server.py:download_payment_voucher",
+  "server.py:export_quotations_csv",
+  "server.py:get_quotation",
+  "server.py:list_quotations",
+  "server.py:resubmit_payment",
+  "server.py:resubmit_quotation",
+  "server.py:revise_quotation_amount"
+ ],
+ "staff": [
+  "erp_modules.py:modules",
+  "erp_modules.py:search",
+  "hrms/appraisal.py:appraisal_summary",
+  "hrms/appraisal.py:approve_appraisal",
+  "hrms/appraisal.py:get_appraisal",
+  "hrms/appraisal.py:launch_cycle",
+  "hrms/appraisal.py:list_appraisals",
+  "hrms/exits.py:approve_resignation",
+  "hrms/exits.py:get_resignation",
+  "hrms/exits.py:issue_letters",
+  "hrms/exits.py:list_resignations",
+  "hrms/exits.py:record_handover",
+  "hrms/exits.py:submit_resignation",
+  "hrms/letters.py:download_letter",
+  "hrms/letters.py:list_letters",
+  "hrms/org.py:delete_department",
+  "hrms/org.py:delete_designation",
+  "hrms/org.py:import_departments",
+  "hrms/org.py:list_departments",
+  "hrms/org.py:org_backfill",
+  "hrms/org.py:org_chart",
+  "hrms/org.py:org_summary",
+  "hrms/org.py:reassign_department",
+  "hrms/org.py:reassign_designation",
+  "hrms/org.py:update_department",
+  "hrms/reporting.py:bulk_reporting",
+  "hrms/reporting.py:clear_delegation",
+  "hrms/reporting.py:list_reporting",
+  "hrms/reporting.py:manager_options",
+  "hrms/reporting.py:my_team",
+  "hrms/reporting.py:reporting_chart",
+  "hrms/reporting.py:set_delegation",
+  "hrms/reporting.py:set_reporting",
+  "hrms/settlement.py:create_settlement",
+  "hrms/settlement.py:get_settlement",
+  "hrms/settlement.py:issue_statement",
+  "hrms/settlement.py:list_settlements",
+  "hrms/settlement.py:recalculate",
+  "server.py:add_center_staff",
+  "server.py:allocate_leaves",
+  "server.py:apply_leave",
+  "server.py:approval_act",
+  "server.py:approval_log",
+  "server.py:backfill_employee_codes",
+  "server.py:bulk_archive_staff",
+  "server.py:center_mapped_staff",
+  "server.py:center_ops_dashboard",
+  "server.py:create_advance_request",
+  "server.py:create_employee_transfer",
+  "server.py:create_staff",
+  "server.py:dashboard_today_live",
+  "server.py:dashboard_upcoming",
+  "server.py:delete_shift",
+  "server.py:delete_staff",
+  "server.py:download_slip",
+  "server.py:edit_attendance",
+  "server.py:finalize_attendance",
+  "server.py:generate_slip",
+  "server.py:generate_staff_login",
+  "server.py:get_my_staff_profile",
+  "server.py:get_staff_profile",
+  "server.py:hrms_today_summary",
+  "server.py:import_staff",
+  "server.py:list_attendance",
+  "server.py:list_leave_balances",
+  "server.py:list_leaves",
+  "server.py:list_my_staff_documents",
+  "server.py:list_payroll",
+  "server.py:list_pending_approvals",
+  "server.py:list_staff",
+  "server.py:mark_attendance",
+  "server.py:my_attendance",
+  "server.py:my_attendance_monthly",
+  "server.py:my_leave_balances",
+  "server.py:my_payroll",
+  "server.py:my_summary",
+  "server.py:my_team",
+  "server.py:my_today_attendance",
+  "server.py:pay_payroll_batch",
+  "server.py:payroll_bank_csv",
+  "server.py:payroll_finalise",
+  "server.py:payroll_finalise_preview",
+  "server.py:payroll_pay",
+  "server.py:payroll_run",
+  "server.py:recalc_payroll",
+  "server.py:reimb_pay",
+  "server.py:remove_center_staff",
+  "server.py:report_attendance",
+  "server.py:report_consolidated",
+  "server.py:report_payroll",
+  "server.py:resend_offer_letter",
+  "server.py:role_widgets",
+  "server.py:self_check_in",
+  "server.py:self_check_out",
+  "server.py:staff_export_csv",
+  "server.py:staff_financial_history",
+  "server.py:staff_mapped_centers",
+  "server.py:staff_open_advances",
+  "server.py:staff_salary_summary",
+  "server.py:submit_regularisation",
+  "server.py:submit_reimbursement",
+  "server.py:unverify_staff_bank",
+  "server.py:update_my_staff_profile",
+  "server.py:update_staff",
+  "server.py:upload_my_profile_photo",
+  "server.py:upload_staff_document",
+  "server.py:verify_staff_bank",
+  "server.py:view_file"
+ ],
+ "candidates": [
+  "center_ops_actions.py:cancel_reassessment",
+  "center_ops_actions.py:certificate_template",
+  "center_ops_actions.py:generate_certificates",
+  "center_ops_actions.py:import_attendance",
+  "center_ops_actions.py:import_certificates",
+  "center_ops_actions.py:reassessment_result",
+  "center_ops_actions.py:remove_file",
+  "center_ops_actions.py:results_template",
+  "center_ops_actions.py:roster",
+  "center_ops_actions.py:schedule_reassessment",
+  "center_ops_actions.py:upload_file",
+  "center_ops_actions.py:upload_results",
+  "center_ops_actions.py:verify_placement",
+  "erp_modules.py:search",
+  "income/router.py:readiness",
+  "inoutreport/router.py:master_batch",
+  "inoutreport/router.py:masters_candidates",
+  "portal_sync/router.py:link_options",
+  "server.py:add_batch_candidate",
+  "server.py:backfill_candidates",
+  "server.py:batch_assessment_summary",
+  "server.py:batch_placement_summary",
+  "server.py:bulk_assess_candidates",
+  "server.py:bulk_commit_candidates",
+  "server.py:bulk_place_candidates",
+  "server.py:bulk_upload_candidates",
+  "server.py:candidate_backfill_center_mapping",
+  "server.py:candidate_bulk_upload",
+  "server.py:candidate_cleanup_duplicates",
+  "server.py:candidate_export_excel",
+  "server.py:candidate_filter_options",
+  "server.py:create_candidate",
+  "server.py:get_candidate",
+  "server.py:list_batch_candidates",
+  "server.py:list_batches",
+  "server.py:list_candidates",
+  "server.py:mark_batch_attendance",
+  "server.py:reconcile_batch_allocations",
+  "server.py:remove_batch_candidate",
+  "server.py:restore_candidate",
+  "server.py:set_candidate_assessment",
+  "server.py:set_candidate_placement",
+  "server.py:update_batch_candidate",
+  "server.py:update_candidate"
+ ],
+ "vendors": [
+  "erp_modules.py:search",
+  "server.py:create_vendor",
+  "server.py:delete_vendor",
+  "server.py:get_vendor",
+  "server.py:list_vendors",
+  "server.py:update_vendor"
+ ],
+ "roles": [
+  "server.py:rbac_create_role",
+  "server.py:rbac_delete_role",
+  "server.py:rbac_get_permissions",
+  "server.py:rbac_rename_role",
+  "server.py:rbac_reset_permissions",
+  "server.py:rbac_roles",
+  "server.py:rbac_save_permissions"
+ ],
+ "role_menu_permissions": [
+  "server.py:rbac_delete_role",
+  "server.py:rbac_reset_permissions",
+  "server.py:rbac_save_permissions"
+ ],
+ "users": [
+  "server.py:admin_create_user",
+  "server.py:approval_log",
+  "server.py:approval_timeline",
+  "server.py:bulk_archive_staff",
+  "server.py:bulk_archive_users",
+  "server.py:companies_admin_create_company_admin",
+  "server.py:create_staff",
+  "server.py:create_transaction",
+  "server.py:dashboard_overview",
+  "server.py:forgot_password",
+  "server.py:generate_staff_login",
+  "server.py:get_staff_profile",
+  "server.py:list_payers",
+  "server.py:list_pending_approvals",
+  "server.py:list_users",
+  "server.py:login",
+  "server.py:login_history",
+  "server.py:notify_overdue_holders",
+  "server.py:nudge_approver",
+  "server.py:pay_payroll_batch",
+  "server.py:rbac_delete_role",
+  "server.py:register",
+  "server.py:release_advance",
+  "server.py:resend_entity_credentials",
+  "server.py:resend_offer_letter",
+  "server.py:reset_password",
+  "server.py:switch_company",
+  "server.py:update_entity",
+  "server.py:update_my_staff_profile",
+  "server.py:update_staff",
+  "server.py:update_user",
+  "server.py:upload_my_profile_photo",
+  "server.py:user_memberships_get",
+  "server.py:user_memberships_set"
+ ],
+ "permission_audit": [
+  "server.py:rbac_audit",
+  "server.py:rbac_reset_permissions",
+  "server.py:rbac_save_permissions"
+ ],
+ "transactions": [
+  "server.py:approval_act",
+  "server.py:approval_log",
+  "server.py:approve_transaction",
+  "server.py:backfill_company_partner",
+  "server.py:backfill_financial_year",
+  "server.py:bulk_approve",
+  "server.py:bulk_assign_transactions",
+  "server.py:bulk_delete_batches",
+  "server.py:bulk_delete_transactions",
+  "server.py:centers_reports",
+  "server.py:cleanup_orphan_milestone_txns",
+  "server.py:create_transaction",
+  "server.py:dashboard_overview",
+  "server.py:dashboard_summary",
+  "server.py:delete_batch",
+  "server.py:delete_batch_payment",
+  "server.py:delete_fooding",
+  "server.py:delete_payroll_row",
+  "server.py:delete_transaction",
+  "server.py:fooding_income_summary",
+  "server.py:import_transactions",
+  "server.py:item_suggestions",
+  "server.py:list_pending_approvals",
+  "server.py:list_stock",
+  "server.py:list_transactions",
+  "server.py:mess_dashboard",
+  "server.py:mess_partner_audit",
+  "server.py:mess_partner_audit_fix",
+  "server.py:milestone_income_summary",
+  "server.py:my_tasks",
+  "server.py:normalize_txn_dates",
+  "server.py:partner_approve_eligibility",
+  "server.py:partner_approve_transaction",
+  "server.py:partner_reject_transaction",
+  "server.py:payment_dashboard_summary",
+  "server.py:receive_batch_payment",
+  "server.py:regenerate_missing_milestone_txns",
+  "server.py:reject_transaction",
+  "server.py:release_advance",
+  "server.py:reopen_payroll_batch",
+  "server.py:reopen_payroll_row",
+  "server.py:role_widgets",
+  "server.py:settlement_contributing_txns",
+  "server.py:settlement_view",
+  "server.py:tds_register",
+  "server.py:update_transaction",
+  "server.py:work_order_pnl",
+  "txn_mapping.py:mapping_auto",
+  "txn_mapping.py:mapping_bulk",
+  "txn_mapping.py:mapping_summary"
+ ],
+ "work_orders": [
+  "income/router.py:filters",
+  "income/router.py:wo_list",
+  "server.py:approval_act",
+  "server.py:batch_management_financials",
+  "server.py:bulk_assign_transactions",
+  "server.py:create_batch",
+  "server.py:create_work_order",
+  "server.py:delete_work_order",
+  "server.py:get_work_order",
+  "server.py:import_transactions",
+  "server.py:list_batch_targets",
+  "server.py:list_batches",
+  "server.py:list_quotations",
+  "server.py:list_work_orders",
+  "server.py:mess_create_receipt",
+  "server.py:receive_batch_payment",
+  "server.py:reconcile_batch_work_orders",
+  "server.py:update_batch",
+  "server.py:update_work_order",
+  "server.py:work_order_pnl",
+  "txn_mapping.py:mapping_bulk"
+ ],
+ "files": [
+  "server.py:upload_file",
+  "server.py:upload_reimbursement_template",
+  "server.py:view_file"
+ ],
+ "staff_documents": [
+  "server.py:delete_staff_document",
+  "server.py:list_my_staff_documents",
+  "server.py:list_staff_documents",
+  "server.py:upload_staff_document",
+  "server.py:view_file"
+ ],
+ "companies": [
+  "hrms/org.py:list_departments",
+  "income/router.py:filters",
+  "inoutreport/router.py:master_batch",
+  "inoutreport/router.py:meta",
+  "server.py:admin_create_user",
+  "server.py:batches_bulk_upload",
+  "server.py:centers_create",
+  "server.py:centers_list",
+  "server.py:companies_admin_create_company_admin",
+  "server.py:companies_admin_grant_free_access",
+  "server.py:companies_admin_list",
+  "server.py:create_batch_target",
+  "server.py:create_entity",
+  "server.py:create_work_order",
+  "server.py:entity_mappings",
+  "server.py:entity_relationship_options",
+  "server.py:fooding_income_summary",
+  "server.py:generate_slip",
+  "server.py:list_entities",
+  "server.py:list_users",
+  "server.py:my_scope",
+  "server.py:sub_create_order",
+  "server.py:sub_my_licenses",
+  "server.py:switch_company",
+  "server.py:update_user",
+  "server.py:upload_mess_bill_template",
+  "server.py:upload_offer_letter_template",
+  "server.py:upload_salary_slip_template",
+  "server.py:user_memberships_get",
+  "server.py:user_memberships_set"
+ ],
+ "offer_letter_templates": [
+  "server.py:delete_offer_letter_template",
+  "server.py:list_offer_letter_templates",
+  "server.py:upload_offer_letter_template"
+ ],
+ "login_logs": [
+  "server.py:login",
+  "server.py:login_history"
+ ],
+ "password_reset_otps": [
+  "server.py:forgot_password",
+  "server.py:reset_password",
+  "server.py:verify_otp"
+ ],
+ "partner_associations": [
+  "server.py:bulk_delete_partner_associations",
+  "server.py:create_partner_association",
+  "server.py:delete_partner_association",
+  "server.py:list_partner_associations"
+ ],
+ "partners": [
+  "server.py:add_center_partner",
+  "server.py:approval_act",
+  "server.py:create_batch",
+  "server.py:create_partner_association",
+  "server.py:entity_mappings",
+  "server.py:fooding_income_summary",
+  "server.py:list_entities",
+  "server.py:mess_partner_audit",
+  "server.py:milestone_income_summary",
+  "server.py:record_settlement",
+  "server.py:settlement_contributing_txns",
+  "server.py:settlement_view",
+  "server.py:update_batch"
+ ],
+ "projects": [
+  "income/router.py:filters",
+  "inoutreport/router.py:master_batch",
+  "inoutreport/router.py:masters_batches",
+  "server.py:batches_bulk_upload",
+  "server.py:create_batch",
+  "server.py:create_batch_target",
+  "server.py:create_work_order",
+  "server.py:entity_mappings",
+  "server.py:entity_relationship_options",
+  "server.py:list_entities",
+  "server.py:milestone_income_summary",
+  "server.py:mis_live_drilldown",
+  "server.py:payment_dashboard_summary",
+  "server.py:receive_batch_payment",
+  "server.py:receive_fooding",
+  "server.py:regenerate_missing_milestone_txns",
+  "server.py:tds_register",
+  "server.py:update_batch",
+  "server.py:update_work_order"
+ ],
+ "entity_mapping_audit": [
+  "server.py:entity_mappings_audit"
+ ],
+ "project_types": [
+  "server.py:create_project_type",
+  "server.py:delete_project_type",
+  "server.py:list_project_types",
+  "server.py:update_project_type"
+ ],
+ "advance_requests": [
+  "server.py:adjustable_advance_requests",
+  "server.py:approval_act",
+  "server.py:backfill_financial_year",
+  "server.py:cancel_advance_request",
+  "server.py:create_advance_request",
+  "server.py:create_payment",
+  "server.py:dashboard_overview",
+  "server.py:edit_advance_request",
+  "server.py:get_advance_request",
+  "server.py:list_advance_requests",
+  "server.py:my_advance_requests",
+  "server.py:notify_overdue_holders",
+  "server.py:overdue_advance_requests",
+  "server.py:payroll_pay",
+  "server.py:payroll_run",
+  "server.py:release_advance",
+  "server.py:reroute_pending_advances",
+  "server.py:resubmit_payment",
+  "server.py:settle_advance",
+  "server.py:staff_financial_history",
+  "server.py:staff_open_advances"
+ ],
+ "invoices": [
+  "income/router.py:add_followup",
+  "income/router.py:income_invoice",
+  "income/router.py:income_invoices",
+  "income/router.py:invoice_submission",
+  "income/router.py:readiness",
+  "server.py:advance_bp_bill_status",
+  "server.py:advance_invoice",
+  "server.py:backfill_financial_year",
+  "server.py:create_invoice",
+  "server.py:delete_invoice",
+  "server.py:export_invoices_csv",
+  "server.py:get_bp_bill_status",
+  "server.py:get_invoice",
+  "server.py:get_invoice_audit",
+  "server.py:invoice_dashboard",
+  "server.py:list_invoices",
+  "server.py:update_invoice"
+ ],
+ "mess_receipts": [
+  "server.py:approval_act",
+  "server.py:mess_create_receipt",
+  "server.py:mess_dashboard",
+  "server.py:mess_download_bill",
+  "server.py:mess_list_receipts",
+  "server.py:mess_partner_audit",
+  "server.py:mess_partner_audit_fix",
+  "server.py:mess_raise_payment",
+  "server.py:mess_receipt_unit_review",
+  "server.py:mess_regenerate_bill"
+ ],
+ "audit_corrections": [
+  "server.py:mess_partner_audit_fix"
+ ],
+ "batch_payments": [
+  "server.py:advance_bp_bill_status",
+  "server.py:bulk_delete_batches",
+  "server.py:cleanup_orphan_milestone_txns",
+  "server.py:create_batch_payment",
+  "server.py:delete_batch",
+  "server.py:delete_batch_payment",
+  "server.py:get_bp_bill_status",
+  "server.py:list_batch_payments",
+  "server.py:receive_batch_payment",
+  "server.py:regenerate_missing_milestone_txns",
+  "server.py:update_batch_payment"
+ ],
+ "payroll": [
+  "server.py:approval_act",
+  "server.py:approval_log",
+  "server.py:dashboard_overview",
+  "server.py:delete_payroll_row",
+  "server.py:download_slip",
+  "server.py:edit_payroll",
+  "server.py:finalize_attendance",
+  "server.py:generate_slip",
+  "server.py:list_payroll",
+  "server.py:my_payroll",
+  "server.py:my_tasks",
+  "server.py:pay_payroll_batch",
+  "server.py:payroll_bank_csv",
+  "server.py:payroll_finalise",
+  "server.py:payroll_finalise_preview",
+  "server.py:payroll_pay",
+  "server.py:payroll_run",
+  "server.py:recalc_payroll",
+  "server.py:release_slip",
+  "server.py:reopen_payroll_batch",
+  "server.py:reopen_payroll_row",
+  "server.py:report_consolidated",
+  "server.py:report_payroll",
+  "server.py:resubmit_payroll_batch",
+  "server.py:role_widgets",
+  "server.py:staff_financial_history",
+  "server.py:staff_salary_summary",
+  "server.py:unlock_attendance"
+ ],
+ "reimbursements": [
+  "server.py:approval_log",
+  "server.py:dashboard_overview",
+  "server.py:list_reimbursements",
+  "server.py:my_reimbursements",
+  "server.py:my_summary",
+  "server.py:my_tasks",
+  "server.py:reimb_accountant_approve",
+  "server.py:reimb_l1_approve",
+  "server.py:reimb_pay",
+  "server.py:reimb_reject",
+  "server.py:role_widgets",
+  "server.py:staff_financial_history",
+  "server.py:staff_salary_summary",
+  "server.py:submit_reimbursement"
+ ],
+ "settlements": [
+  "hrms/settlement.py:adjust",
+  "hrms/settlement.py:approve",
+  "hrms/settlement.py:close_settlement",
+  "hrms/settlement.py:create_settlement",
+  "hrms/settlement.py:finance_verify",
+  "hrms/settlement.py:hr_verify",
+  "hrms/settlement.py:issue_statement",
+  "hrms/settlement.py:list_settlements",
+  "hrms/settlement.py:recalculate",
+  "hrms/settlement.py:record_payment",
+  "hrms/settlement.py:reject",
+  "hrms/settlement.py:settlement_summary",
+  "server.py:dashboard_overview"
+ ],
+ "payments": [
+  "server.py:create_payment",
+  "server.py:download_payment_voucher",
+  "server.py:email_payment_voucher",
+  "server.py:export_quotations_csv",
+  "server.py:get_payment",
+  "server.py:list_payments",
+  "server.py:list_quotations",
+  "server.py:payment_dashboard_summary",
+  "server.py:resubmit_payment",
+  "server.py:top_vendors"
+ ],
+ "partner_settlements": [
+  "server.py:delete_settlement_record",
+  "server.py:record_settlement",
+  "server.py:settlement_history"
+ ],
+ "attendance": [
+  "center_ops_actions.py:import_attendance",
+  "center_ops_actions.py:roster",
+  "server.py:approval_act",
+  "server.py:batch_attendance_summary",
+  "server.py:center_ops_dashboard",
+  "server.py:dashboard_today_live",
+  "server.py:decide_regularisation",
+  "server.py:edit_attendance",
+  "server.py:hrms_today_summary",
+  "server.py:list_attendance",
+  "server.py:list_staff",
+  "server.py:mark_attendance",
+  "server.py:mark_batch_attendance",
+  "server.py:my_attendance",
+  "server.py:my_attendance_monthly",
+  "server.py:my_summary",
+  "server.py:my_team",
+  "server.py:my_today_attendance",
+  "server.py:report_attendance",
+  "server.py:report_consolidated",
+  "server.py:role_widgets",
+  "server.py:self_check_in",
+  "server.py:self_check_out",
+  "server.py:staff_salary_summary",
+  "server.py:suggest_mandays"
+ ],
+ "leaves": [
+  "server.py:apply_leave",
+  "server.py:approval_log",
+  "server.py:center_ops_dashboard",
+  "server.py:dashboard_today_live",
+  "server.py:decide_leave",
+  "server.py:hrms_today_summary",
+  "server.py:list_leaves",
+  "server.py:list_staff",
+  "server.py:my_attendance_monthly",
+  "server.py:my_leaves",
+  "server.py:my_summary",
+  "server.py:role_widgets",
+  "server.py:staff_salary_summary"
+ ],
+ "assets": [
+  "server.py:approval_act",
+  "server.py:center_ops_dashboard",
+  "server.py:create_asset_direct",
+  "server.py:create_asset_transfer",
+  "server.py:decide_asset_transfer",
+  "server.py:delete_asset",
+  "server.py:list_assets",
+  "server.py:update_asset"
+ ],
+ "holidays": [
+  "server.py:center_ops_dashboard",
+  "server.py:create_holiday",
+  "server.py:dashboard_upcoming",
+  "server.py:delete_holiday",
+  "server.py:list_holidays",
+  "server.py:my_attendance_monthly",
+  "server.py:my_summary",
+  "server.py:staff_salary_summary"
+ ],
+ "regularisations": [
+  "server.py:center_ops_dashboard",
+  "server.py:decide_regularisation",
+  "server.py:list_regularisations",
+  "server.py:my_regularisations",
+  "server.py:my_summary",
+  "server.py:submit_regularisation"
+ ],
+ "offer_letters": [
+  "server.py:download_offer_letter",
+  "server.py:list_offer_letters"
+ ],
+ "geofences": [
+  "server.py:create_geofence",
+  "server.py:delete_geofence",
+  "server.py:list_geofences",
+  "server.py:self_check_in"
+ ],
+ "shifts": [
+  "server.py:create_shift",
+  "server.py:delete_shift",
+  "server.py:list_shifts",
+  "server.py:my_summary",
+  "server.py:self_check_in",
+  "server.py:update_shift"
+ ],
+ "hr_policy": [
+  "server.py:get_hr_policy",
+  "server.py:my_attendance_monthly",
+  "server.py:my_summary",
+  "server.py:update_hr_policy"
+ ],
+ "leave_types": [
+  "server.py:allocate_leaves",
+  "server.py:create_leave_type",
+  "server.py:delete_leave_type",
+  "server.py:list_leave_types",
+  "server.py:my_attendance_monthly",
+  "server.py:my_leave_balances",
+  "server.py:my_summary",
+  "server.py:update_leave_type"
+ ],
+ "approval_chains": [
+  "server.py:create_approval_chain",
+  "server.py:delete_approval_chain",
+  "server.py:list_approval_chains",
+  "server.py:my_summary",
+  "server.py:update_approval_chain"
+ ],
+ "reimbursement_templates": [
+  "server.py:delete_reimbursement_template",
+  "server.py:list_reimbursement_templates",
+  "server.py:update_reimbursement_template",
+  "server.py:upload_reimbursement_template"
+ ],
+ "salary_slip_templates": [
+  "server.py:delete_salary_slip_template",
+  "server.py:list_salary_slip_templates",
+  "server.py:upload_salary_slip_template"
+ ],
+ "announcements": [
+  "server.py:create_announcement",
+  "server.py:delete_announcement",
+  "server.py:list_active_announcements",
+  "server.py:mark_announcement_read"
+ ],
+ "leave_balances": [
+  "server.py:adjust_leave_balance",
+  "server.py:allocate_leaves",
+  "server.py:delete_leave_type",
+  "server.py:list_leave_balances",
+  "server.py:my_leave_balances",
+  "server.py:my_summary"
+ ],
+ "payroll_batches": [
+  "server.py:delete_payroll_row",
+  "server.py:finalize_attendance",
+  "server.py:list_payroll_batches",
+  "server.py:pay_payroll_batch",
+  "server.py:payroll_finalise",
+  "server.py:reopen_payroll_batch",
+  "server.py:resubmit_payroll_batch",
+  "server.py:unlock_attendance"
+ ],
+ "attendance_locks": [
+  "server.py:attendance_lock_status",
+  "server.py:finalize_attendance",
+  "server.py:unlock_attendance"
+ ],
+ "bank_accounts": [
+  "income/router.py:filters",
+  "server.py:create_bank_account",
+  "server.py:delete_bank_account",
+  "server.py:list_bank_accounts",
+  "server.py:pay_payroll_batch",
+  "server.py:update_bank_account"
+ ],
+ "staff_payments": [
+  "server.py:create_staff_payment",
+  "server.py:delete_payroll_row",
+  "server.py:delete_staff_payment",
+  "server.py:list_staff_payments",
+  "server.py:pay_payroll_batch",
+  "server.py:reopen_payroll_batch",
+  "server.py:staff_financial_history"
+ ],
+ "payroll_deletions": [
+  "server.py:delete_payroll_row"
+ ],
+ "batch_targets": [
+  "server.py:batch_management_financials",
+  "server.py:batches_bulk_commit",
+  "server.py:batches_under_target",
+  "server.py:create_batch",
+  "server.py:create_batch_target",
+  "server.py:delete_batch_target",
+  "server.py:get_batch_target",
+  "server.py:list_batch_targets",
+  "server.py:reconcile_batch_allocations",
+  "server.py:update_batch",
+  "server.py:update_batch_target"
+ ],
+ "candidate_import_logs": [
+  "server.py:bulk_commit_candidates",
+  "server.py:bulk_upload_candidates"
+ ],
+ "rate_config": [
+  "server.py:create_rate_slab",
+  "server.py:delete_rate_slab",
+  "server.py:update_rate_slab"
+ ],
+ "job_role_master": [
+  "server.py:batches_bulk_upload",
+  "server.py:course_migration_apply",
+  "server.py:course_migration_preview",
+  "server.py:create_job_role",
+  "server.py:delete_job_role",
+  "server.py:job_role_usage",
+  "server.py:list_job_roles",
+  "server.py:update_job_role"
+ ],
+ "batch_extension_requests": [
+  "server.py:approve_extension_request",
+  "server.py:create_extension_request",
+  "server.py:list_extension_requests",
+  "server.py:reject_extension_request"
+ ],
+ "fooding_entries": [
+  "server.py:create_fooding",
+  "server.py:delete_fooding",
+  "server.py:list_fooding",
+  "server.py:receive_fooding",
+  "server.py:update_fooding"
+ ],
+ "notifications": [
+  "server.py:list_notifications",
+  "server.py:mark_all_read",
+  "server.py:mark_read"
+ ],
+ "asset_purchase_requests": [
+  "server.py:create_asset_purchase_request",
+  "server.py:delete_asset_purchase_request",
+  "server.py:list_asset_purchase_requests"
+ ],
+ "asset_transfers": [
+  "server.py:create_asset_transfer",
+  "server.py:decide_asset_transfer",
+  "server.py:list_asset_transfers"
+ ],
+ "employee_transfers": [
+  "server.py:create_employee_transfer",
+  "server.py:delete_employee_transfer",
+  "server.py:list_employee_transfers"
+ ],
+ "payment_vouchers": [
+  "server.py:download_payment_voucher",
+  "server.py:email_payment_voucher",
+  "server.py:list_payment_vouchers"
+ ],
+ "bank_transactions": [
+  "server.py:create_bank_account",
+  "server.py:delete_bank_account",
+  "server.py:list_bank_transactions"
+ ],
+ "bank_guarantees": [
+  "server.py:bg_bulk_upload",
+  "server.py:bg_expiring_soon",
+  "server.py:bg_renewal_chain",
+  "server.py:bg_summary",
+  "server.py:change_bg_status",
+  "server.py:create_bank_guarantee",
+  "server.py:delete_bank_guarantee",
+  "server.py:list_bank_guarantees",
+  "server.py:renew_bank_guarantee",
+  "server.py:update_bank_guarantee"
+ ],
+ "mis_sip_centers": [
+  "server.py:mis_alerts",
+  "server.py:mis_overview",
+  "server.py:mis_reports_daily",
+  "server.py:mis_reports_drilldown",
+  "server.py:mis_sip_bulk_upload",
+  "server.py:mis_sip_create",
+  "server.py:mis_sip_delete",
+  "server.py:mis_sip_export",
+  "server.py:mis_sip_list",
+  "server.py:mis_sip_update"
+ ],
+ "mis_mobilization": [
+  "server.py:mis_mob_create",
+  "server.py:mis_mob_delete",
+  "server.py:mis_mob_export",
+  "server.py:mis_mob_filter_options",
+  "server.py:mis_mob_list",
+  "server.py:mis_mob_rollups",
+  "server.py:mis_mob_update",
+  "server.py:mis_overview",
+  "server.py:mis_reports_daily"
+ ],
+ "mis_project_summary": [
+  "server.py:mis_alerts",
+  "server.py:mis_overview",
+  "server.py:mis_pjt_advance_lifecycle",
+  "server.py:mis_pjt_bulk_preview",
+  "server.py:mis_pjt_bulk_upload",
+  "server.py:mis_pjt_create",
+  "server.py:mis_pjt_delete",
+  "server.py:mis_pjt_export",
+  "server.py:mis_pjt_filter_options",
+  "server.py:mis_pjt_list",
+  "server.py:mis_pjt_rollups",
+  "server.py:mis_pjt_update",
+  "server.py:mis_reports_daily",
+  "server.py:mis_reports_drilldown"
+ ],
+ "mis_jsdms": [
+  "server.py:mis_alerts",
+  "server.py:mis_jsdms_bulk_upload",
+  "server.py:mis_jsdms_create",
+  "server.py:mis_jsdms_delete",
+  "server.py:mis_jsdms_export",
+  "server.py:mis_jsdms_filter_options",
+  "server.py:mis_jsdms_list",
+  "server.py:mis_jsdms_update"
+ ],
+ "finance_settings": [
+  "server.py:update_aging_settings"
+ ],
+ "invoice_audit": [
+  "server.py:delete_invoice",
+  "server.py:get_invoice_audit"
+ ],
+ "notification_settings": [
+  "server.py:notif_templates_save",
+  "server.py:put_approval_wa_settings"
+ ],
+ "notification_logs": [
+  "server.py:notif_logs",
+  "server.py:notif_sync_status",
+  "server.py:twilio_status_webhook",
+  "server.py:wa_for_request"
+ ],
+ "wa_optouts": [
+  "server.py:list_wa_optouts",
+  "server.py:twilio_inbound_webhook"
+ ],
+ "mess_items": [
+  "server.py:mess_create_item",
+  "server.py:mess_create_receipt",
+  "server.py:mess_dashboard",
+  "server.py:mess_item_categories",
+  "server.py:mess_items",
+  "server.py:mess_post_consumption",
+  "server.py:mess_post_stock_count",
+  "server.py:mess_receipt_unit_review",
+  "server.py:mess_stock",
+  "server.py:mess_update_item"
+ ],
+ "mess_ledger": [
+  "server.py:mess_dashboard",
+  "server.py:mess_ledger",
+  "server.py:mess_ledger_export",
+  "server.py:mess_post_consumption",
+  "server.py:mess_post_stock_count",
+  "server.py:mess_stock"
+ ],
+ "mess_stock": [
+  "server.py:mess_dashboard",
+  "server.py:mess_post_consumption",
+  "server.py:mess_post_stock_count",
+  "server.py:mess_stock"
+ ],
+ "mess_payments": [
+  "server.py:mess_raise_payment",
+  "server.py:mess_regenerate_bill"
+ ],
+ "mess_bills": [
+  "server.py:mess_regenerate_bill"
+ ],
+ "mess_bill_templates": [
+  "server.py:delete_mess_bill_template",
+  "server.py:list_mess_bill_templates",
+  "server.py:preview_mess_bill",
+  "server.py:upload_mess_bill_template"
+ ],
+ "mess_consumption": [
+  "server.py:mess_dashboard",
+  "server.py:mess_list_consumption",
+  "server.py:mess_post_consumption"
+ ],
+ "mess_closings": [
+  "server.py:mess_close_day",
+  "server.py:mess_get_closing",
+  "server.py:mess_post_consumption",
+  "server.py:mess_reopen_day"
+ ],
+ "mess_stock_counts": [
+  "server.py:mess_list_stock_counts",
+  "server.py:mess_post_stock_count"
+ ],
+ "entitlements": [
+  "server.py:companies_admin_list",
+  "server.py:sub_admin_list",
+  "server.py:sub_admin_revoke",
+  "server.py:sub_me",
+  "server.py:sub_verify"
+ ],
+ "orders": [
+  "server.py:companies_admin_grant_free_access",
+  "server.py:companies_admin_list",
+  "server.py:razorpay_webhook",
+  "server.py:sub_admin_list",
+  "server.py:sub_create_order",
+  "server.py:sub_me",
+  "server.py:sub_verify"
+ ],
+ "coupons": [
+  "server.py:sub_admin_create_coupon",
+  "server.py:sub_admin_delete_coupon",
+  "server.py:sub_admin_list_coupons",
+  "server.py:sub_verify"
+ ],
+ "company_licenses": [
+  "server.py:companies_admin_list",
+  "server.py:sub_my_licenses"
+ ],
+ "subscription_license_pricing": [
+  "server.py:sub_admin_license_pricing",
+  "server.py:sub_admin_update_license_pricing",
+  "server.py:sub_my_licenses"
+ ],
+ "subscription_features": [
+  "server.py:sub_admin_update_feature_pricing"
+ ],
+ "subscription_addons": [
+  "server.py:sub_admin_update_addon_pricing"
+ ],
+ "razorpay_events": [
+  "server.py:razorpay_webhook"
+ ],
+ "subscription_audit": [
+  "server.py:sub_admin_audit"
+ ],
+ "user_centers": [
+  "server.py:switch_company",
+  "server.py:user_memberships_get",
+  "server.py:user_memberships_set"
+ ],
+ "user_companies": [
+  "server.py:switch_company",
+  "server.py:user_memberships_get",
+  "server.py:user_memberships_set"
+ ],
+ "txn_mapping_audit": [
+  "txn_mapping.py:mapping_audit"
+ ],
+ "counters": [
+  "center_ops_actions.py:generate_certificates"
+ ],
+ "closure_requirements": [
+  "center_ops_actions.py:save_rule"
+ ],
+ "portal_accounts": [
+  "portal_sync/router.py:create_account",
+  "portal_sync/router.py:delete_account",
+  "portal_sync/router.py:disconnect",
+  "portal_sync/router.py:link_options",
+  "portal_sync/router.py:list_accounts",
+  "portal_sync/router.py:list_records",
+  "portal_sync/router.py:overview",
+  "portal_sync/router.py:set_auto_sync",
+  "portal_sync/router.py:sync_all",
+  "portal_sync/router.py:update_account"
+ ],
+ "portal_captures": [
+  "portal_sync/router.py:delete_capture",
+  "portal_sync/router.py:list_captures",
+  "portal_sync/router.py:overview"
+ ],
+ "portal_jobs": [
+  "portal_sync/router.py:overview"
+ ],
+ "portal_live": [
+  "portal_sync/router.py:connect",
+  "portal_sync/router.py:live_action",
+  "portal_sync/router.py:overview"
+ ],
+ "portal_reach": [
+  "portal_sync/router.py:overview"
+ ],
+ "portal_recipes": [
+  "portal_sync/router.py:delete_recipe",
+  "portal_sync/router.py:list_recipes",
+  "portal_sync/router.py:overview"
+ ],
+ "portal_records": [
+  "portal_sync/router.py:approve",
+  "portal_sync/router.py:batch_status",
+  "portal_sync/router.py:delete_account",
+  "portal_sync/router.py:list_records",
+  "portal_sync/router.py:overview",
+  "portal_sync/router.py:record_counts",
+  "portal_sync/router.py:reject",
+  "portal_sync/router.py:run_report"
+ ],
+ "portal_runs": [
+  "portal_sync/router.py:list_runs",
+  "portal_sync/router.py:overview",
+  "portal_sync/router.py:run_report"
+ ],
+ "portal_settings": [
+  "portal_sync/router.py:set_portal_url"
+ ],
+ "portal_live_frames": [
+  "portal_sync/router.py:live_frame"
+ ],
+ "portal_live_actions": [
+  "portal_sync/router.py:live_action"
+ ],
+ "portal_imports": [
+  "portal_sync/router.py:get_import",
+  "portal_sync/router.py:map_import"
+ ],
+ "portal_sync_audit": [
+  "portal_import/router.py:create_master",
+  "portal_import/router.py:pending_link",
+  "portal_sync/router.py:audit"
+ ],
+ "hrms_settings": [
+  "hrms/settings.py:set_statutory"
+ ],
+ "hrms_letter_templates": [
+  "hrms/settings.py:delete_letter_template",
+  "hrms/settings.py:list_letter_templates",
+  "hrms/settings.py:upload_letter_template"
+ ],
+ "departments": [
+  "hrms/appraisal.py:appraisal_summary",
+  "hrms/appraisal.py:list_appraisals",
+  "hrms/appraisal.py:list_kpis",
+  "hrms/org.py:create_department",
+  "hrms/org.py:create_designation",
+  "hrms/org.py:delete_department",
+  "hrms/org.py:import_departments",
+  "hrms/org.py:import_designations",
+  "hrms/org.py:list_departments",
+  "hrms/org.py:list_designations",
+  "hrms/org.py:org_backfill",
+  "hrms/org.py:org_chart",
+  "hrms/org.py:org_summary",
+  "hrms/org.py:reassign_department",
+  "hrms/org.py:update_department",
+  "hrms/reporting.py:list_reporting"
+ ],
+ "designations": [
+  "hrms/appraisal.py:approve_appraisal",
+  "hrms/appraisal.py:list_kpis",
+  "hrms/org.py:create_designation",
+  "hrms/org.py:delete_department",
+  "hrms/org.py:delete_designation",
+  "hrms/org.py:import_designations",
+  "hrms/org.py:list_departments",
+  "hrms/org.py:list_designations",
+  "hrms/org.py:org_backfill",
+  "hrms/org.py:org_chart",
+  "hrms/org.py:org_summary",
+  "hrms/org.py:reassign_department",
+  "hrms/org.py:reassign_designation",
+  "hrms/org.py:update_designation"
+ ],
+ "kpi_master": [
+  "hrms/appraisal.py:create_kpi",
+  "hrms/appraisal.py:delete_kpi",
+  "hrms/appraisal.py:launch_cycle",
+  "hrms/appraisal.py:list_kpis",
+  "hrms/appraisal.py:update_kpi"
+ ],
+ "appraisals": [
+  "hrms/appraisal.py:acknowledge",
+  "hrms/appraisal.py:appraisal_summary",
+  "hrms/appraisal.py:approve_appraisal",
+  "hrms/appraisal.py:close_cycle",
+  "hrms/appraisal.py:delete_kpi",
+  "hrms/appraisal.py:hr_review",
+  "hrms/appraisal.py:launch_cycle",
+  "hrms/appraisal.py:list_appraisals",
+  "hrms/appraisal.py:list_cycles",
+  "hrms/appraisal.py:manager_review",
+  "hrms/appraisal.py:reject_appraisal",
+  "hrms/appraisal.py:save_self_appraisal"
+ ],
+ "appraisal_cycles": [
+  "hrms/appraisal.py:close_cycle",
+  "hrms/appraisal.py:create_cycle",
+  "hrms/appraisal.py:launch_cycle",
+  "hrms/appraisal.py:list_cycles",
+  "hrms/appraisal.py:update_cycle"
+ ],
+ "salary_revisions": [
+  "hrms/appraisal.py:apply_due",
+  "hrms/appraisal.py:approve_appraisal",
+  "hrms/appraisal.py:list_revisions"
+ ],
+ "hrms_letters": [
+  "hrms/exits.py:get_resignation",
+  "hrms/letters.py:download_letter",
+  "hrms/letters.py:list_letters",
+  "hrms/settlement.py:get_settlement"
+ ],
+ "hrms_audit": [
+  "hrms/org.py:hrms_audit"
+ ],
+ "reporting_history": [
+  "hrms/reporting.py:reporting_history"
+ ],
+ "resignations": [
+  "hrms/exits.py:approve_resignation",
+  "hrms/exits.py:exit_interview",
+  "hrms/exits.py:hr_review",
+  "hrms/exits.py:issue_letters",
+  "hrms/exits.py:list_resignations",
+  "hrms/exits.py:manager_review",
+  "hrms/exits.py:record_handover",
+  "hrms/exits.py:reject",
+  "hrms/exits.py:resignation_summary",
+  "hrms/exits.py:revise_lwd",
+  "hrms/exits.py:submit_resignation",
+  "hrms/exits.py:update_clearance",
+  "hrms/exits.py:withdraw",
+  "hrms/settlement.py:create_settlement",
+  "hrms/settlement.py:recalculate",
+  "hrms/settlement.py:record_payment",
+  "hrms/settlement.py:reject"
+ ],
+ "ds_employers": [
+  "docstudio/router.py:create_employer",
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_employer",
+  "docstudio/router.py:employer_logo",
+  "docstudio/router.py:list_employers",
+  "docstudio/router.py:meta",
+  "docstudio/router.py:update_employer"
+ ],
+ "ds_templates": [
+  "docstudio/router.py:create_template",
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_category",
+  "docstudio/router.py:delete_letterhead",
+  "docstudio/router.py:delete_template",
+  "docstudio/router.py:duplicate_template",
+  "docstudio/router.py:excel_template",
+  "docstudio/router.py:list_categories",
+  "docstudio/router.py:list_employers",
+  "docstudio/router.py:list_templates",
+  "docstudio/router.py:make_default",
+  "docstudio/router.py:meta",
+  "docstudio/router.py:publish_template",
+  "docstudio/router.py:save_design",
+  "docstudio/router.py:start_run"
+ ],
+ "ds_documents": [
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_employer",
+  "docstudio/router.py:delete_template",
+  "docstudio/router.py:list_documents",
+  "docstudio/router.py:list_templates",
+  "docstudio/router.py:retry_run",
+  "docstudio/router.py:run_documents",
+  "docstudio/router.py:zip_documents"
+ ],
+ "ds_photos": [
+  "docstudio/router.py:attach_photo",
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_photo",
+  "docstudio/router.py:list_photos",
+  "docstudio/router.py:upload_photos"
+ ],
+ "ds_runs": [
+  "docstudio/router.py:approve_run",
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_sheet",
+  "docstudio/router.py:document_file",
+  "docstudio/router.py:list_runs",
+  "docstudio/router.py:reject_run",
+  "docstudio/router.py:start_run",
+  "docstudio/router.py:zip_documents"
+ ],
+ "ds_vault": [
+  "docstudio/router.py:dashboard",
+  "docstudio/router.py:delete_vault",
+  "docstudio/router.py:list_vault",
+  "docstudio/router.py:upload_vault",
+  "docstudio/router.py:vault_file"
+ ],
+ "ds_letterheads": [
+  "docstudio/router.py:add_letterhead",
+  "docstudio/router.py:delete_letterhead",
+  "docstudio/router.py:list_employers",
+  "docstudio/router.py:list_letterheads"
+ ],
+ "ds_categories": [
+  "docstudio/router.py:create_category",
+  "docstudio/router.py:delete_category",
+  "docstudio/router.py:update_category"
+ ],
+ "ds_template_versions": [
+  "docstudio/router.py:publish_template",
+  "docstudio/router.py:template_versions"
+ ],
+ "ds_sheet_rows": [
+  "docstudio/router.py:delete_sheet",
+  "docstudio/router.py:remap_sheet",
+  "docstudio/router.py:start_run",
+  "docstudio/router.py:template_preview",
+  "docstudio/router.py:upload_photos",
+  "docstudio/router.py:upload_sheet"
+ ],
+ "ds_sheets": [
+  "docstudio/router.py:authorise_sheet",
+  "docstudio/router.py:delete_sheet",
+  "docstudio/router.py:list_sheets",
+  "docstudio/router.py:remap_sheet",
+  "docstudio/router.py:sheet_context",
+  "docstudio/router.py:start_run",
+  "docstudio/router.py:template_preview",
+  "docstudio/router.py:upload_sheet"
+ ],
+ "ds_zips": [
+  "docstudio/router.py:list_zips",
+  "docstudio/router.py:zip_documents"
+ ],
+ "ds_settings": [
+  "docstudio/router.py:put_settings"
+ ],
+ "ds_audit": [
+  "docstudio/router.py:audit_log"
+ ],
+ "wo_billing_policies": [
+  "income/router.py:readiness",
+  "income/router.py:wo_list",
+  "income/router.py:wo_policy"
+ ],
+ "wo_billing_policy_versions": [
+  "income/router.py:policy_versions"
+ ],
+ "billing_drafts": [
+  "income/router.py:list_drafts",
+  "income/router.py:patch_draft",
+  "income/router.py:readiness"
+ ],
+ "candidate_billing_ledger": [
+  "income/router.py:ledger_register",
+  "income/router.py:readiness",
+  "income/router.py:reverse_recovery"
+ ],
+ "income_receipts": [
+  "income/router.py:income_invoice",
+  "income/router.py:list_receipts"
+ ],
+ "tds_receivable": [
+  "income/router.py:reconcile_tds",
+  "income/router.py:tds_receivable"
+ ],
+ "recovery_ledger": [
+  "income/router.py:recovery_register",
+  "income/router.py:reverse_recovery"
+ ],
+ "income_audit": [
+  "income/router.py:audit_log"
+ ],
+ "ior_reports": [
+  "inoutreport/router.py:create_report",
+  "inoutreport/router.py:delete_report",
+  "inoutreport/router.py:generate_report",
+  "inoutreport/router.py:list_reports",
+  "inoutreport/router.py:rebuild_pdf",
+  "inoutreport/router.py:update_report",
+  "inoutreport/router.py:verify_report"
+ ],
+ "ior_rows": [
+  "inoutreport/router.py:correct_cell",
+  "inoutreport/router.py:generate_report",
+  "inoutreport/router.py:get_report",
+  "inoutreport/router.py:rebuild_pdf"
+ ],
+ "ior_audit": [
+  "inoutreport/router.py:audit_log"
+ ],
+ "pi_settings": [
+  "portal_import/router.py:add_row",
+  "portal_import/router.py:meta",
+  "portal_import/router.py:save_settings"
+ ],
+ "pi_jobs": [
+  "portal_import/router.py:add_row",
+  "portal_import/router.py:cancel",
+  "portal_import/router.py:create_job",
+  "portal_import/router.py:dashboard",
+  "portal_import/router.py:list_jobs",
+  "portal_import/router.py:overview",
+  "portal_import/router.py:rollback",
+  "portal_import/router.py:skip_file"
+ ],
+ "pi_recon": [
+  "portal_import/router.py:overview",
+  "portal_import/router.py:reconciliation",
+  "portal_import/router.py:reconciliation_csv"
+ ],
+ "pi_rows": [
+  "portal_import/router.py:add_row",
+  "portal_import/router.py:approve",
+  "portal_import/router.py:cancel",
+  "portal_import/router.py:dashboard",
+  "portal_import/router.py:errors_csv",
+  "portal_import/router.py:job_report",
+  "portal_import/router.py:job_rows",
+  "portal_import/router.py:overview",
+  "portal_import/router.py:pending",
+  "portal_import/router.py:reject_rows",
+  "portal_import/router.py:skip_rows"
+ ],
+ "pi_profiles": [
+  "portal_import/router.py:delete_profile",
+  "portal_import/router.py:list_profiles"
+ ],
+ "pi_master_links": [
+  "portal_import/router.py:create_master",
+  "portal_import/router.py:delete_master_link",
+  "portal_import/router.py:master_links",
+  "portal_import/router.py:pending_ignore",
+  "portal_import/router.py:pending_link"
+ ]
+}

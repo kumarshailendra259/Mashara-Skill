@@ -57,6 +57,12 @@ hardcoded counts or non-functional buttons.
 - HRMS Phase 2: Performance & Appraisal, Resignation & Exit Management, Full &
   Final Settlement, HR Policy (Indian statutory rates) & Letter Templates.
 
+## Module audit (Phase 1, read-only — 15 Dec 2026)
+Full evidence-based duplicate audit in `/app/memory/MODULE_AUDIT.md` + re-runnable scanners in
+`/app/memory/audit/`. 5 modules, 114 menu entries, 866 endpoints, 182 collections scanned.
+46 findings; nothing merged, renamed, disabled or deleted. Super Admin approval is required
+per finding before any merge (numbered list D-01…D-15, M-01…M-11, V-01…V-05).
+
 ## Backlog
 P0 — Employee Onboarding, Employee Documents (object storage + expiry reminders).
 P1 — HR & Payroll Reports hub, Salary Structure, PF/ESIC benefits register.

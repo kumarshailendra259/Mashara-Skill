@@ -1,0 +1,1803 @@
+{
+ "routes": [
+  {
+   "path": "/login",
+   "component": "Login",
+   "file": ""
+  },
+  {
+   "path": "/register",
+   "component": "Register",
+   "file": "pages/Register"
+  },
+  {
+   "path": "/forgot-password",
+   "component": "ForgotPassword",
+   "file": "pages/ForgotPassword"
+  },
+  {
+   "path": "/invite/:token",
+   "component": "AcceptInvite",
+   "file": "pages/AcceptInvite"
+  },
+  {
+   "path": "/select-company",
+   "component": "CompanySelect",
+   "file": "pages/CompanySelect"
+  },
+  {
+   "path": "/",
+   "component": "HomeRoute",
+   "file": ""
+  },
+  {
+   "path": "/m/:moduleKey",
+   "component": "ModuleDashboard",
+   "file": "pages/erp/ModuleDashboard"
+  },
+  {
+   "path": "/dashboard",
+   "component": "RoleHome",
+   "file": ""
+  },
+  {
+   "path": "/companies",
+   "component": null,
+   "file": ""
+  },
+  {
+   "path": "/partners",
+   "component": null,
+   "file": ""
+  },
+  {
+   "path": "/centers",
+   "component": null,
+   "file": ""
+  },
+  {
+   "path": "/projects",
+   "component": null,
+   "file": ""
+  },
+  {
+   "path": "/transactions",
+   "component": "Transactions",
+   "file": "pages/Transactions"
+  },
+  {
+   "path": "/reports",
+   "component": "Reports",
+   "file": "pages/Reports"
+  },
+  {
+   "path": "/users",
+   "component": "Users",
+   "file": "pages/Users"
+  },
+  {
+   "path": "/hrms",
+   "component": "HRMS",
+   "file": "pages/HRMS"
+  },
+  {
+   "path": "/me/profile",
+   "component": "MyProfile",
+   "file": "pages/MyProfile"
+  },
+  {
+   "path": "/hrms/staff/:sid/salary",
+   "component": "StaffSalaryDetail",
+   "file": "pages/StaffSalaryDetail"
+  },
+  {
+   "path": "/hrms/staff/:sid/profile",
+   "component": "StaffProfile",
+   "file": "pages/StaffProfile"
+  },
+  {
+   "path": "/advances",
+   "component": "Advances",
+   "file": "pages/Advances"
+  },
+  {
+   "path": "/stock",
+   "component": "Stock",
+   "file": "pages/Stock"
+  },
+  {
+   "path": "/approvals",
+   "component": "ApprovalLog",
+   "file": "pages/ApprovalLog"
+  },
+  {
+   "path": "/approval-workflows",
+   "component": "ApprovalWorkflows",
+   "file": "pages/ApprovalWorkflows"
+  },
+  {
+   "path": "/hr-settings",
+   "component": "HrSettings",
+   "file": "pages/HrSettings"
+  },
+  {
+   "path": "/notifications",
+   "component": "Notifications",
+   "file": "pages/Notifications"
+  },
+  {
+   "path": "/subscription",
+   "component": "SubscriptionBilling",
+   "file": "pages/SubscriptionBilling"
+  },
+  {
+   "path": "/companies-admin",
+   "component": "CompaniesAdmin",
+   "file": "pages/CompaniesAdmin"
+  },
+  {
+   "path": "/company-admin-management",
+   "component": "CompanyAdminManagement",
+   "file": "pages/CompanyAdminManagement"
+  },
+  {
+   "path": "/center-management",
+   "component": "CenterManagement",
+   "file": "pages/CenterManagement"
+  },
+  {
+   "path": "/course-master",
+   "component": "CourseMaster",
+   "file": "pages/CourseMaster"
+  },
+  {
+   "path": "/rate-config",
+   "component": "RateConfig",
+   "file": "pages/RateConfig"
+  },
+  {
+   "path": "/entity-mappings",
+   "component": "EntityMappings",
+   "file": "pages/EntityMappings"
+  },
+  {
+   "path": "/programs",
+   "component": "Programs",
+   "file": "pages/Programs"
+  },
+  {
+   "path": "/batch-management",
+   "component": "LegacyBatchManagement",
+   "file": ""
+  },
+  {
+   "path": "/portal-sync/window",
+   "component": "PortalWindow",
+   "file": "pages/portalsync/LiveWindow"
+  },
+  {
+   "path": "/portal-sync",
+   "component": "PortalSync",
+   "file": "pages/PortalSync"
+  },
+  {
+   "path": "/documents-studio",
+   "component": "DocumentsStudio",
+   "file": "pages/DocumentsStudio"
+  },
+  {
+   "path": "/inout-report",
+   "component": "InOutReport",
+   "file": "pages/InOutReport"
+  },
+  {
+   "path": "/partner-associations",
+   "component": "PartnerAssociations",
+   "file": "pages/PartnerAssociations"
+  },
+  {
+   "path": "/partner-settlement",
+   "component": "PartnerSettlement",
+   "file": "pages/PartnerSettlement"
+  },
+  {
+   "path": "/tds-register",
+   "component": "TdsRegister",
+   "file": "pages/TdsRegister"
+  },
+  {
+   "path": "/pending-approvals",
+   "component": "PendingApprovals",
+   "file": "pages/PendingApprovals"
+  },
+  {
+   "path": "/mess",
+   "component": "MessManagement",
+   "file": "pages/MessManagement"
+  },
+  {
+   "path": "/login-history",
+   "component": "LoginHistory",
+   "file": "pages/LoginHistory"
+  },
+  {
+   "path": "/assets",
+   "component": "AssetManagement",
+   "file": "pages/AssetManagement"
+  },
+  {
+   "path": "/employee-transfers",
+   "component": "EmployeeTransfers",
+   "file": "pages/EmployeeTransfers"
+  },
+  {
+   "path": "/quotations",
+   "component": "Quotations",
+   "file": "pages/Quotations"
+  },
+  {
+   "path": "/payment-dashboard",
+   "component": "PaymentDashboard",
+   "file": "pages/PaymentDashboard"
+  },
+  {
+   "path": "/bank-reconciliation",
+   "component": "BankReconciliation",
+   "file": "pages/BankReconciliation"
+  },
+  {
+   "path": "/invoices",
+   "component": "Invoices",
+   "file": "pages/Invoices"
+  },
+  {
+   "path": "/income",
+   "component": "IncomeBilling",
+   "file": "pages/income/IncomeBilling"
+  },
+  {
+   "path": "/invoices/:id",
+   "component": "InvoiceDetail",
+   "file": "pages/InvoiceDetail"
+  },
+  {
+   "path": "/hrms/organisation",
+   "component": "HrmsOrganisation",
+   "file": "pages/hrms/Organisation"
+  },
+  {
+   "path": "/hrms/reporting",
+   "component": "HrmsReporting",
+   "file": "pages/hrms/ReportingManager"
+  },
+  {
+   "path": "/hrms/appraisal",
+   "component": "HrmsAppraisal",
+   "file": "pages/hrms/Appraisal"
+  },
+  {
+   "path": "/hrms/exit",
+   "component": "HrmsExit",
+   "file": "pages/hrms/Exit"
+  },
+  {
+   "path": "/hrms/settlement",
+   "component": "HrmsSettlement",
+   "file": "pages/hrms/Settlement"
+  },
+  {
+   "path": "/hrms/hr-policy",
+   "component": "HrmsPolicy",
+   "file": "pages/hrms/HrPolicy"
+  },
+  {
+   "path": "/hrms/financial-history",
+   "component": "StaffFinancialHistory",
+   "file": "pages/StaffFinancialHistory"
+  },
+  {
+   "path": "/vendors",
+   "component": "Vendors",
+   "file": "pages/Vendors"
+  },
+  {
+   "path": "/candidates",
+   "component": "Candidates",
+   "file": "pages/Candidates"
+  },
+  {
+   "path": "/bank-guarantees",
+   "component": "BankGuarantees",
+   "file": "pages/BankGuarantees"
+  },
+  {
+   "path": "/mis",
+   "component": "MISDashboard",
+   "file": "pages/mis/MISDashboard"
+  },
+  {
+   "path": "/menu-access-control",
+   "component": "MenuAccessControl",
+   "file": "pages/MenuAccessControl"
+  },
+  {
+   "path": "/check-in",
+   "component": "CheckIn",
+   "file": "pages/CheckIn"
+  },
+  {
+   "path": "*",
+   "component": null,
+   "file": ""
+  }
+ ],
+ "menu_items": [
+  {
+   "id": "c-ops",
+   "label": "Center Operations Overview",
+   "to": "/dashboard",
+   "roles": "[\"center_manager\"], sm",
+   "gm": "",
+   "sm": "dashboard"
+  },
+  {
+   "id": "c-centers",
+   "label": "Center Profile",
+   "to": "/centers",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.centers"
+  },
+  {
+   "id": "c-assets",
+   "label": "Infrastructure & Assets",
+   "to": "/assets?tab=assets",
+   "roles": "",
+   "gm": "procurement",
+   "sm": ""
+  },
+  {
+   "id": "c-projects",
+   "label": "Projects",
+   "to": "/projects",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.projects"
+  },
+  {
+   "id": "c-candidates",
+   "label": "Candidate Management",
+   "to": "/candidates",
+   "roles": "R.candidate, gm",
+   "gm": "candidates",
+   "sm": "candidates.list"
+  },
+  {
+   "id": "c-milestones",
+   "label": "Milestone Readiness",
+   "to": "/income?tab=readiness",
+   "roles": "R.programs, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "c-portal",
+   "label": "SIDH / Sankalp / JSDMS Sync",
+   "to": "/portal-sync",
+   "roles": "R.anyAdmin, gm",
+   "gm": "batch",
+   "sm": ""
+  },
+  {
+   "id": "c-mis",
+   "label": "Center & Training MIS",
+   "to": "/mis",
+   "roles": "R.mis, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "c-mis-reports",
+   "label": "MIS Reports",
+   "to": "/mis?tab=reports",
+   "roles": "R.mis, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-income-billing",
+   "label": "Income & Billing Management",
+   "to": "/income",
+   "roles": "R.programs, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "f-income-milestone",
+   "label": "Milestone & Component Billing",
+   "to": "/income?tab=readiness",
+   "roles": "R.programs, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "f-income-fooding",
+   "label": "Fooding & Mandays Billing",
+   "to": "/income?tab=mandays",
+   "roles": "R.programs, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "f-income-receipts",
+   "label": "Payment Received & Outstanding",
+   "to": "/income?tab=receipts",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "f-income-setup",
+   "label": "Work Order Billing Setup",
+   "to": "/income?tab=config",
+   "roles": "R.adminAccountant, gm",
+   "gm": "finance",
+   "sm": "finance.income_billing"
+  },
+  {
+   "id": "f-milestones",
+   "label": "Income & Milestone Billing (legacy)",
+   "to": "/programs",
+   "roles": "R.programs, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-invoices",
+   "label": "Invoices",
+   "to": "/invoices",
+   "roles": "R.invoice, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-tracking",
+   "label": "Income & Payment Tracking",
+   "to": "/payment-dashboard",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": "finance.payment_tracker"
+  },
+  {
+   "id": "f-expense",
+   "label": "Expense Management",
+   "to": "/transactions?type=expense",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": "finance.expense"
+  },
+  {
+   "id": "f-payment-requests",
+   "label": "Payment Requests & Processing",
+   "to": "/quotations",
+   "roles": "",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-transactions",
+   "label": "Transactions & Ledgers",
+   "to": "/transactions",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-advances",
+   "label": "Advance Management & Settlement",
+   "to": "/advances",
+   "roles": "",
+   "gm": "finance",
+   "sm": "finance.advances"
+  },
+  {
+   "id": "f-workflows",
+   "label": "Approval Workflow",
+   "to": "/approval-workflows",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "approvals",
+   "sm": "approvals.workflow"
+  },
+  {
+   "id": "f-history",
+   "label": "Approval History",
+   "to": "/approvals",
+   "roles": "R.anyAdmin, gm",
+   "gm": "approvals",
+   "sm": "approvals.history"
+  },
+  {
+   "id": "f-mess",
+   "label": "Mess Management",
+   "to": "/mess",
+   "roles": "R.mess, gm",
+   "gm": "mess",
+   "sm": ""
+  },
+  {
+   "id": "f-bank-recon",
+   "label": "Bank Reconciliation",
+   "to": "/bank-reconciliation",
+   "roles": "R.adminAccountant, gm",
+   "gm": "finance",
+   "sm": "finance.accounts"
+  },
+  {
+   "id": "f-bg",
+   "label": "Bank Guarantees",
+   "to": "/bank-guarantees",
+   "roles": "R.bg, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-tds",
+   "label": "TDS Register",
+   "to": "/tds-register",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-settlement",
+   "label": "Partner Settlement",
+   "to": "/partner-settlement",
+   "roles": "R.settlement, gm",
+   "gm": "partnerships",
+   "sm": "partnerships.settlement"
+  },
+  {
+   "id": "f-analytics",
+   "label": "Financial Analytics",
+   "to": "/dashboard",
+   "roles": "R.finance, sm",
+   "gm": "",
+   "sm": "dashboard"
+  },
+  {
+   "id": "f-reports",
+   "label": "Financial Reports",
+   "to": "/reports",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-center-pnl",
+   "label": "Center-wise Profitability",
+   "to": "/reports?tab=center",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-wo-pnl",
+   "label": "Work Order-wise Profitability",
+   "to": "/reports?tab=wo_pnl",
+   "roles": "R.finance, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "f-mis",
+   "label": "MIS Dashboard",
+   "to": "/mis",
+   "roles": "R.mis, gm",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "v-vendors",
+   "label": "Vendor Master & Registration",
+   "to": "/vendors",
+   "roles": "",
+   "gm": "procurement",
+   "sm": "procurement.vendors"
+  },
+  {
+   "id": "v-requisition",
+   "label": "Purchase Requisition",
+   "to": "/assets?tab=requests",
+   "roles": "",
+   "gm": "procurement",
+   "sm": "procurement.purchase_requests"
+  },
+  {
+   "id": "v-quotations",
+   "label": "Vendor Quotations & Payment Requests",
+   "to": "/quotations",
+   "roles": "",
+   "gm": "finance",
+   "sm": ""
+  },
+  {
+   "id": "v-stock",
+   "label": "Inventory & Stock Register",
+   "to": "/stock",
+   "roles": "",
+   "gm": "procurement",
+   "sm": ""
+  },
+  {
+   "id": "v-assets",
+   "label": "Asset Register",
+   "to": "/assets?tab=assets",
+   "roles": "",
+   "gm": "procurement",
+   "sm": ""
+  },
+  {
+   "id": "v-transfers",
+   "label": "Center-to-Center Transfer",
+   "to": "/assets?tab=transfers",
+   "roles": "",
+   "gm": "procurement",
+   "sm": ""
+  },
+  {
+   "id": "h-staff",
+   "label": "Staff Profile",
+   "to": "/hrms?tab=staff",
+   "roles": "",
+   "gm": "hr",
+   "sm": "hr.employees"
+  },
+  {
+   "id": "h-dept",
+   "label": "Department & Designation",
+   "to": "/hrms/organisation",
+   "roles": "R.hrLine, gm",
+   "gm": "hr",
+   "sm": "hr.org"
+  },
+  {
+   "id": "h-reporting",
+   "label": "Reporting Manager",
+   "to": "/hrms/reporting",
+   "roles": "R.hrLine, gm",
+   "gm": "hr",
+   "sm": "hr.reporting"
+  },
+  {
+   "id": "h-transfers",
+   "label": "Employee Transfers",
+   "to": "/employee-transfers",
+   "roles": "R.hrLine, gm",
+   "gm": "hr",
+   "sm": ""
+  },
+  {
+   "id": "h-attendance",
+   "label": "Staff Attendance & Regularization",
+   "to": "/hrms?tab=attendance",
+   "roles": "",
+   "gm": "hr",
+   "sm": "hr.attendance"
+  },
+  {
+   "id": "h-checkin",
+   "label": "My Check-in",
+   "to": "/check-in",
+   "roles": "",
+   "gm": "",
+   "sm": ""
+  },
+  {
+   "id": "h-shifts",
+   "label": "Shift Management",
+   "to": "/hr-settings?tab=shifts",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.shifts"
+  },
+  {
+   "id": "h-leaves",
+   "label": "Leave Management",
+   "to": "/hrms?tab=leaves",
+   "roles": "",
+   "gm": "hr",
+   "sm": "hr.leave"
+  },
+  {
+   "id": "h-leave-alloc",
+   "label": "Leave Allocation",
+   "to": "/hr-settings?tab=leave_allocation",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.leave"
+  },
+  {
+   "id": "h-holidays",
+   "label": "Holiday Calendar",
+   "to": "/hr-settings?tab=holidays",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.holidays"
+  },
+  {
+   "id": "h-payroll",
+   "label": "Payroll Processing & HR Review",
+   "to": "/hrms?tab=payroll",
+   "roles": "",
+   "gm": "hr",
+   "sm": "hr.payroll"
+  },
+  {
+   "id": "h-payslips",
+   "label": "Payslips",
+   "to": "/hr-settings?tab=salary_slips",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.settings"
+  },
+  {
+   "id": "h-reimb",
+   "label": "Reimbursements",
+   "to": "/hrms?tab=reimb",
+   "roles": "",
+   "gm": "hr",
+   "sm": ""
+  },
+  {
+   "id": "h-history",
+   "label": "Staff Financial History",
+   "to": "/hrms/financial-history",
+   "roles": "R.hrAdminAcct, gm",
+   "gm": "hr",
+   "sm": ""
+  },
+  {
+   "id": "h-appraisal",
+   "label": "Performance & Appraisal",
+   "to": "/hrms/appraisal",
+   "roles": "",
+   "gm": "",
+   "sm": ""
+  },
+  {
+   "id": "h-exit",
+   "label": "Resignation & Exit Management",
+   "to": "/hrms/exit",
+   "roles": "",
+   "gm": "",
+   "sm": ""
+  },
+  {
+   "id": "h-fnf",
+   "label": "Full & Final Settlement",
+   "to": "/hrms/settlement",
+   "roles": "",
+   "gm": "",
+   "sm": ""
+  },
+  {
+   "id": "h-settings",
+   "label": "HR Settings",
+   "to": "/hr-settings?tab=announcements",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.settings"
+  },
+  {
+   "id": "h-geofences",
+   "label": "Geofences",
+   "to": "/hr-settings?tab=geofences",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.geofences"
+  },
+  {
+   "id": "h-offers",
+   "label": "Offer Letter Templates",
+   "to": "/hr-settings?tab=offer_letters",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "hr",
+   "sm": "hr.settings"
+  },
+  {
+   "id": "h-policy",
+   "label": "HR Policy & Letter Templates",
+   "to": "/hrms/hr-policy",
+   "roles": "R.hrAdminAcct, gm",
+   "gm": "hr",
+   "sm": "hr.settings"
+  },
+  {
+   "id": "h-profile",
+   "label": "My Profile",
+   "to": "/me/profile",
+   "roles": "",
+   "gm": "",
+   "sm": ""
+  },
+  {
+   "id": "a-companies",
+   "label": "Company Master",
+   "to": "/companies",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.companies"
+  },
+  {
+   "id": "a-partners",
+   "label": "Partner Master",
+   "to": "/partners",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.partners"
+  },
+  {
+   "id": "a-centers",
+   "label": "Center Master",
+   "to": "/centers",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.centers"
+  },
+  {
+   "id": "a-center-access",
+   "label": "Center Codes & Access",
+   "to": "/center-management",
+   "roles": "R.anyAdmin, gm",
+   "gm": "org",
+   "sm": "org.centers"
+  },
+  {
+   "id": "a-projects",
+   "label": "Project Master",
+   "to": "/projects",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.projects"
+  },
+  {
+   "id": "a-courses",
+   "label": "Course & Job Role Master",
+   "to": "/course-master",
+   "roles": "R.batchMgmt, gm",
+   "gm": "org",
+   "sm": ""
+  },
+  {
+   "id": "a-rates",
+   "label": "Rate Configuration",
+   "to": "/rate-config",
+   "roles": "R.anyAdmin, gm",
+   "gm": "batch",
+   "sm": ""
+  },
+  {
+   "id": "a-mappings",
+   "label": "Entity Mapping",
+   "to": "/entity-mappings",
+   "roles": "R.anyAdmin, gm",
+   "gm": "org",
+   "sm": ""
+  },
+  {
+   "id": "a-ratings",
+   "label": "Partner Ratings & Associations",
+   "to": "/partner-associations",
+   "roles": "R.adminManager, gm",
+   "gm": "partnerships",
+   "sm": "partnerships.mapping"
+  },
+  {
+   "id": "a-company-admins",
+   "label": "Company Admin Management",
+   "to": "/company-admin-management",
+   "roles": "",
+   "gm": "org",
+   "sm": "org.users"
+  },
+  {
+   "id": "a-users",
+   "label": "User Management & Center Mapping",
+   "to": "/users",
+   "roles": "R.anyAdmin, gm",
+   "gm": "hr",
+   "sm": "org.users"
+  },
+  {
+   "id": "a-roles",
+   "label": "Roles & Permissions",
+   "to": "/menu-access-control",
+   "roles": "R.anyAdmin, gm",
+   "gm": "org",
+   "sm": "org.roles"
+  },
+  {
+   "id": "a-workflows",
+   "label": "Approval Workflow Configuration",
+   "to": "/approval-workflows",
+   "roles": "R.hrOrAdmin, gm",
+   "gm": "approvals",
+   "sm": "approvals.workflow"
+  },
+  {
+   "id": "a-login-history",
+   "label": "Audit Logs & Login History",
+   "to": "/login-history",
+   "roles": "R.anyAdmin, gm",
+   "gm": "hr",
+   "sm": ""
+  },
+  {
+   "id": "a-approval-log",
+   "label": "Approval Audit Log",
+   "to": "/approvals",
+   "roles": "R.anyAdmin, gm",
+   "gm": "approvals",
+   "sm": "approvals.history"
+  },
+  {
+   "id": "a-notifications",
+   "label": "SMS & WhatsApp Settings",
+   "to": "/notifications",
+   "roles": "R.anyAdmin, gm",
+   "gm": "approvals",
+   "sm": ""
+  },
+  {
+   "id": "a-portal",
+   "label": "External Portal Integrations",
+   "to": "/portal-sync",
+   "roles": "R.anyAdmin, gm",
+   "gm": "batch",
+   "sm": ""
+  },
+  {
+   "id": "a-docstudio",
+   "label": "Documents Studio",
+   "to": "/documents-studio",
+   "roles": "R.anyAdmin, gm",
+   "gm": "org",
+   "sm": ""
+  },
+  {
+   "id": "a-inout",
+   "label": "Monthly IN-OUT Report",
+   "to": "/inout-report",
+   "roles": "[\"admin\", \"super_admin\", \"company_admin\", \"manager\", \"center_manager\", \"hr\"], gm",
+   "gm": "batch",
+   "sm": ""
+  },
+  {
+   "id": "a-subscription",
+   "label": "Subscription & Billing",
+   "to": "/subscription",
+   "roles": "R.anyAdmin, gm",
+   "gm": "subscription",
+   "sm": ""
+  },
+  {
+   "id": "a-tenants",
+   "label": "Tenant Companies",
+   "to": "/companies-admin",
+   "roles": "",
+   "gm": "subscription",
+   "sm": ""
+  }
+ ],
+ "planned": [
+  [
+   "c-accreditation",
+   "Accreditation & Inspection"
+  ],
+  [
+   "f-gst",
+   "GST Register"
+  ],
+  [
+   "v-items",
+   "Product & Item Master"
+  ],
+  [
+   "v-compare",
+   "Quotation Comparison"
+  ],
+  [
+   "v-po",
+   "Purchase Order"
+  ],
+  [
+   "v-grn",
+   "Goods In & Goods Receipt Note"
+  ],
+  [
+   "v-so",
+   "Sales Order"
+  ],
+  [
+   "v-si",
+   "Sales Invoice"
+  ],
+  [
+   "v-returns",
+   "Purchase & Sales Returns"
+  ],
+  [
+   "v-challan",
+   "Delivery Challan"
+  ],
+  [
+   "v-issue",
+   "Goods Out & Material Issue"
+  ],
+  [
+   "v-invoices",
+   "Vendor Invoices"
+  ],
+  [
+   "v-ledger",
+   "Vendor Ledger"
+  ],
+  [
+   "v-reports",
+   "Procurement & Inventory Reports"
+  ],
+  [
+   "h-onboarding",
+   "Employee Onboarding"
+  ],
+  [
+   "h-docs",
+   "Employee Documents"
+  ],
+  [
+   "h-structure",
+   "Salary Structure"
+  ],
+  [
+   "h-pf",
+   "PF, ESIC & Employee Benefits"
+  ],
+  [
+   "h-reports",
+   "HR & Payroll Reports"
+  ],
+  [
+   "a-fy",
+   "Financial Year Settings"
+  ],
+  [
+   "a-backup",
+   "Backup & System Settings"
+  ]
+ ],
+ "modules": [
+  [
+   "center",
+   "Center Management"
+  ],
+  [
+   "finance",
+   "Finance Management"
+  ],
+  [
+   "vendor",
+   "Vendor Management"
+  ],
+  [
+   "hrms",
+   "HRMS"
+  ],
+  [
+   "admin",
+   "Administration"
+  ]
+ ],
+ "categories": [
+  [
+   "c-infra",
+   "Center & Infrastructure"
+  ],
+  [
+   "c-projects",
+   "Project & Work Order"
+  ],
+  [
+   "c-batch",
+   "Batch Management"
+  ],
+  [
+   "c-reports",
+   "Reports & MIS"
+  ],
+  [
+   "f-income",
+   "Income & Billing"
+  ],
+  [
+   "f-spend",
+   "Expenses & Payments"
+  ],
+  [
+   "f-approvals",
+   "Approvals"
+  ],
+  [
+   "f-bank",
+   "Banking"
+  ],
+  [
+   "f-tax",
+   "TDS & GST Registers"
+  ],
+  [
+   "f-reports",
+   "MIS & Financial Reports"
+  ],
+  [
+   "v-master",
+   "Vendors & Items"
+  ],
+  [
+   "v-purchase",
+   "Purchase"
+  ],
+  [
+   "v-sales",
+   "Sales"
+  ],
+  [
+   "v-inventory",
+   "Inventory"
+  ],
+  [
+   "v-payments",
+   "Vendor Payments"
+  ],
+  [
+   "h-employees",
+   "Employees"
+  ],
+  [
+   "h-attendance",
+   "Attendance & Leave"
+  ],
+  [
+   "h-payroll",
+   "Payroll"
+  ],
+  [
+   "h-growth",
+   "Performance & Exit"
+  ],
+  [
+   "h-settings",
+   "Reports & Settings"
+  ],
+  [
+   "a-masters",
+   "Masters"
+  ],
+  [
+   "a-access",
+   "Users & Access"
+  ],
+  [
+   "a-integrations",
+   "Integrations"
+  ],
+  [
+   "a-docstudio",
+   "Documents Studio"
+  ],
+  [
+   "a-system",
+   "System"
+  ]
+ ],
+ "center_ops_items": [
+  [
+   "c-targets",
+   "Work Orders & Target Allocation",
+   "work-orders"
+  ],
+  [
+   "c-batches",
+   "Batch Creation & Tracking",
+   "batches"
+  ],
+  [
+   "c-enroll",
+   "Enrollment & Bulk Import",
+   "enrollment"
+  ],
+  [
+   "c-attendance",
+   "Candidate Attendance",
+   "attendance"
+  ],
+  [
+   "c-assessment",
+   "Assessment & Results",
+   "assessment"
+  ],
+  [
+   "c-certification",
+   "Certification",
+   "certification"
+  ],
+  [
+   "c-placement",
+   "Placement & Retention",
+   "placement"
+  ],
+  [
+   "c-closure",
+   "Batch Closure",
+   "closure"
+  ]
+ ],
+ "pages": [
+  {
+   "file": "pages/Login.jsx",
+   "lines": 390
+  },
+  {
+   "file": "pages/Users.jsx",
+   "lines": 296
+  },
+  {
+   "file": "pages/HRMS.jsx",
+   "lines": 3806
+  },
+  {
+   "file": "pages/CourseMaster.jsx",
+   "lines": 163
+  },
+  {
+   "file": "pages/MenuAccessControl.jsx",
+   "lines": 255
+  },
+  {
+   "file": "pages/DocumentsStudio.jsx",
+   "lines": 186
+  },
+  {
+   "file": "pages/LoginHistory.jsx",
+   "lines": 114
+  },
+  {
+   "file": "pages/StaffSalaryDetail.jsx",
+   "lines": 691
+  },
+  {
+   "file": "pages/MessManagement.jsx",
+   "lines": 1862
+  },
+  {
+   "file": "pages/InvoiceDetail.jsx",
+   "lines": 341
+  },
+  {
+   "file": "pages/Entities.jsx",
+   "lines": 500
+  },
+  {
+   "file": "pages/Invoices.jsx",
+   "lines": 603
+  },
+  {
+   "file": "pages/Advances.jsx",
+   "lines": 998
+  },
+  {
+   "file": "pages/CompanyAdminManagement.jsx",
+   "lines": 57
+  },
+  {
+   "file": "pages/Notifications.jsx",
+   "lines": 616
+  },
+  {
+   "file": "pages/InOutReport.jsx",
+   "lines": 315
+  },
+  {
+   "file": "pages/BankReconciliation.jsx",
+   "lines": 439
+  },
+  {
+   "file": "pages/BatchManagement.jsx",
+   "lines": 1403
+  },
+  {
+   "file": "pages/CenterManagement.jsx",
+   "lines": 497
+  },
+  {
+   "file": "pages/Register.jsx",
+   "lines": 95
+  },
+  {
+   "file": "pages/CenterManagerDashboard.jsx",
+   "lines": 181
+  },
+  {
+   "file": "pages/BankGuarantees.jsx",
+   "lines": 711
+  },
+  {
+   "file": "pages/Programs.jsx",
+   "lines": 1388
+  },
+  {
+   "file": "pages/StaffFinancialHistory.jsx",
+   "lines": 458
+  },
+  {
+   "file": "pages/RateConfig.jsx",
+   "lines": 142
+  },
+  {
+   "file": "pages/CheckIn.jsx",
+   "lines": 2875
+  },
+  {
+   "file": "pages/PaymentDashboard.jsx",
+   "lines": 369
+  },
+  {
+   "file": "pages/PendingApprovals.jsx",
+   "lines": 1450
+  },
+  {
+   "file": "pages/PublicHome.jsx",
+   "lines": 120
+  },
+  {
+   "file": "pages/Stock.jsx",
+   "lines": 322
+  },
+  {
+   "file": "pages/Candidates.jsx",
+   "lines": 781
+  },
+  {
+   "file": "pages/Reports.jsx",
+   "lines": 172
+  },
+  {
+   "file": "pages/AcceptInvite.jsx",
+   "lines": 94
+  },
+  {
+   "file": "pages/ApprovalLog.jsx",
+   "lines": 140
+  },
+  {
+   "file": "pages/Transactions.jsx",
+   "lines": 1280
+  },
+  {
+   "file": "pages/ApprovalWorkflows.jsx",
+   "lines": 402
+  },
+  {
+   "file": "pages/CompaniesAdmin.jsx",
+   "lines": 392
+  },
+  {
+   "file": "pages/PartnerAssociations.jsx",
+   "lines": 198
+  },
+  {
+   "file": "pages/ForgotPassword.jsx",
+   "lines": 233
+  },
+  {
+   "file": "pages/SubscriptionBilling.jsx",
+   "lines": 832
+  },
+  {
+   "file": "pages/Quotations.jsx",
+   "lines": 1358
+  },
+  {
+   "file": "pages/TdsRegister.jsx",
+   "lines": 247
+  },
+  {
+   "file": "pages/Vendors.jsx",
+   "lines": 330
+  },
+  {
+   "file": "pages/MyProfile.jsx",
+   "lines": 178
+  },
+  {
+   "file": "pages/AssetManagement.jsx",
+   "lines": 454
+  },
+  {
+   "file": "pages/HrSettings.jsx",
+   "lines": 500
+  },
+  {
+   "file": "pages/StaffProfile.jsx",
+   "lines": 353
+  },
+  {
+   "file": "pages/EntityMappings.jsx",
+   "lines": 91
+  },
+  {
+   "file": "pages/PortalSync.jsx",
+   "lines": 179
+  },
+  {
+   "file": "pages/EmployeeTransfers.jsx",
+   "lines": 245
+  },
+  {
+   "file": "pages/Dashboard.jsx",
+   "lines": 834
+  },
+  {
+   "file": "pages/PartnerSettlement.jsx",
+   "lines": 20
+  },
+  {
+   "file": "pages/CompanySelect.jsx",
+   "lines": 102
+  },
+  {
+   "file": "pages/hrms/HrPolicy.jsx",
+   "lines": 227
+  },
+  {
+   "file": "pages/hrms/ReportingManager.jsx",
+   "lines": 266
+  },
+  {
+   "file": "pages/hrms/Appraisal.jsx",
+   "lines": 112
+  },
+  {
+   "file": "pages/hrms/Settlement.jsx",
+   "lines": 240
+  },
+  {
+   "file": "pages/hrms/Exit.jsx",
+   "lines": 243
+  },
+  {
+   "file": "pages/hrms/Organisation.jsx",
+   "lines": 77
+  },
+  {
+   "file": "pages/portalsync/PendingImportPanel.jsx",
+   "lines": 160
+  },
+  {
+   "file": "pages/portalsync/AccountDialog.jsx",
+   "lines": 170
+  },
+  {
+   "file": "pages/portalsync/status.js",
+   "lines": 39
+  },
+  {
+   "file": "pages/portalsync/ColumnMapDialog.jsx",
+   "lines": 94
+  },
+  {
+   "file": "pages/portalsync/ImportHistoryTab.jsx",
+   "lines": 147
+  },
+  {
+   "file": "pages/portalsync/MappingTab.jsx",
+   "lines": 214
+  },
+  {
+   "file": "pages/portalsync/HistoryTab.jsx",
+   "lines": 120
+  },
+  {
+   "file": "pages/portalsync/RulesTab.jsx",
+   "lines": 152
+  },
+  {
+   "file": "pages/portalsync/PortalCard.jsx",
+   "lines": 266
+  },
+  {
+   "file": "pages/portalsync/importshared.js",
+   "lines": 57
+  },
+  {
+   "file": "pages/portalsync/CreateMasterPanel.jsx",
+   "lines": 89
+  },
+  {
+   "file": "pages/portalsync/CapturesTab.jsx",
+   "lines": 175
+  },
+  {
+   "file": "pages/portalsync/TemplatesTab.jsx",
+   "lines": 75
+  },
+  {
+   "file": "pages/portalsync/ImportTab.jsx",
+   "lines": 166
+  },
+  {
+   "file": "pages/portalsync/IndiaConnection.jsx",
+   "lines": 59
+  },
+  {
+   "file": "pages/portalsync/ReviewTab.jsx",
+   "lines": 179
+  },
+  {
+   "file": "pages/portalsync/LiveWindow.jsx",
+   "lines": 281
+  },
+  {
+   "file": "pages/portalsync/AddRecordDialog.jsx",
+   "lines": 96
+  },
+  {
+   "file": "pages/portalsync/JobDialog.jsx",
+   "lines": 371
+  },
+  {
+   "file": "pages/center/AssessmentPage.jsx",
+   "lines": 247
+  },
+  {
+   "file": "pages/center/kit.jsx",
+   "lines": 208
+  },
+  {
+   "file": "pages/center/EnrollmentPage.jsx",
+   "lines": 258
+  },
+  {
+   "file": "pages/center/CertificationPage.jsx",
+   "lines": 117
+  },
+  {
+   "file": "pages/center/ClosurePage.jsx",
+   "lines": 441
+  },
+  {
+   "file": "pages/center/WorkOrdersPage.jsx",
+   "lines": 96
+  },
+  {
+   "file": "pages/center/parts.jsx",
+   "lines": 135
+  },
+  {
+   "file": "pages/center/CenterShell.jsx",
+   "lines": 455
+  },
+  {
+   "file": "pages/center/PlacementPage.jsx",
+   "lines": 198
+  },
+  {
+   "file": "pages/center/AttendancePage.jsx",
+   "lines": 193
+  },
+  {
+   "file": "pages/center/BatchesPage.jsx",
+   "lines": 199
+  },
+  {
+   "file": "pages/docstudio/Designer.jsx",
+   "lines": 416
+  },
+  {
+   "file": "pages/docstudio/PhotosTab.jsx",
+   "lines": 99
+  },
+  {
+   "file": "pages/docstudio/DocumentsTab.jsx",
+   "lines": 97
+  },
+  {
+   "file": "pages/docstudio/shared.js",
+   "lines": 65
+  },
+  {
+   "file": "pages/docstudio/TemplatesTab.jsx",
+   "lines": 193
+  },
+  {
+   "file": "pages/docstudio/GenerateTab.jsx",
+   "lines": 317
+  },
+  {
+   "file": "pages/docstudio/SettingsTab.jsx",
+   "lines": 154
+  },
+  {
+   "file": "pages/docstudio/VaultTab.jsx",
+   "lines": 132
+  },
+  {
+   "file": "pages/docstudio/RunsTab.jsx",
+   "lines": 235
+  },
+  {
+   "file": "pages/docstudio/EmployersTab.jsx",
+   "lines": 242
+  },
+  {
+   "file": "pages/bm/PlacementStage.jsx",
+   "lines": 225
+  },
+  {
+   "file": "pages/bm/AttendanceStage.jsx",
+   "lines": 259
+  },
+  {
+   "file": "pages/bm/EnrollmentStage.jsx",
+   "lines": 272
+  },
+  {
+   "file": "pages/bm/AssessmentStage.jsx",
+   "lines": 216
+  },
+  {
+   "file": "pages/bm/ClosureStage.jsx",
+   "lines": 267
+  },
+  {
+   "file": "pages/income/common.jsx",
+   "lines": 144
+  },
+  {
+   "file": "pages/income/IncomeBilling.jsx",
+   "lines": 84
+  },
+  {
+   "file": "pages/income/DraftsTab.jsx",
+   "lines": 247
+  },
+  {
+   "file": "pages/income/ConfigTab.jsx",
+   "lines": 394
+  },
+  {
+   "file": "pages/income/ReceiptsTab.jsx",
+   "lines": 347
+  },
+  {
+   "file": "pages/income/MigrationTab.jsx",
+   "lines": 188
+  },
+  {
+   "file": "pages/income/MandaysTab.jsx",
+   "lines": 306
+  },
+  {
+   "file": "pages/income/OutstandingTab.jsx",
+   "lines": 191
+  },
+  {
+   "file": "pages/income/TdsTab.jsx",
+   "lines": 210
+  },
+  {
+   "file": "pages/income/BillWizard.jsx",
+   "lines": 259
+  },
+  {
+   "file": "pages/income/LedgerTab.jsx",
+   "lines": 140
+  },
+  {
+   "file": "pages/income/RecoveryTab.jsx",
+   "lines": 165
+  },
+  {
+   "file": "pages/income/AuditTab.jsx",
+   "lines": 110
+  },
+  {
+   "file": "pages/income/MisTab.jsx",
+   "lines": 133
+  },
+  {
+   "file": "pages/income/InvoicesTab.jsx",
+   "lines": 361
+  },
+  {
+   "file": "pages/income/ReadinessTab.jsx",
+   "lines": 214
+  },
+  {
+   "file": "pages/income/DashboardTab.jsx",
+   "lines": 190
+  },
+  {
+   "file": "pages/compadmin/MappingTab.jsx",
+   "lines": 139
+  },
+  {
+   "file": "pages/compadmin/AdminsTab.jsx",
+   "lines": 269
+  },
+  {
+   "file": "pages/compadmin/IsolationTab.jsx",
+   "lines": 99
+  },
+  {
+   "file": "pages/erp/ErpHome.jsx",
+   "lines": 180
+  },
+  {
+   "file": "pages/erp/widgets.jsx",
+   "lines": 249
+  },
+  {
+   "file": "pages/erp/ModuleDashboard.jsx",
+   "lines": 186
+  },
+  {
+   "file": "pages/mis/ProjectSummaryTab.jsx",
+   "lines": 776
+  },
+  {
+   "file": "pages/mis/MobilizationTab.jsx",
+   "lines": 466
+  },
+  {
+   "file": "pages/mis/JSDMSTab.jsx",
+   "lines": 484
+  },
+  {
+   "file": "pages/mis/AlertsPanel.jsx",
+   "lines": 203
+  },
+  {
+   "file": "pages/mis/SIPStatusTab.jsx",
+   "lines": 391
+  },
+  {
+   "file": "pages/mis/ReportsTab.jsx",
+   "lines": 299
+  },
+  {
+   "file": "pages/mis/MISDashboard.jsx",
+   "lines": 356
+  },
+  {
+   "file": "pages/txn/MappingReview.jsx",
+   "lines": 106
+  },
+  {
+   "file": "pages/inout/HistoryTab.jsx",
+   "lines": 104
+  },
+  {
+   "file": "pages/inout/shared.js",
+   "lines": 52
+  },
+  {
+   "file": "pages/inout/CandidateGrid.jsx",
+   "lines": 170
+  },
+  {
+   "file": "pages/inout/ConfigForm.jsx",
+   "lines": 235
+  }
+ ],
+ "sidebar_files": []
+}

@@ -1,0 +1,914 @@
+[
+ {
+  "module": "Center Management",
+  "category": "Center & Infrastructure",
+  "id": "c-ops",
+  "label": "Center Operations Overview",
+  "to": "/dashboard",
+  "line": 65
+ },
+ {
+  "module": "Center Management",
+  "category": "Center & Infrastructure",
+  "id": "c-centers",
+  "label": "Center Profile",
+  "to": "/centers",
+  "line": 66
+ },
+ {
+  "module": "Center Management",
+  "category": "Center & Infrastructure",
+  "id": "c-assets",
+  "label": "Infrastructure & Assets",
+  "to": "/assets?tab=assets",
+  "line": 67
+ },
+ {
+  "module": "Center Management",
+  "category": "Center & Infrastructure",
+  "id": "c-accreditation",
+  "label": "Accreditation & Inspection",
+  "to": "(planned)",
+  "line": 68
+ },
+ {
+  "module": "Center Management",
+  "category": "Project & Work Order",
+  "id": "c-projects",
+  "label": "Projects",
+  "to": "/projects",
+  "line": 71
+ },
+ {
+  "module": "Center Management",
+  "category": "Project & Work Order",
+  "id": "c-targets",
+  "label": "Work Orders & Target Allocation",
+  "to": "/center/work-orders",
+  "line": 72
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-batches",
+  "label": "Batch Creation & Tracking",
+  "to": "/center/batches",
+  "line": 75
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-enroll",
+  "label": "Enrollment & Bulk Import",
+  "to": "/center/enrollment",
+  "line": 76
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-attendance",
+  "label": "Candidate Attendance",
+  "to": "/center/attendance",
+  "line": 77
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-assessment",
+  "label": "Assessment & Results",
+  "to": "/center/assessment",
+  "line": 78
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-certification",
+  "label": "Certification",
+  "to": "/center/certification",
+  "line": 79
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-placement",
+  "label": "Placement & Retention",
+  "to": "/center/placement",
+  "line": 80
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-closure",
+  "label": "Batch Closure",
+  "to": "/center/closure",
+  "line": 81
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-candidates",
+  "label": "Candidate Management",
+  "to": "/candidates",
+  "line": 84
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-milestones",
+  "label": "Milestone Readiness",
+  "to": "/income?tab=readiness",
+  "line": 85
+ },
+ {
+  "module": "Center Management",
+  "category": "Batch Management",
+  "id": "c-portal",
+  "label": "SIDH / Sankalp / JSDMS Sync",
+  "to": "/portal-sync",
+  "line": 86
+ },
+ {
+  "module": "Center Management",
+  "category": "Reports & MIS",
+  "id": "c-mis",
+  "label": "Center & Training MIS",
+  "to": "/mis",
+  "line": 89
+ },
+ {
+  "module": "Center Management",
+  "category": "Reports & MIS",
+  "id": "c-mis-reports",
+  "label": "MIS Reports",
+  "to": "/mis?tab=reports",
+  "line": 90
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-income-billing",
+  "label": "Income & Billing Management",
+  "to": "/income",
+  "line": 109
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-income-milestone",
+  "label": "Milestone & Component Billing",
+  "to": "/income?tab=readiness",
+  "line": 110
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-income-fooding",
+  "label": "Fooding & Mandays Billing",
+  "to": "/income?tab=mandays",
+  "line": 111
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-income-receipts",
+  "label": "Payment Received & Outstanding",
+  "to": "/income?tab=receipts",
+  "line": 112
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-income-setup",
+  "label": "Work Order Billing Setup",
+  "to": "/income?tab=config",
+  "line": 113
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-milestones",
+  "label": "Income & Milestone Billing (legacy)",
+  "to": "/programs",
+  "line": 114
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-invoices",
+  "label": "Invoices",
+  "to": "/invoices",
+  "line": 115
+ },
+ {
+  "module": "Finance Management",
+  "category": "Income & Billing",
+  "id": "f-tracking",
+  "label": "Income & Payment Tracking",
+  "to": "/payment-dashboard",
+  "line": 116
+ },
+ {
+  "module": "Finance Management",
+  "category": "Expenses & Payments",
+  "id": "f-expense",
+  "label": "Expense Management",
+  "to": "/transactions?type=expense",
+  "line": 119
+ },
+ {
+  "module": "Finance Management",
+  "category": "Expenses & Payments",
+  "id": "f-payment-requests",
+  "label": "Payment Requests & Processing",
+  "to": "/quotations",
+  "line": 120
+ },
+ {
+  "module": "Finance Management",
+  "category": "Expenses & Payments",
+  "id": "f-transactions",
+  "label": "Transactions & Ledgers",
+  "to": "/transactions",
+  "line": 121
+ },
+ {
+  "module": "Finance Management",
+  "category": "Expenses & Payments",
+  "id": "f-advances",
+  "label": "Advance Management & Settlement",
+  "to": "/advances",
+  "line": 122
+ },
+ {
+  "module": "Finance Management",
+  "category": "Approvals",
+  "id": "f-pending",
+  "label": "Pending Approvals",
+  "to": "/pending-approvals",
+  "line": 125
+ },
+ {
+  "module": "Finance Management",
+  "category": "Approvals",
+  "id": "f-workflows",
+  "label": "Approval Workflow",
+  "to": "/approval-workflows",
+  "line": 126
+ },
+ {
+  "module": "Finance Management",
+  "category": "Approvals",
+  "id": "f-history",
+  "label": "Approval History",
+  "to": "/approvals",
+  "line": 127
+ },
+ {
+  "module": "Finance Management",
+  "category": "Approvals",
+  "id": "f-mess",
+  "label": "Mess Management",
+  "to": "/mess",
+  "line": 130
+ },
+ {
+  "module": "Finance Management",
+  "category": "Banking",
+  "id": "f-bank-recon",
+  "label": "Bank Reconciliation",
+  "to": "/bank-reconciliation",
+  "line": 133
+ },
+ {
+  "module": "Finance Management",
+  "category": "Banking",
+  "id": "f-bg",
+  "label": "Bank Guarantees",
+  "to": "/bank-guarantees",
+  "line": 134
+ },
+ {
+  "module": "Finance Management",
+  "category": "TDS & GST Registers",
+  "id": "f-tds",
+  "label": "TDS Register",
+  "to": "/tds-register",
+  "line": 137
+ },
+ {
+  "module": "Finance Management",
+  "category": "TDS & GST Registers",
+  "id": "f-gst",
+  "label": "GST Register",
+  "to": "(planned)",
+  "line": 138
+ },
+ {
+  "module": "Finance Management",
+  "category": "TDS & GST Registers",
+  "id": "f-settlement",
+  "label": "Partner Settlement",
+  "to": "/partner-settlement",
+  "line": 141
+ },
+ {
+  "module": "Finance Management",
+  "category": "MIS & Financial Reports",
+  "id": "f-analytics",
+  "label": "Financial Analytics",
+  "to": "/dashboard",
+  "line": 144
+ },
+ {
+  "module": "Finance Management",
+  "category": "MIS & Financial Reports",
+  "id": "f-reports",
+  "label": "Financial Reports",
+  "to": "/reports",
+  "line": 145
+ },
+ {
+  "module": "Finance Management",
+  "category": "MIS & Financial Reports",
+  "id": "f-center-pnl",
+  "label": "Center-wise Profitability",
+  "to": "/reports?tab=center",
+  "line": 146
+ },
+ {
+  "module": "Finance Management",
+  "category": "MIS & Financial Reports",
+  "id": "f-wo-pnl",
+  "label": "Work Order-wise Profitability",
+  "to": "/reports?tab=wo_pnl",
+  "line": 147
+ },
+ {
+  "module": "Finance Management",
+  "category": "MIS & Financial Reports",
+  "id": "f-mis",
+  "label": "MIS Dashboard",
+  "to": "/mis",
+  "line": 148
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendors & Items",
+  "id": "v-vendors",
+  "label": "Vendor Master & Registration",
+  "to": "/vendors",
+  "line": 167
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendors & Items",
+  "id": "v-items",
+  "label": "Product & Item Master",
+  "to": "(planned)",
+  "line": 168
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Purchase",
+  "id": "v-requisition",
+  "label": "Purchase Requisition",
+  "to": "/assets?tab=requests",
+  "line": 171
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Purchase",
+  "id": "v-quotations",
+  "label": "Vendor Quotations & Payment Requests",
+  "to": "/quotations",
+  "line": 172
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Purchase",
+  "id": "v-compare",
+  "label": "Quotation Comparison",
+  "to": "(planned)",
+  "line": 173
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Purchase",
+  "id": "v-po",
+  "label": "Purchase Order",
+  "to": "(planned)",
+  "line": 174
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Purchase",
+  "id": "v-grn",
+  "label": "Goods In & Goods Receipt Note",
+  "to": "(planned)",
+  "line": 175
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Sales",
+  "id": "v-so",
+  "label": "Sales Order",
+  "to": "(planned)",
+  "line": 178
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Sales",
+  "id": "v-si",
+  "label": "Sales Invoice",
+  "to": "(planned)",
+  "line": 179
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Sales",
+  "id": "v-returns",
+  "label": "Purchase & Sales Returns",
+  "to": "(planned)",
+  "line": 180
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Sales",
+  "id": "v-challan",
+  "label": "Delivery Challan",
+  "to": "(planned)",
+  "line": 181
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Inventory",
+  "id": "v-stock",
+  "label": "Inventory & Stock Register",
+  "to": "/stock",
+  "line": 184
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Inventory",
+  "id": "v-assets",
+  "label": "Asset Register",
+  "to": "/assets?tab=assets",
+  "line": 185
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Inventory",
+  "id": "v-transfers",
+  "label": "Center-to-Center Transfer",
+  "to": "/assets?tab=transfers",
+  "line": 186
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Inventory",
+  "id": "v-issue",
+  "label": "Goods Out & Material Issue",
+  "to": "(planned)",
+  "line": 187
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendor Payments",
+  "id": "v-approvals",
+  "label": "Pending Approvals",
+  "to": "/pending-approvals",
+  "line": 190
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendor Payments",
+  "id": "v-invoices",
+  "label": "Vendor Invoices",
+  "to": "(planned)",
+  "line": 191
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendor Payments",
+  "id": "v-ledger",
+  "label": "Vendor Ledger",
+  "to": "(planned)",
+  "line": 192
+ },
+ {
+  "module": "Vendor Management",
+  "category": "Vendor Payments",
+  "id": "v-reports",
+  "label": "Procurement & Inventory Reports",
+  "to": "(planned)",
+  "line": 193
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-staff",
+  "label": "Staff Profile",
+  "to": "/hrms?tab=staff",
+  "line": 212
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-onboarding",
+  "label": "Employee Onboarding",
+  "to": "(planned)",
+  "line": 213
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-dept",
+  "label": "Department & Designation",
+  "to": "/hrms/organisation",
+  "line": 214
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-reporting",
+  "label": "Reporting Manager",
+  "to": "/hrms/reporting",
+  "line": 215
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-transfers",
+  "label": "Employee Transfers",
+  "to": "/employee-transfers",
+  "line": 216
+ },
+ {
+  "module": "HRMS",
+  "category": "Employees",
+  "id": "h-docs",
+  "label": "Employee Documents",
+  "to": "(planned)",
+  "line": 217
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-attendance",
+  "label": "Staff Attendance & Regularization",
+  "to": "/hrms?tab=attendance",
+  "line": 220
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-checkin",
+  "label": "My Check-in",
+  "to": "/check-in",
+  "line": 221
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-shifts",
+  "label": "Shift Management",
+  "to": "/hr-settings?tab=shifts",
+  "line": 222
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-leaves",
+  "label": "Leave Management",
+  "to": "/hrms?tab=leaves",
+  "line": 223
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-leave-alloc",
+  "label": "Leave Allocation",
+  "to": "/hr-settings?tab=leave_allocation",
+  "line": 224
+ },
+ {
+  "module": "HRMS",
+  "category": "Attendance & Leave",
+  "id": "h-holidays",
+  "label": "Holiday Calendar",
+  "to": "/hr-settings?tab=holidays",
+  "line": 225
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-structure",
+  "label": "Salary Structure",
+  "to": "(planned)",
+  "line": 228
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-payroll",
+  "label": "Payroll Processing & HR Review",
+  "to": "/hrms?tab=payroll",
+  "line": 229
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-salary-approval",
+  "label": "Salary Approval",
+  "to": "/pending-approvals",
+  "line": 230
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-payslips",
+  "label": "Payslips",
+  "to": "/hr-settings?tab=salary_slips",
+  "line": 231
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-reimb",
+  "label": "Reimbursements",
+  "to": "/hrms?tab=reimb",
+  "line": 232
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-history",
+  "label": "Staff Financial History",
+  "to": "/hrms/financial-history",
+  "line": 233
+ },
+ {
+  "module": "HRMS",
+  "category": "Payroll",
+  "id": "h-pf",
+  "label": "PF, ESIC & Employee Benefits",
+  "to": "(planned)",
+  "line": 234
+ },
+ {
+  "module": "HRMS",
+  "category": "Performance & Exit",
+  "id": "h-appraisal",
+  "label": "Performance & Appraisal",
+  "to": "/hrms/appraisal",
+  "line": 237
+ },
+ {
+  "module": "HRMS",
+  "category": "Performance & Exit",
+  "id": "h-exit",
+  "label": "Resignation & Exit Management",
+  "to": "/hrms/exit",
+  "line": 238
+ },
+ {
+  "module": "HRMS",
+  "category": "Performance & Exit",
+  "id": "h-fnf",
+  "label": "Full & Final Settlement",
+  "to": "/hrms/settlement",
+  "line": 239
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-reports",
+  "label": "HR & Payroll Reports",
+  "to": "(planned)",
+  "line": 242
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-settings",
+  "label": "HR Settings",
+  "to": "/hr-settings?tab=announcements",
+  "line": 243
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-geofences",
+  "label": "Geofences",
+  "to": "/hr-settings?tab=geofences",
+  "line": 244
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-offers",
+  "label": "Offer Letter Templates",
+  "to": "/hr-settings?tab=offer_letters",
+  "line": 245
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-policy",
+  "label": "HR Policy & Letter Templates",
+  "to": "/hrms/hr-policy",
+  "line": 246
+ },
+ {
+  "module": "HRMS",
+  "category": "Reports & Settings",
+  "id": "h-profile",
+  "label": "My Profile",
+  "to": "/me/profile",
+  "line": 247
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-companies",
+  "label": "Company Master",
+  "to": "/companies",
+  "line": 267
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-partners",
+  "label": "Partner Master",
+  "to": "/partners",
+  "line": 268
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-centers",
+  "label": "Center Master",
+  "to": "/centers",
+  "line": 269
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-center-access",
+  "label": "Center Codes & Access",
+  "to": "/center-management",
+  "line": 270
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-projects",
+  "label": "Project Master",
+  "to": "/projects",
+  "line": 271
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-courses",
+  "label": "Course & Job Role Master",
+  "to": "/course-master",
+  "line": 272
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-rates",
+  "label": "Rate Configuration",
+  "to": "/rate-config",
+  "line": 273
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-mappings",
+  "label": "Entity Mapping",
+  "to": "/entity-mappings",
+  "line": 274
+ },
+ {
+  "module": "Administration",
+  "category": "Masters",
+  "id": "a-ratings",
+  "label": "Partner Ratings & Associations",
+  "to": "/partner-associations",
+  "line": 275
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-company-admins",
+  "label": "Company Admin Management",
+  "to": "/company-admin-management",
+  "line": 278
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-users",
+  "label": "User Management & Center Mapping",
+  "to": "/users",
+  "line": 279
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-roles",
+  "label": "Roles & Permissions",
+  "to": "/menu-access-control",
+  "line": 280
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-workflows",
+  "label": "Approval Workflow Configuration",
+  "to": "/approval-workflows",
+  "line": 281
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-login-history",
+  "label": "Audit Logs & Login History",
+  "to": "/login-history",
+  "line": 282
+ },
+ {
+  "module": "Administration",
+  "category": "Users & Access",
+  "id": "a-approval-log",
+  "label": "Approval Audit Log",
+  "to": "/approvals",
+  "line": 283
+ },
+ {
+  "module": "Administration",
+  "category": "Integrations",
+  "id": "a-notifications",
+  "label": "SMS & WhatsApp Settings",
+  "to": "/notifications",
+  "line": 286
+ },
+ {
+  "module": "Administration",
+  "category": "Integrations",
+  "id": "a-portal",
+  "label": "External Portal Integrations",
+  "to": "/portal-sync",
+  "line": 287
+ },
+ {
+  "module": "Administration",
+  "category": "Documents Studio",
+  "id": "a-docstudio",
+  "label": "Documents Studio",
+  "to": "/documents-studio",
+  "line": 290
+ },
+ {
+  "module": "Administration",
+  "category": "Documents Studio",
+  "id": "a-inout",
+  "label": "Monthly IN-OUT Report",
+  "to": "/inout-report",
+  "line": 291
+ },
+ {
+  "module": "Administration",
+  "category": "System",
+  "id": "a-fy",
+  "label": "Financial Year Settings",
+  "to": "(planned)",
+  "line": 294
+ },
+ {
+  "module": "Administration",
+  "category": "System",
+  "id": "a-subscription",
+  "label": "Subscription & Billing",
+  "to": "/subscription",
+  "line": 295
+ },
+ {
+  "module": "Administration",
+  "category": "System",
+  "id": "a-tenants",
+  "label": "Tenant Companies",
+  "to": "/companies-admin",
+  "line": 296
+ },
+ {
+  "module": "Administration",
+  "category": "System",
+  "id": "a-backup",
+  "label": "Backup & System Settings",
+  "to": "(planned)",
+  "line": 297
+ }
+]
