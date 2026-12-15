@@ -581,3 +581,27 @@ from preview → preview, with no Origin header → canonical.
 - Staff create/edit now keeps `department_id` / `designation_id` in step with the text fields, so master counts include new and edited employees.
 - Fixed `/api/staff` 500 caused by legacy rows without `created_at` (StaffOut now tolerates it).
 - Frontend: `/hrms/organisation` and `/hrms/reporting` (purple HRMS theme), shared `components/hrms/*`; PLANNED badge removed for these two items only.
+
+## 2026-12-15 — HRMS Phase 2: Performance & Exit menu activated
+- New backend modules: `hrms/appraisal.py` (KPI/KRA master, cycles, launch, self-appraisal,
+  manager + HR review, management approval, outcomes, salary revisions, exports),
+  `hrms/exits.py` (separation lifecycle, approvals, notice period, handover, 10-item
+  department clearance, exit interview, LWD revision, withdrawal, relieving/experience
+  letters), `hrms/settlement.py` (auto-computed F&F from payroll/attendance/leave/
+  advances/reimbursements/assets + gratuity, PF, ESI, TDS, notice recovery; HR →
+  finance → management verification, partial payments, duplicate-payment prevention,
+  finance ledger entry, F&F statement), `hrms/settings.py` (company statutory policy +
+  .docx letter templates), `hrms/letters.py` (template rendering, letter register).
+- New screens: `/hrms/appraisal`, `/hrms/exit`, `/hrms/settlement`, `/hrms/hr-policy`;
+  registry PLANNED badges removed for Performance & Appraisal, Resignation & Exit and
+  Full & Final Settlement.
+- Daily platform cron `hrms-daily` applies due salary revisions and reminds HR about
+  notice periods and self-appraisal due dates.
+- Verified end to end by API script: appraisal chain with a 10% increment applied to the
+  employee master; exit chain through clearance and exit interview; settlement with
+  gratuity, notice recovery and asset recovery, partial payment, overpayment blocked,
+  full payment closing the separation.
+- Security hardening after testing report iteration 2: new `core.assert_record_scope`
+  guard applied to every appraisal, separation and settlement mutation — a user of one
+  company can no longer review, adjust, approve, pay, withdraw or reject another
+  company's records (15/15 cross-company attempts now return 403).

@@ -14,7 +14,8 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from .core import (D, FINANCE_ROLES, HR_READ_ROLES, HR_WRITE_ROLES, assert_staff_access, audit,
+from .core import (D, FINANCE_ROLES, HR_READ_ROLES, HR_WRITE_ROLES, assert_record_scope,
+                   assert_staff_access, audit,
                    company_filter, history_entry, is_super, money, new_id, next_code, now_iso,
                    pdf_response, require_roles, stamp_create, today_str, xlsx_response)
 from .letters import generate_letter
@@ -376,6 +377,7 @@ def mount(router: APIRouter, d: D) -> None:
         """HR / Finance enter the manual components and corrections."""
         require_roles(user, HR_WRITE_ROLES | FINANCE_ROLES, "adjusting a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") in ("approved", "payment_processing", "paid", "closed"):
             raise HTTPException(400, "Approved settlements cannot be adjusted — reject it first")
         unknown = [k for k in body.overrides if k not in EARNING_KEYS + DEDUCTION_KEYS]
@@ -398,6 +400,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def hr_verify(sid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES, "HR verification of a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") != "calculated":
             raise HTTPException(400, f"This settlement is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "hr_verified", "hr_remarks": body.remarks, "hr_verified_at": now_iso(),
@@ -414,6 +417,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def finance_verify(sid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, FINANCE_ROLES, "finance verification of a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") != "hr_verified":
             raise HTTPException(400, f"This settlement is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "finance_verified", "finance_remarks": body.remarks,
@@ -430,6 +434,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def approve(sid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, MANAGEMENT_ROLES, "approving a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") != "finance_verified":
             raise HTTPException(400, f"This settlement is at: {STATUS_LABELS.get(row.get('status'))}")
         eff = _effective(row)
@@ -449,6 +454,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def reject(sid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES | FINANCE_ROLES | MANAGEMENT_ROLES, "rejecting a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") in ("paid", "closed"):
             raise HTTPException(400, "A paid settlement cannot be rejected")
         patch = {"status": "rejected", "rejection_remarks": body.remarks, "rejected_at": now_iso(),
@@ -467,6 +473,7 @@ def mount(router: APIRouter, d: D) -> None:
         """Record the bank payment, settle the source records and post the expense."""
         require_roles(user, FINANCE_ROLES, "recording a settlement payment")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") not in ("approved", "payment_processing"):
             raise HTTPException(400, f"This settlement is at: {STATUS_LABELS.get(row.get('status'))}")
         eff = _effective(row)
@@ -540,6 +547,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def close_settlement(sid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES | FINANCE_ROLES, "closing a settlement")
         row = await _settlement_or_404(sid)
+        await assert_record_scope(d, user, row)
         if row.get("status") != "paid":
             raise HTTPException(400, "Only a fully paid settlement can be closed")
         patch = {"status": "closed", "closed_at": now_iso(),

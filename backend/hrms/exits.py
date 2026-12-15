@@ -13,7 +13,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from .core import (D, FINANCE_ROLES, HR_READ_ROLES, HR_WRITE_ROLES, assert_staff_access, audit,
+from .core import (D, FINANCE_ROLES, HR_READ_ROLES, HR_WRITE_ROLES, assert_record_scope,
+                   assert_staff_access, audit,
                    company_filter, history_entry, is_super, money, new_id, next_code, now_iso,
                    pdf_response, require_roles, resolve_company, stamp_create, stamp_update,
                    staff_scope_filter, today_str, xlsx_response)
@@ -302,8 +303,10 @@ def mount(router: APIRouter, d: D) -> None:
     @router.post("/resignations/{rid}/manager-review")
     async def manager_review(rid: str, body: StageIn, user=Depends(d.user)):
         row = await _res_or_404(rid)
-        if not (await _is_manager_of(row["staff_id"], user) or user.get("role") in HR_WRITE_ROLES):
-            raise HTTPException(403, "Only the reporting manager or HR can review this request")
+        if not await _is_manager_of(row["staff_id"], user):
+            if user.get("role") not in HR_WRITE_ROLES:
+                raise HTTPException(403, "Only the reporting manager or HR can review this request")
+            await assert_record_scope(d, user, row)
         if row.get("status") != "submitted":
             raise HTTPException(400, f"This request is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "hr_review", "manager_remarks": body.remarks,
@@ -319,6 +322,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def hr_review(rid: str, body: StageIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES, "HR review of a separation")
         row = await _res_or_404(rid)
+        await assert_record_scope(d, user, row)
         if row.get("status") not in ("submitted", "hr_review"):
             raise HTTPException(400, f"This request is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "management_approval", "hr_remarks": body.remarks,
@@ -362,9 +366,10 @@ def mount(router: APIRouter, d: D) -> None:
     @router.post("/resignations/{rid}/handover")
     async def record_handover(rid: str, body: HandoverIn, user=Depends(d.user)):
         row = await _res_or_404(rid)
-        if not (await _is_owner(row, user) or await _is_manager_of(row["staff_id"], user)
-                or user.get("role") in HR_WRITE_ROLES):
-            raise HTTPException(403, "Only the employee, their manager or HR can record the handover")
+        if not (await _is_owner(row, user) or await _is_manager_of(row["staff_id"], user)):
+            if user.get("role") not in HR_WRITE_ROLES:
+                raise HTTPException(403, "Only the employee, their manager or HR can record the handover")
+            await assert_record_scope(d, user, row)
         if row.get("status") not in ("notice_period", "handover"):
             raise HTTPException(400, f"This request is at: {STATUS_LABELS.get(row.get('status'))}")
         to_name = None
@@ -390,6 +395,7 @@ def mount(router: APIRouter, d: D) -> None:
         require_roles(user, HR_WRITE_ROLES | FINANCE_ROLES | {"manager", "senior_manager", "center_manager"},
                       "updating an exit clearance")
         row = await _res_or_404(rid)
+        await assert_record_scope(d, user, row)
         if row.get("status") in ("withdrawn", "rejected", "completed"):
             raise HTTPException(400, f"This request is {STATUS_LABELS.get(row.get('status'))}")
         if body.status not in ("cleared", "blocked", "pending"):
@@ -420,6 +426,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def exit_interview(rid: str, body: ExitInterviewIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES, "recording an exit interview")
         row = await _res_or_404(rid)
+        await assert_record_scope(d, user, row)
         if row.get("status") not in ("clearance", "exit_interview", "notice_period", "handover"):
             raise HTTPException(400, f"This request is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "exit_interview",
@@ -438,6 +445,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def revise_lwd(rid: str, body: ReviseLwdIn, user=Depends(d.user)):
         require_roles(user, MANAGEMENT_ROLES | HR_WRITE_ROLES, "revising a last working day")
         row = await _res_or_404(rid)
+        await assert_record_scope(d, user, row)
         if row.get("status") in ("withdrawn", "rejected", "completed"):
             raise HTTPException(400, "This separation is already closed")
         served = _days_between(row.get("submitted_date") or today_str(), body.approved_lwd)
@@ -459,9 +467,10 @@ def mount(router: APIRouter, d: D) -> None:
     async def withdraw(rid: str, body: RemarksIn, user=Depends(d.user)):
         """Authorised withdrawal — the employee stays, the exit date is cleared."""
         row = await _res_or_404(rid)
-        if not (await _is_owner(row, user) or user.get("role") in HR_WRITE_ROLES
-                or user.get("role") in MANAGEMENT_ROLES):
-            raise HTTPException(403, "Only the employee, HR or management can withdraw this request")
+        if not await _is_owner(row, user):
+            if user.get("role") not in (HR_WRITE_ROLES | MANAGEMENT_ROLES):
+                raise HTTPException(403, "Only the employee, HR or management can withdraw this request")
+            await assert_record_scope(d, user, row)
         if row.get("status") in ("completed", "withdrawn", "rejected"):
             raise HTTPException(400, "This separation is already closed")
         if row.get("settlement_id"):
@@ -479,6 +488,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def reject(rid: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES | MANAGEMENT_ROLES, "rejecting a separation")
         row = await _res_or_404(rid)
+        await assert_record_scope(d, user, row)
         if row.get("status") in ("completed", "withdrawn", "rejected"):
             raise HTTPException(400, "This separation is already closed")
         patch = {"status": "rejected", "rejected_at": now_iso(), "rejection_remarks": body.remarks,

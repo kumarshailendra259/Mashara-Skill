@@ -13,7 +13,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from .core import (D, HR_READ_ROLES, HR_WRITE_ROLES, assert_staff_access, audit, company_filter,
+from .core import (D, HR_READ_ROLES, HR_WRITE_ROLES, assert_record_scope, assert_staff_access, audit,
+                   company_filter,
                    company_match, history_entry, is_super, money, new_id, next_code, now_iso,
                    pdf_response, require_roles, resolve_company, stamp_create, stamp_update,
                    staff_scope_filter, today_str, xlsx_response)
@@ -480,8 +481,10 @@ def mount(router: APIRouter, d: D) -> None:
     @router.put("/appraisals/{appraisal_id}/self")
     async def save_self_appraisal(appraisal_id: str, body: SelfAppraisalIn, user=Depends(d.user)):
         row = await _appraisal_or_404(appraisal_id)
-        if not (await _is_owner(row, user) or user.get("role") in MANAGEMENT_ROLES):
-            raise HTTPException(403, "Only the employee can fill their own self-appraisal")
+        if not await _is_owner(row, user):
+            if user.get("role") not in MANAGEMENT_ROLES:
+                raise HTTPException(403, "Only the employee can fill their own self-appraisal")
+            await assert_record_scope(d, user, row)
         if row.get("status") != "self_appraisal":
             raise HTTPException(400, f"Self-appraisal is not open ({STATUS_LABELS.get(row.get('status'))})")
         by_kpi = {i.kpi_id: i for i in body.items if i.kpi_id}
@@ -512,8 +515,10 @@ def mount(router: APIRouter, d: D) -> None:
     @router.post("/appraisals/{appraisal_id}/manager-review")
     async def manager_review(appraisal_id: str, body: ReviewIn, user=Depends(d.user)):
         row = await _appraisal_or_404(appraisal_id)
-        if not (await _is_manager_of(row, user) or user.get("role") in HR_WRITE_ROLES):
-            raise HTTPException(403, "Only the reporting manager or HR can review this appraisal")
+        if not await _is_manager_of(row, user):
+            if user.get("role") not in HR_WRITE_ROLES:
+                raise HTTPException(403, "Only the reporting manager or HR can review this appraisal")
+            await assert_record_scope(d, user, row)
         if row.get("status") != "manager_review":
             raise HTTPException(400, f"This appraisal is at: {STATUS_LABELS.get(row.get('status'))}")
         by_kpi = {i.kpi_id: i for i in body.items if i.kpi_id}
@@ -539,6 +544,7 @@ def mount(router: APIRouter, d: D) -> None:
     async def hr_review(appraisal_id: str, body: RemarksIn, user=Depends(d.user)):
         require_roles(user, HR_WRITE_ROLES, "HR review of an appraisal")
         row = await _appraisal_or_404(appraisal_id)
+        await assert_record_scope(d, user, row)
         if row.get("status") != "hr_review":
             raise HTTPException(400, f"This appraisal is at: {STATUS_LABELS.get(row.get('status'))}")
         patch = {"status": "management_approval", "hr_remarks": body.remarks, "hr_reviewed_at": now_iso(),
@@ -647,6 +653,8 @@ def mount(router: APIRouter, d: D) -> None:
                    or (stage == "management_approval" and user.get("role") in MANAGEMENT_ROLES))
         if not allowed:
             raise HTTPException(403, "You cannot send back this appraisal at its current stage")
+        if not await _is_manager_of(row, user):
+            await assert_record_scope(d, user, row)
         back_to = {"manager_review": "self_appraisal", "hr_review": "manager_review",
                    "management_approval": "hr_review"}[stage]
         patch = {"status": back_to, "last_rejection_remarks": body.remarks,

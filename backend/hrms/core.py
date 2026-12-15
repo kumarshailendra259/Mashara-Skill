@@ -192,6 +192,21 @@ async def assert_staff_access(d: D, user: dict, staff: dict) -> None:
         raise HTTPException(403, "This employee is outside your company / center scope")
 
 
+async def assert_record_scope(d: D, user: dict, row: dict) -> None:
+    """A workflow record (appraisal, separation, settlement) is in scope only when
+    the employee it belongs to — and therefore its company — is in scope."""
+    if is_super(user):
+        return
+    staff = await d.db.staff.find_one({"id": row.get("staff_id")}, {"_id": 0, "id": 1}) \
+        if row.get("staff_id") else None
+    if staff:
+        await assert_staff_access(d, user, staff)
+        return
+    ids = await allowed_company_ids(d, user)
+    if ids is not None and (not row.get("company_id") or row["company_id"] not in ids):
+        raise HTTPException(403, "This record is outside your company scope")
+
+
 # ---------------------------------------------------------------------------
 # Human-readable codes: DEPT-0001, DESG-0001, EMP-2026-0001, APR-0001 …
 # ---------------------------------------------------------------------------
