@@ -398,6 +398,9 @@ MENU_REGISTRY = [
     {"id": "hr.employees", "label": "Employees", "parent": "hr", "prefixes": []},
     {"id": "hr.org", "label": "Department & Designation", "parent": "hr", "prefixes": []},
     {"id": "hr.reporting", "label": "Reporting Manager", "parent": "hr", "prefixes": []},
+    {"id": "hr.appraisal", "label": "Performance & Appraisal", "parent": "hr", "prefixes": []},
+    {"id": "hr.exit", "label": "Resignation & Exit", "parent": "hr", "prefixes": []},
+    {"id": "hr.settlement", "label": "Full & Final Settlement", "parent": "hr", "prefixes": []},
     {"id": "hr.attendance", "label": "Attendance", "parent": "hr", "prefixes": []},
     {"id": "hr.leave", "label": "Leave", "parent": "hr", "prefixes": []},
     {"id": "hr.salary", "label": "Salary", "parent": "hr", "prefixes": []},
@@ -570,6 +573,15 @@ _ACTION_PREFIX_MENU = sorted([
     ("/api/hrms/org-summary", "hr.org"),
     ("/api/hrms/org-backfill", "hr.org"),
     ("/api/hrms/reporting", "hr.reporting"),
+    ("/api/hrms/appraisal-cycles", "hr.appraisal"),
+    ("/api/hrms/appraisals", "hr.appraisal"),
+    ("/api/hrms/kpis", "hr.appraisal"),
+    ("/api/hrms/salary-revisions", "hr.appraisal"),
+    ("/api/hrms/resignations", "hr.exit"),
+    ("/api/hrms/settlements", "hr.settlement"),
+    ("/api/hrms/hr-policy-settings", "hr.settings"),
+    ("/api/hrms/letter-templates", "hr.settings"),
+    ("/api/hrms/letters", "hr.documents"),
     ("/api/hrms/audit", "hr.employees"),
     ("/api/staff-documents", "hr.documents"),
     ("/api/staff", "hr.employees"),
@@ -30814,15 +30826,41 @@ app.include_router(_build_erp_router({
 # ---------- HRMS workspace (organisation structure, onboarding, documents, exit) ----------
 from hrms import build as _build_hrms  # noqa: E402
 
-_hrms_router, _hrms_startup = _build_hrms({
+_hrms_router, _hrms_startup, _hrms_daily = _build_hrms({
     "db": db, "get_current_user": get_current_user, "enrich_user": _enrich_user_with_associations,
     "scoped_center_ids": _scoped_center_ids, "scope_staff_query": _scope_staff_query,
     "notify": _notify, "json_safe": _json_safe, "put_object": _put_object, "get_object": _get_object,
     "storage_prefix": APP_STORAGE_PREFIX, "attach_chain": _attach_chain_to_request,
     "hash_password": hash_password, "fy_for_date": _fy_for_date, "fy_options": _fy_options,
+    "sync_exit": _sync_user_active_with_exit, "txn_insert_one": _txn_insert_one,
 })
 app.include_router(_hrms_router)
 app.add_event_handler("startup", _hrms_startup)
+
+
+@app.post("/api/cron/hrms-daily", status_code=202)
+async def cron_hrms_daily(
+    authorization: Optional[str] = Header(None),
+    x_webhook_id: Optional[str] = Header(None, alias="X-Webhook-Id"),
+):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    _check_cron_auth(authorization)
+    asyncio.create_task(_run_hrms_daily(x_webhook_id))
+    return {"accepted": True}
+
+
+async def _run_hrms_daily(run_id: Optional[str]) -> None:
+    """Daily HR housekeeping: due salary revisions, notice-period and appraisal reminders."""
+    try:
+        if run_id:
+            if await db.hrms_cron_runs.find_one({"run_id": run_id}):
+                return
+            await db.hrms_cron_runs.insert_one(
+                {"run_id": run_id, "at": datetime.now(timezone.utc).isoformat()})
+        result = await _hrms_daily(run_id)
+        logger.info("HRMS daily task: %s", result)
+    except Exception as e:
+        logger.warning("HRMS daily task failed: %s", e)
 
 
 # ---------- Income & Billing Management (milestones, fooding, invoices, receipts) ----------

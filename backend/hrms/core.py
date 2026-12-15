@@ -59,7 +59,9 @@ class D:
         self.hash_password = deps.get("hash_password")
         self.fy_for_date = deps.get("fy_for_date")
         self.fy_options = deps.get("fy_options")
-        self.generate_letter = deps.get("generate_letter")
+        self.sync_exit = deps.get("sync_exit")
+        self.txn_insert_one = deps.get("txn_insert_one")
+        self.apply_revision = None  # set by the appraisal module for the daily cron
 
 
 def is_super(user: dict) -> bool:
@@ -234,6 +236,13 @@ async def audit(d: D, user: dict, entity: str, entity_id: str, action: str,
     })
 
 
+def history_entry(user: dict, action: str, remarks: str = "", extra: Optional[dict] = None) -> dict:
+    """One row of a workflow trail: who did what, when, and why."""
+    return {"action": action, "remarks": remarks or "",
+            "by_user_id": (user or {}).get("id"), "by_name": (user or {}).get("name"),
+            "by_role": (user or {}).get("role"), "at": now_iso(), **(extra or {})}
+
+
 def stamp_create(user: dict, doc: dict) -> dict:
     doc.setdefault("id", new_id())
     doc["created_at"] = now_iso()
@@ -350,3 +359,17 @@ async def ensure_indexes(d: D) -> None:
     await d.db.staff.create_index([("department_id", 1)])
     await d.db.staff.create_index([("designation_id", 1)])
     await d.db.staff.create_index([("reports_to_id", 1)])
+    await d.db.appraisal_cycles.create_index([("company_id", 1), ("period_from", -1)])
+    await d.db.kpi_master.create_index([("company_id", 1), ("active", 1)])
+    await d.db.appraisals.create_index([("cycle_id", 1), ("staff_id", 1)])
+    await d.db.appraisals.create_index([("company_id", 1), ("status", 1)])
+    await d.db.appraisals.create_index([("staff_id", 1), ("created_at", -1)])
+    await d.db.salary_revisions.create_index([("status", 1), ("effective_from", 1)])
+    await d.db.resignations.create_index([("company_id", 1), ("status", 1)])
+    await d.db.resignations.create_index([("staff_id", 1), ("created_at", -1)])
+    await d.db.settlements.create_index([("company_id", 1), ("status", 1)])
+    await d.db.settlements.create_index([("staff_id", 1)])
+    await d.db.hrms_letters.create_index([("staff_id", 1), ("generated_at", -1)])
+    await d.db.hrms_letters.create_index([("ref_id", 1)])
+    await d.db.hrms_letter_templates.create_index([("company_id", 1), ("kind", 1), ("is_active", 1)])
+    await d.db.hrms_settings.create_index([("company_id", 1)])
