@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+
+from app_links import public_base
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -21,18 +23,12 @@ def _origin(request: Request) -> str:
     domain, so any non-preview origin is rewritten to CANONICAL_APP_URL. Preview
     keeps its own host, otherwise test invites would point at production.
     """
-    canonical = (os.environ.get("CANONICAL_APP_URL") or "").strip().rstrip("/")
     o = (request.headers.get("origin") or "").strip()
     if not o.startswith("http"):
         ref = (request.headers.get("referer") or "").strip()
         parts = ref.split("/")
         o = f"{parts[0]}//{parts[2]}" if ref.startswith("http") and len(parts) >= 3 else ""
-    o = o.rstrip("/")
-    if not o:
-        return canonical
-    if canonical and "preview.emergentagent.com" not in o and "localhost" not in o:
-        return canonical
-    return o
+    return public_base(o)
 
 
 class ModeIn(BaseModel):
@@ -52,7 +48,7 @@ def build(ctx: dict):
     menu_registry = ctx["menu_registry"]
     send_invite_email = ctx["send_invite_email"]
 
-    portal = (os.environ.get("PUBLIC_APP_URL") or ctx.get("portal_url") or "").strip()
+    portal = (public_base() or ctx.get("portal_url") or "").strip()
     admins = Admins(db, hash_password, menu_registry, portal)
     router = APIRouter(prefix="/api", tags=["tenancy"])
 

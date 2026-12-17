@@ -9,6 +9,8 @@ import io
 import re
 import csv
 import uuid
+
+from app_links import public_base
 import asyncio
 import logging
 import secrets
@@ -3627,8 +3629,8 @@ async def _maybe_send_credentials_email(email: str, name: str, password: str, ro
     """
     try:
         from email_utils import send_credentials_email
-        portal_url = "https://finance.masharaskills.com"
-        check_in_url = "https://finance.masharaskills.com/check-in"
+        portal_url = public_base()
+        check_in_url = f"{portal_url}/check-in"
         result = await send_credentials_email(
             to_email=email, name=name or "there",
             password=password, check_in_url=check_in_url, portal_url=portal_url,
@@ -7195,9 +7197,9 @@ async def create_staff(body: StaffIn, user=Depends(require_role("admin", "manage
             await db.users.insert_one(user_doc)
             doc["user_id"] = user_doc["id"]
             if send_creds:
-                public_url = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+                public_url = public_base()
                 if not public_url:
-                    logger.warning("PUBLIC_APP_URL not set — staff credential email check-in link will be empty")
+                    logger.warning("No CANONICAL_APP_URL/PUBLIC_APP_URL — credential email link will be empty")
                 check_in_url = (public_url + "/check-in") if public_url else "/check-in"
                 email_result = await send_credentials_email(
                     to_email=login_email, name=user_doc["name"], password=new_password, check_in_url=check_in_url,
@@ -7375,7 +7377,7 @@ async def generate_staff_login(
     email_reason = None
     if send_email:
         try:
-            public_url = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+            public_url = public_base()
             check_in_url = (public_url + "/check-in") if public_url else "/check-in"
             r = await send_credentials_email(
                 to_email=login_email, name=staff.get("name") or login_email,
@@ -19159,7 +19161,7 @@ async def _send_approval_whatsapp(user_ids, message: str, ntype: Optional[str],
         if not settings["events"].get(_wa_settings_key(event), True):
             return
         request_type = (ntype or "").rsplit("_", 1)[0] if ntype else None
-        base = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+        base = public_base()
         link_url = f"{base}{link}" if (base and link and str(link).startswith("/")) else (link or "")
         body = message
         if link_url:
@@ -23499,8 +23501,7 @@ async def _bg_dispatch_alerts(force: bool = False) -> dict:
         return {"sent": 0, "reason": "no_valid_recipients", "today": tstr,
                 "triggered": len(to_send_bgs)}
 
-    portal_url = os.environ.get("CHECK_IN_URL") or os.environ.get("APP_URL") or "https://finance.masharaskills.com"
-    portal_url = portal_url.rstrip("/")
+    portal_url = (os.environ.get("CHECK_IN_URL") or public_base()).rstrip("/")
     if portal_url.endswith("/check-in"):
         portal_url = portal_url[:-len("/check-in")]
 
@@ -23605,7 +23606,7 @@ async def _trial_dispatch_reminders(force: bool = False) -> dict:
     if not trials:
         return {"sent": 0, "reason": "no_trials_in_window", "today": tstr}
 
-    portal_url = (os.environ.get("CHECK_IN_URL") or os.environ.get("APP_URL") or "https://finance.masharaskills.com").rstrip("/")
+    portal_url = (os.environ.get("CHECK_IN_URL") or public_base()).rstrip("/")
     if portal_url.endswith("/check-in"):
         portal_url = portal_url[:-len("/check-in")]
 
@@ -25691,7 +25692,7 @@ async def _mis_dispatch_weekly_digest(force: bool = False) -> dict:
                          and not any(b in d["email"].lower() for b in _bad)})
     if not recipients:
         return {"sent": 0, "reason": "no_recipients", "marker": marker}
-    portal_url = (os.environ.get("PUBLIC_APP_URL") or "https://finance.masharaskills.com").rstrip("/")
+    portal_url = public_base()
     result = await send_mis_weekly_digest(recipients, digest, portal_url)
     if result.get("sent"):
         await db.mis_digest_log.insert_one({"marker": marker, "sent_at": datetime.now(timezone.utc).isoformat(),
@@ -30745,7 +30746,7 @@ from email_utils import send_admin_invite_email as _send_admin_invite_email  # n
 _tenancy_router, _tenancy_startup = _build_tenancy({
     "db": db, "get_current_user": get_current_user, "hash_password": hash_password,
     "menu_registry": MENU_REGISTRY, "send_invite_email": _send_admin_invite_email,
-    "portal_url": os.environ.get("PUBLIC_APP_URL", ""),
+    "portal_url": public_base(),
 })
 app.include_router(_tenancy_router)
 app.add_event_handler("startup", _tenancy_startup)

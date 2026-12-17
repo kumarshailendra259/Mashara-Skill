@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+
+from app_links import public_base
 import re
 import uuid
 from datetime import datetime, timezone
@@ -24,7 +26,7 @@ _ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID")
 _AUTH_TOKEN  = os.environ.get("TWILIO_AUTH_TOKEN")
 SMS_FROM     = os.environ.get("TWILIO_SMS_FROM")           # +E164
 WHATSAPP_FROM = os.environ.get("TWILIO_WHATSAPP_FROM")     # whatsapp:+E164
-PUBLIC_BASE  = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+PUBLIC_BASE  = public_base()
 
 # Runtime overrides — populated from db.notification_settings on startup so
 # admins can swap the WhatsApp Business Sender (sandbox → prod WABA) from the

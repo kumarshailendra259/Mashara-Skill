@@ -605,3 +605,16 @@ from preview → preview, with no Origin header → canonical.
   guard applied to every appraisal, separation and settlement mutation — a user of one
   company can no longer review, adjust, approve, pay, withdraw or reject another
   company's records (15/15 cross-company attempts now return 403).
+
+## 2026-12-17 — Branded domain in every outbound link
+- Added `/app/backend/app_links.py::public_base()`: returns `CANONICAL_APP_URL`
+  (https://finance.masharaskills.com) for every emailed/messaged link, keeps the preview
+  host only for preview origins, falls back to `PUBLIC_APP_URL`.
+- Routed through it: staff credential email check-in link, resend credentials, entity
+  (centre/partner/company) credential email, WhatsApp + SMS approval links, bank-guarantee
+  expiry alert, trial-expiry reminder, MIS weekly digest, company-admin invite links,
+  tenancy portal URL. Twilio signature validation intentionally still uses `PUBLIC_APP_URL`.
+- Removed the two hardcoded `https://finance.masharaskills.com` strings in favour of config.
+- Verified in preview: invite link returns the branded host even when the request arrives
+  with `Origin: https://invest-analytics-24.emergent.host`.
+- Production shows the old host until the app is republished.
