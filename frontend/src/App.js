@@ -76,6 +76,7 @@ const HrmsAppraisal = lazy(() => import("@/pages/hrms/Appraisal"));
 const HrmsExit = lazy(() => import("@/pages/hrms/Exit"));
 const HrmsSettlement = lazy(() => import("@/pages/hrms/Settlement"));
 const HrmsPolicy = lazy(() => import("@/pages/hrms/HrPolicy"));
+const ExpenseHeads = lazy(() => import("@/pages/ExpenseHeads"));
 const ErpHome = lazy(() => import("@/pages/erp/ErpHome"));
 const ModuleDashboard = lazy(() => import("@/pages/erp/ModuleDashboard"));
 import { useAuth } from "@/context/AuthContext";
@@ -208,6 +209,7 @@ function App() {
             <Route path="/hrms/exit" element={<ProtectedRoute><Shell><HrmsExit /></Shell></ProtectedRoute>} />
             <Route path="/hrms/settlement" element={<ProtectedRoute><Shell><HrmsSettlement /></Shell></ProtectedRoute>} />
             <Route path="/hrms/hr-policy" element={<ProtectedRoute><Shell><HrmsPolicy /></Shell></ProtectedRoute>} />
+            <Route path="/expense-heads" element={<ProtectedRoute><Shell><ExpenseHeads /></Shell></ProtectedRoute>} />
             <Route path="/hrms/financial-history" element={<ProtectedRoute><Shell><StaffFinancialHistory /></Shell></ProtectedRoute>} />
             <Route path="/vendors" element={<ProtectedRoute><Shell><Vendors /></Shell></ProtectedRoute>} />
             <Route path="/candidates" element={<ProtectedRoute><Shell><Candidates /></Shell></ProtectedRoute>} />

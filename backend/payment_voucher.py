@@ -268,6 +268,15 @@ def build_payment_voucher_pdf(
             Paragraph("Category", st["label"]),
             Paragraph((payment.get("category") or "expense").upper(), st["value"]),
         ])
+    _head = (payment.get("expense_head_label") or (quotation or {}).get("expense_head_label") or "")
+    _head_other = (payment.get("expense_head_other") or (quotation or {}).get("expense_head_other") or "")
+    _salary_month = payment.get("salary_month") or (quotation or {}).get("salary_month") or ""
+    meta.append([
+        Paragraph("Expense Head", st["label"]),
+        Paragraph((f"{_head} — {_head_other}" if _head and _head_other else _head) or "—", st["value"]),
+        Paragraph("Salary Month", st["label"]),
+        Paragraph(_salary_month or "—", st["value"]),
+    ])
     meta.append([
         Paragraph("Financial Year", st["label"]),
         Paragraph(

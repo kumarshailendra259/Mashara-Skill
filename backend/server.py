@@ -29,7 +29,7 @@ BUSINESS_TZ = ZoneInfo("Asia/Kolkata")
 
 def _today_ist() -> str:
     return datetime.now(BUSINESS_TZ).date().isoformat()
-from typing import Optional, List, Literal
+from typing import Optional, List, Literal, Tuple
 
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, UploadFile, File, Query, Header, Body
 from fastapi.middleware.cors import CORSMiddleware
@@ -9316,6 +9316,11 @@ async def approval_act(body: ApprovalActionIn, user=Depends(get_current_user)):
                 "financial_year": rec.get("financial_year"),
                 "fy_source": rec.get("fy_source"),
                 "vendor_id": rec.get("vendor_id"),
+                "expense_head": rec.get("expense_head"),
+                "expense_head_key": rec.get("expense_head_key"),
+                "expense_head_label": rec.get("expense_head_label"),
+                "expense_head_other": rec.get("expense_head_other"),
+                "salary_month": rec.get("salary_month"),
                 "remarks": rec.get("remarks"),
                 "quotation_remarks": rec.get("quotation_remarks"),
                 "payment_id": rec.get("id"),
@@ -12201,6 +12206,11 @@ class VendorIn(BaseModel):
     account_holder_name: Optional[str] = None
     notes: Optional[str] = None
     active: bool = True
+    # Support Staff = people who are NOT in HRMS (cook, guard, housekeeping) and are
+    # paid as registered vendors. Only these vendors can be picked for the
+    # "Salary (Non-HRMS Staff)" expense head.
+    support_staff: bool = False
+    staff_role: Optional[Literal["cook", "guard", "housekeeping", "other"]] = None
     # Centers this vendor is authorised for. Empty list = global (visible to
     # everyone, editable only by HQ roles). When a center_manager creates a
     # vendor we force this to their assigned centers so scoping stays clean.
@@ -12278,6 +12288,8 @@ async def create_vendor(
 ):
     if not (body.name or "").strip():
         raise HTTPException(400, "Vendor name is required")
+    if body.support_staff and not body.staff_role:
+        raise HTTPException(400, "Select a Staff Role (Cook / Guard / Housekeeping / Other) for support staff")
     doc = body.model_dump()
     doc["id"] = str(uuid.uuid4())
     doc["created_by"] = user["id"]
@@ -12313,6 +12325,8 @@ async def update_vendor(
         raise HTTPException(404, "Vendor not found")
     if not _vendor_scope_editable(user, v):
         raise HTTPException(403, "This vendor is not scoped to any of your centers")
+    if body.support_staff and not body.staff_role:
+        raise HTTPException(400, "Select a Staff Role (Cook / Guard / Housekeeping / Other) for support staff")
     update = body.model_dump()
     # Center Manager can't broaden a vendor's scope beyond their centers; also
     # can't unset the scope to make it a global vendor.
@@ -12403,6 +12417,12 @@ class QuotationIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     center_id: str
     category: QuotationCategory = "expense"
+    # Expense Head master (company-wise). Mandatory when category == "expense".
+    # `expense_head_other` carries the typed text for the "Other" head and
+    # `salary_month` (YYYY-MM) is mandatory for the non-HRMS salary head.
+    expense_head: Optional[str] = None
+    expense_head_other: Optional[str] = None
+    salary_month: Optional[str] = None
     description: str = ""
     # Vendor Master is the ONLY accepted source — any free-text `vendor_name` sent
     # by a client is ignored and replaced with the registered vendor's name.
@@ -12499,7 +12519,11 @@ async def _quotation_vendor(vendor_id: Optional[str], center_id: str, user: dict
 
 async def _quotation_mandatory(*, center_id: str, vendor_id: Optional[str], description: Optional[str],
                                work_order_id: Optional[str], attachments, remarks: Optional[str],
-                               financial_year: Optional[str], doc_date: Optional[str], user: dict) -> dict:
+                               financial_year: Optional[str], doc_date: Optional[str], user: dict,
+                               category: str = "expense", expense_head: Optional[str] = None,
+                               expense_head_other: Optional[str] = None,
+                               salary_month: Optional[str] = None,
+                               exclude_quotation_id: Optional[str] = None) -> dict:
     """Shared mandatory-field gate for raising / resubmitting a quotation. Returns the
     vendor, Work Order and Financial Year fields to stamp on the quotation document."""
     if not (description or "").strip():
@@ -12516,7 +12540,13 @@ async def _quotation_mandatory(*, center_id: str, vendor_id: Optional[str], desc
     except ValueError:
         raise HTTPException(400, "Quotation date is not valid")
     fin_year, fy_source = _txn_map["fy_for"](d, financial_year, user)
+    head = await _quotation_expense_head(
+        category=category, expense_head=expense_head, expense_head_other=expense_head_other,
+        salary_month=salary_month, center_id=center_id, vendor=vendor, user=user,
+        exclude_quotation_id=exclude_quotation_id,
+    )
     return {
+        **head,
         "date": d, "financial_year": fin_year, "fy_source": fy_source, "remarks": rem,
         "work_order_id": wo["id"], "work_order_no": wo.get("wo_number"),
         "vendor_id": vendor["id"], "vendor_name": vendor.get("name"),
@@ -12528,6 +12558,208 @@ async def _quotation_mandatory(*, center_id: str, vendor_id: Optional[str], desc
             "ifsc": vendor.get("ifsc"),
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# EXPENSE HEAD MASTER — company-wise list used by expense quotations.
+# Heads are never hard-deleted (old vouchers keep their label); they are disabled.
+# `special` drives behaviour that must survive a rename:
+#   "salary" → vendor list limited to Support Staff + Salary Month mandatory
+#   "other"  → a typed description is mandatory
+# ---------------------------------------------------------------------------
+EXPENSE_HEAD_DEFAULTS: List[Tuple[str, str, Optional[str]]] = [
+    ("rent_payment", "Rent Payment", None),
+    ("salary_non_hrms", "Salary (Non-HRMS Staff)", "salary"),
+    ("honorarium_trainer_fee", "Honorarium / Trainer Fee", None),
+    ("mess_fooding", "Mess / Fooding", None),
+    ("electricity_bill", "Electricity Bill", None),
+    ("water_bill", "Water Bill", None),
+    ("internet_mobile_recharge", "Internet / Mobile Recharge", None),
+    ("travel_conveyance", "Travel & Conveyance", None),
+    ("stationery_printing", "Stationery & Printing", None),
+    ("training_material", "Training Material", None),
+    ("candidate_mobilisation", "Candidate Mobilisation", None),
+    ("assessment_certification", "Assessment & Certification", None),
+    ("repair_maintenance", "Repair & Maintenance", None),
+    ("housekeeping_material", "Housekeeping Material", None),
+    ("furniture_equipment", "Furniture & Equipment", None),
+    ("other", "Other", "other"),
+]
+EXPENSE_HEAD_ADMINS = ("admin", "company_admin")
+
+
+async def _expense_head_company(user: dict, company_id: Optional[str] = None,
+                                center_id: Optional[str] = None) -> Optional[str]:
+    """Company whose Expense Head list applies, honouring tenant scope."""
+    if center_id and not company_id:
+        company_id = (await _derive_context_for_center(center_id)).get("company_id")
+    if is_company_admin(user) or not is_super_admin(user):
+        mine = user.get("company_id")
+        if mine:
+            if company_id and company_id != mine and is_company_admin(user):
+                raise HTTPException(403, "This company is not mapped to you")
+            return mine
+    return company_id
+
+
+async def _ensure_expense_heads(company_id: Optional[str]) -> None:
+    """Seed the 16 standard heads the first time a company's list is read."""
+    if not company_id:
+        return
+    if await db.expense_heads.count_documents({"company_id": company_id}, limit=1):
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    await db.expense_heads.insert_many([
+        {"id": str(uuid.uuid4()), "company_id": company_id, "key": key, "label": label,
+         "special": special, "system": True, "active": True, "order": i, "created_at": now}
+        for i, (key, label, special) in enumerate(EXPENSE_HEAD_DEFAULTS)
+    ])
+
+
+async def _expense_heads_for(company_id: Optional[str], include_inactive: bool = False) -> List[dict]:
+    await _ensure_expense_heads(company_id)
+    q: dict = {"company_id": company_id}
+    if not include_inactive:
+        q["active"] = True
+    return await db.expense_heads.find(q, {"_id": 0}).sort("order", 1).to_list(200)
+
+
+class ExpenseHeadIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    label: str = Field(min_length=2, max_length=80)
+    company_id: Optional[str] = None
+    active: bool = True
+
+
+class ExpenseHeadUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    label: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    active: Optional[bool] = None
+    order: Optional[int] = None
+
+
+@api.get("/expense-heads")
+async def list_expense_heads(company_id: Optional[str] = None, center_id: Optional[str] = None,
+                             include_inactive: bool = False, user=Depends(get_current_user)):
+    """Expense Head options for a company (auto-seeded on first read)."""
+    cid = await _expense_head_company(user, company_id, center_id)
+    return await _expense_heads_for(cid, include_inactive and user.get("role") in EXPENSE_HEAD_ADMINS)
+
+
+@api.post("/expense-heads", status_code=201)
+async def create_expense_head(body: ExpenseHeadIn, user=Depends(require_role(*EXPENSE_HEAD_ADMINS))):
+    cid = await _expense_head_company(user, body.company_id)
+    if not cid:
+        raise HTTPException(400, "Select a company for this expense head")
+    _assert_same_company(user, cid)
+    await _ensure_expense_heads(cid)
+    label = body.label.strip()
+    clash = await db.expense_heads.find_one(
+        {"company_id": cid, "label": {"$regex": f"^{re.escape(label)}$", "$options": "i"}}, {"_id": 0, "id": 1})
+    if clash:
+        raise HTTPException(409, f"'{label}' already exists in this company's expense heads")
+    last = await db.expense_heads.find({"company_id": cid}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+    doc = {
+        "id": str(uuid.uuid4()), "company_id": cid,
+        "key": re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_") or str(uuid.uuid4())[:8],
+        "label": label, "special": None, "system": False, "active": body.active,
+        "order": int((last[0].get("order") if last else 0) or 0) + 1,
+        "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"],
+    }
+    await db.expense_heads.insert_one(doc)
+    doc.pop("_id", None)
+    return _json_safe(doc)
+
+
+@api.put("/expense-heads/{hid}")
+async def update_expense_head(hid: str, body: ExpenseHeadUpdateIn,
+                              user=Depends(require_role(*EXPENSE_HEAD_ADMINS))):
+    """Rename, reorder or disable a head. Disabling keeps it on older records."""
+    row = await db.expense_heads.find_one({"id": hid}, {"_id": 0})
+    if not row:
+        raise HTTPException(404, "Expense head not found")
+    _assert_same_company(user, row.get("company_id"))
+    upd: dict = {}
+    if body.label is not None:
+        label = body.label.strip()
+        clash = await db.expense_heads.find_one(
+            {"company_id": row.get("company_id"), "id": {"$ne": hid},
+             "label": {"$regex": f"^{re.escape(label)}$", "$options": "i"}}, {"_id": 0, "id": 1})
+        if clash:
+            raise HTTPException(409, f"'{label}' already exists in this company's expense heads")
+        upd["label"] = label
+    if body.active is not None:
+        upd["active"] = body.active
+    if body.order is not None:
+        upd["order"] = int(body.order)
+    if not upd:
+        return row
+    upd["updated_at"] = datetime.now(timezone.utc).isoformat()
+    upd["updated_by"] = user["id"]
+    await db.expense_heads.update_one({"id": hid}, {"$set": upd})
+    return {**row, **upd}
+
+
+async def _quotation_expense_head(*, category: str, expense_head: Optional[str],
+                                  expense_head_other: Optional[str], salary_month: Optional[str],
+                                  center_id: str, vendor: dict, user: dict,
+                                  exclude_quotation_id: Optional[str] = None) -> dict:
+    """Validate the Expense Head block and return the fields to stamp. Non-expense
+    categories keep working exactly as before (no head is asked for or stored)."""
+    if category != "expense":
+        return {"expense_head": None, "expense_head_key": None, "expense_head_label": None,
+                "expense_head_other": None, "salary_month": None}
+    cid = (await _derive_context_for_center(center_id)).get("company_id") or user.get("company_id")
+    heads = await _expense_heads_for(cid, include_inactive=True)
+    key = (expense_head or "").strip()
+    if not key:
+        raise HTTPException(400, "Expense Head is required for an expense quotation")
+    head = next((h for h in heads if h.get("id") == key or h.get("key") == key), None)
+    if not head:
+        raise HTTPException(400, "Select a valid Expense Head from the master")
+    if head.get("active") is False:
+        raise HTTPException(400, f"'{head['label']}' is disabled — pick an active expense head")
+    out = {"expense_head": head["id"], "expense_head_key": head.get("key"),
+           "expense_head_label": head.get("label"), "expense_head_other": None, "salary_month": None}
+    if head.get("special") == "other":
+        text = (expense_head_other or "").strip()
+        if len(text) < 3:
+            raise HTTPException(400, "Please specify the expense head (at least 3 characters)")
+        out["expense_head_other"] = text
+    if head.get("special") == "salary":
+        if not vendor.get("support_staff"):
+            raise HTTPException(400, (
+                f"{vendor.get('name') or 'This vendor'} is not marked as Support Staff. "
+                "Salary (Non-HRMS Staff) is only for cook / guard / housekeeping type vendors — "
+                "tick 'Support Staff' on the vendor in Vendor Management first."
+            ))
+        month = (salary_month or "").strip()
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise HTTPException(400, "Salary Month is required for a non-HRMS salary request (YYYY-MM)")
+        dup_q: dict = {
+            "vendor_id": vendor["id"], "salary_month": month,
+            "status": {"$nin": ["rejected", "cancelled"]},
+        }
+        if exclude_quotation_id:
+            dup_q["id"] = {"$ne": exclude_quotation_id}
+        dup = await db.quotations.find_one(dup_q, {"_id": 0, "qrn": 1, "id": 1, "status": 1, "date": 1})
+        if dup:
+            raise HTTPException(409, (
+                f"A salary request for {vendor.get('name')} for {month} already exists"
+                + (f" ({dup.get('qrn')})" if dup.get("qrn") else "")
+                + f" with status '{dup.get('status')}'. Only a rejected or cancelled request can be raised again."
+            ))
+        out["salary_month"] = month
+    return out
+
+
+def _expense_head_text(d: dict) -> str:
+    """Label stored on the record — old rows (no head) stay blank / dash."""
+    label = d.get("expense_head_label") or ""
+    other = (d.get("expense_head_other") or "").strip()
+    if label and other:
+        return f"{label} — {other}"
+    return label
 
 
 def _quotation_approved_amount(q: dict) -> float:
@@ -12564,6 +12796,8 @@ async def create_quotation(
         work_order_id=body.work_order_id, attachments=body.attachments, remarks=body.remarks,
         financial_year=body.financial_year,
         doc_date=body.date or datetime.now(timezone.utc).isoformat()[:10], user=user,
+        category=body.category, expense_head=body.expense_head,
+        expense_head_other=body.expense_head_other, salary_month=body.salary_month,
     )
     doc = body.model_dump()
     doc.update(checks)
@@ -12595,13 +12829,16 @@ async def create_quotation(
 
 
 async def _quotation_query(user: dict, status_filter: Optional[str] = None,
-                           center_id: Optional[str] = None, incomplete: bool = False) -> dict:
+                           center_id: Optional[str] = None, incomplete: bool = False,
+                           expense_head: Optional[str] = None) -> dict:
     """Role-scoped Mongo filter for quotation listings / exports."""
     q: dict = {}
     if status_filter:
         q["status"] = status_filter
     if center_id:
         q["center_id"] = center_id
+    if expense_head:
+        q["$or"] = [{"expense_head": expense_head}, {"expense_head_key": expense_head}]
     role = user.get("role")
     if role in ("center_manager", "center_staff"):
         assigned = user.get("assigned_center_ids") or []
@@ -12623,6 +12860,7 @@ async def list_quotations(
     status_filter: Optional[str] = Query(None, alias="status"),
     center_id: Optional[str] = None,
     incomplete: bool = False,
+    expense_head: Optional[str] = None,
     user=Depends(get_current_user),
 ):
     """List quotations. Role scope:
@@ -12633,7 +12871,7 @@ async def list_quotations(
     `incomplete=true` surfaces older rows that predate the mandatory FY / Work Order /
     vendor / remarks rules so they can be reviewed and corrected.
     """
-    q = await _quotation_query(user, status_filter, center_id, incomplete)
+    q = await _quotation_query(user, status_filter, center_id, incomplete, expense_head)
     docs = await db.quotations.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
     # Enrich linked Work Order number for display (batch-load, no N+1) — covers any
     # row that stored work_order_id without the denormalised number.
@@ -12675,17 +12913,19 @@ async def export_quotations_csv(
     status_filter: Optional[str] = Query(None, alias="status"),
     center_id: Optional[str] = None,
     incomplete: bool = False,
+    expense_head: Optional[str] = None,
     user=Depends(get_current_user),
 ):
     """Procurement export — Financial Year, Work Order, Vendor ID, remarks and the
     payment position on every row. Honours exactly the same center scope as the list."""
-    q = await _quotation_query(user, status_filter, center_id, incomplete)
+    q = await _quotation_query(user, status_filter, center_id, incomplete, expense_head)
     docs = await db.quotations.find(q, {"_id": 0}).sort("created_at", -1).to_list(5000)
     pays: dict = {}
     if docs:
         async for p in db.payments.find({"quotation_id": {"$in": [d["id"] for d in docs]}}, {"_id": 0}):
             pays.setdefault(p["quotation_id"], []).append(p)
-    cols = ["QRN", "Date", "Financial Year", "Center", "Center ID", "Work Order", "Category", "Vendor",
+    cols = ["QRN", "Date", "Financial Year", "Center", "Center ID", "Work Order", "Category",
+            "Expense Head", "Salary Month", "Vendor",
             "Vendor ID", "Vendor GST", "Description", "Purpose", "Quotation Remarks", "Approved Amount",
             "Paid Amount", "Pending Payment", "Available Amount", "Status", "Payment Request ID",
             "Payment Remarks", "Payment Mode", "Payment Reference", "Raised By", "Created At", "Attachments"]
@@ -12702,6 +12942,7 @@ async def export_quotations_csv(
             d.get("qrn") or "", d.get("date") or str(d.get("created_at") or "")[:10],
             f"FY {d['financial_year']}" if d.get("financial_year") else "", d.get("center_name") or "",
             d.get("center_id") or "", d.get("work_order_no") or "", d.get("category") or "",
+            _expense_head_text(d), d.get("salary_month") or "",
             d.get("vendor_name") or "", d.get("vendor_id") or "", d.get("vendor_gst") or "",
             d.get("description") or "", d.get("purpose") or "", d.get("remarks") or "",
             approved, round(paid, 2), round(pend, 2), round(max(0.0, approved - paid - pend), 2),
@@ -12778,6 +13019,9 @@ async def revise_quotation_amount(qid: str, body: QuotationAmountReviseIn,
 
 class QuotationResubmitIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
+    expense_head: Optional[str] = None
+    expense_head_other: Optional[str] = None
+    salary_month: Optional[str] = None
     description: Optional[str] = None
     vendor_id: Optional[str] = None
     vendor_name: Optional[str] = None   # ignored — always taken from the Vendor Master
@@ -12826,6 +13070,12 @@ async def resubmit_quotation(qid: str, body: QuotationResubmitIn, user=Depends(g
         financial_year=body.financial_year,
         doc_date=q.get("date") or str(q.get("created_at") or "")[:10] or now[:10],
         user=user,
+        category=q.get("category") or "expense",
+        expense_head=body.expense_head if body.expense_head is not None else q.get("expense_head"),
+        expense_head_other=(body.expense_head_other if body.expense_head_other is not None
+                            else q.get("expense_head_other")),
+        salary_month=body.salary_month if body.salary_month is not None else q.get("salary_month"),
+        exclude_quotation_id=qid,
     )
     # An Accountant's earlier FY override survives a creator's resubmit untouched.
     if body.financial_year is None and q.get("fy_source") == "manual" and q.get("financial_year"):
@@ -12978,6 +13228,10 @@ async def create_payment(
     doc["vendor_id"] = q.get("vendor_id")
     doc["vendor_name"] = q.get("vendor_name")
     doc["vendor_gst"] = q.get("vendor_gst")
+    # Expense Head rides the whole chain: quotation → payment → expense transaction.
+    for _eh in ("expense_head", "expense_head_key", "expense_head_label",
+                "expense_head_other", "salary_month"):
+        doc[_eh] = q.get(_eh)
     doc["vendor_bank"] = q.get("vendor_bank")
     doc["remarks"] = pay_remarks
     # Quotation attachments travel along for the approvers, kept separate from the

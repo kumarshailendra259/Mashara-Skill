@@ -633,3 +633,25 @@ from preview → preview, with no Origin header → canonical.
 - `UserOut` now exposes `deactivated_reason`, `archived_at`, `account_status`.
 - Verified in preview: archived user activated; resigned user refused (409) then activated with
   the exit date cleared and sign-in restored; open separation correctly blocked.
+
+## 2026-12-25 — Expense Head on quotations (+ Support Staff vendors)
+- New company-wise `expense_heads` master (16 standard heads auto-seeded per company,
+  `salary_non_hrms` and `other` carry behaviour flags that survive a rename). API:
+  `GET/POST /api/expense-heads`, `PUT /api/expense-heads/{id}` (rename / reorder /
+  disable — never deleted). Managed by Super Admin (company selector) and Company Admin
+  (own company) on the new `/expense-heads` screen under Vendor Management → Vendors & Items.
+- `New Quotation Request`: required **Expense Head** dropdown directly below Category, shown
+  only when Category = Expense. "Other" asks for a mandatory description.
+- "Salary (Non-HRMS Staff)": vendor list narrows to vendors ticked as **Support Staff**
+  (Cook / Guard / Housekeeping / Other shown next to the name), **Salary Month** is mandatory
+  and a second request for the same vendor + month is blocked across all centres with 409
+  unless the earlier one was rejected or cancelled.
+- Vendor Master: `support_staff` + `staff_role` fields, role mandatory when ticked, tag in list.
+- The head rides the chain: quotation → payment request → auto-created expense transaction;
+  shown in the quotation list (new column), the Expense Head filter, `export.csv`
+  (Expense Head + Salary Month columns) and the payment voucher PDF.
+- Old records untouched — they show "—" everywhere. Approval workflow, Category logic, QRN
+  and vendor scoping unchanged.
+- Verified by API: all 14 negative/positive paths (missing head, invalid head, Other without
+  text, salary with a non-support vendor, missing month, duplicate month 409, next month OK,
+  investment needs no head, filter, CSV columns) plus a UI pass on all three screens.

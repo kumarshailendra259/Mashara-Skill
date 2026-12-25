@@ -74,6 +74,7 @@ export default function Quotations() {
     center_id: "", category: "expense", description: "", vendor_name: "", vendor_id: "",
     estimated_amount: "", expected_delivery_date: "", purpose: "", work_order_id: "",
     date: todayStr(), financial_year: "", remarks: "", attachments: [],
+    expense_head: "", expense_head_other: "", salary_month: "",
   };
   const [qForm, setQForm] = useState(emptyQ);
   const [vendorPickerOpen, setVendorPickerOpen] = useState(false);
@@ -90,11 +91,23 @@ export default function Quotations() {
     () => workOrders.filter((w) => !w.fy || !effectiveFY || w.fy === effectiveFY),
     [workOrders, effectiveFY],
   );
+  // Expense Head master of the selected center's company (auto-seeded server-side).
+  const [expenseHeads, setExpenseHeads] = useState([]);
+  const [headFilter, setHeadFilter] = useState("all");
+  const selectedHead = useMemo(
+    () => expenseHeads.find((h) => h.id === qForm.expense_head) || null,
+    [expenseHeads, qForm.expense_head],
+  );
+  const isSalaryHead = selectedHead?.special === "salary";
+  const isOtherHead = selectedHead?.special === "other";
+  const needsHead = qForm.category === "expense";
   // Vendor Master only — active vendors authorised for the selected center.
+  // The non-HRMS salary head is paid only to vendors marked as Support Staff.
   const vendorOptions = useMemo(
     () => vendors.filter((v) => v.active !== false
+      && (!isSalaryHead || v.support_staff === true)
       && (!(v.center_ids || []).length || !qForm.center_id || (v.center_ids || []).includes(qForm.center_id))),
-    [vendors, qForm.center_id],
+    [vendors, qForm.center_id, isSalaryHead],
   );
   useEffect(() => {
     if (!openQ || !qForm.center_id) { setWorkOrders([]); return; }
@@ -188,11 +201,44 @@ export default function Quotations() {
 
   useEffect(() => { load(); }, []);
 
+  // Expense heads follow the center's company; cleared when no center is chosen.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!qForm.center_id) { setExpenseHeads([]); return; }
+      try {
+        const r = await api.get("/expense-heads", { params: { center_id: qForm.center_id } });
+        if (!cancelled) setExpenseHeads(r.data || []);
+      } catch { if (!cancelled) setExpenseHeads([]); }
+    })();
+    return () => { cancelled = true; };
+  }, [qForm.center_id]);
+
+  // A vendor that is no longer eligible (non-support-staff) is dropped when the
+  // salary head is picked, so the raiser must choose a Support Staff vendor.
+  useEffect(() => {
+    if (!isSalaryHead || !qForm.vendor_id) return;
+    const v = vendors.find((x) => x.id === qForm.vendor_id);
+    if (v && v.support_staff !== true) setQForm((f) => ({ ...f, vendor_id: "", vendor_name: "" }));
+  }, [isSalaryHead, qForm.vendor_id, vendors]);
+
+  // Expense Head options for the list filter come from the rows on screen, so the
+  // filter always matches what exists (old rows without a head stay reachable).
+  const headFilterOptions = useMemo(() => {
+    const m = new Map();
+    quotations.forEach((q) => {
+      if (q.expense_head_label) m.set(q.expense_head_label, (m.get(q.expense_head_label) || 0) + 1);
+    });
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [quotations]);
+
   const filtered = useMemo(() => {
     return quotations.filter((q) => (statusFilter === "all" || q.status === statusFilter)
       && (!showIncomplete || q.mapping_complete === false)
+      && (headFilter === "all"
+        || (headFilter === "__none__" ? !q.expense_head_label : q.expense_head_label === headFilter))
       && (!urlQ || `${q.qrn || ""} ${q.vendor_name || ""} ${q.description || ""}`.toLowerCase().includes(urlQ)));
-  }, [quotations, statusFilter, urlQ, showIncomplete]);
+  }, [quotations, statusFilter, urlQ, showIncomplete, headFilter]);
 
   const submitRevise = async () => {
     if (!reviseFor) return;
@@ -220,6 +266,11 @@ export default function Quotations() {
       toast.error("Kam se kam ek supporting document attach kariye (quotation / proforma invoice / estimate)"); return;
     }
     if ((qForm.remarks || "").trim().length < 3) { toast.error("Remarks / justification likhna zaroori hai (min 3 akshar)"); return; }
+    if (needsHead && !qForm.expense_head) { toast.error("Expense Head select kariye"); return; }
+    if (needsHead && isOtherHead && (qForm.expense_head_other || "").trim().length < 3) {
+      toast.error("Expense head specify kariye (min 3 akshar)"); return;
+    }
+    if (needsHead && isSalaryHead && !qForm.salary_month) { toast.error("Salary Month select kariye"); return; }
     if (resubmitMode === "quotation" && (!editNote.trim() || editNote.trim().length < 3)) {
       toast.error("Edit note (kya change kiya as per remarks) required — min 3 chars");
       return;
@@ -237,6 +288,9 @@ export default function Quotations() {
           remarks: qForm.remarks.trim(),
           financial_year: canPickFY && qForm.financial_year ? qForm.financial_year : null,
           attachments: qForm.attachments || [],
+          expense_head: needsHead ? qForm.expense_head : null,
+          expense_head_other: needsHead && isOtherHead ? (qForm.expense_head_other || "").trim() : null,
+          salary_month: needsHead && isSalaryHead ? qForm.salary_month : null,
           edit_note: editNote.trim(),
         });
         toast.success("Quotation resubmitted — re-entering approval chain");
@@ -248,6 +302,9 @@ export default function Quotations() {
           remarks: qForm.remarks.trim(),
           financial_year: canPickFY && qForm.financial_year ? qForm.financial_year : null,
           attachments: qForm.attachments || [],
+          expense_head: needsHead ? qForm.expense_head : null,
+          expense_head_other: needsHead && isOtherHead ? (qForm.expense_head_other || "").trim() : null,
+          salary_month: needsHead && isSalaryHead ? qForm.salary_month : null,
         });
         toast.success("Quotation raised — routing for approval");
       }
@@ -411,6 +468,9 @@ export default function Quotations() {
       date: q.date || String(q.created_at || "").slice(0, 10) || todayStr(),
       financial_year: q.financial_year || "",
       remarks: q.remarks || "",
+      expense_head: q.expense_head || "",
+      expense_head_other: q.expense_head_other || "",
+      salary_month: q.salary_month || "",
       _resubmit_id: q.id,
     });
     setResubmitMode("quotation");
@@ -497,6 +557,20 @@ export default function Quotations() {
             {s === "all" ? "All" : STATUS_LABEL[s]?.text || s}
           </button>
         ))}
+        {headFilterOptions.length > 0 && (
+          <Select value={headFilter} onValueChange={setHeadFilter}>
+            <SelectTrigger className="h-[26px] w-[210px] text-xs rounded-none" data-testid="quotation-filter-head">
+              <SelectValue placeholder="Expense Head" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All expense heads</SelectItem>
+              {headFilterOptions.map(([label, count]) => (
+                <SelectItem key={label} value={label}>{label} ({count})</SelectItem>
+              ))}
+              <SelectItem value="__none__">No expense head (old records)</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <button
           type="button"
           onClick={() => setShowIncomplete((v) => !v)}
@@ -523,6 +597,7 @@ export default function Quotations() {
                 <th className="text-left p-3">Work Order</th>
                 <th className="text-left p-3">Vendor · Description</th>
                 <th className="text-left p-3">Category</th>
+                <th className="text-left p-3">Expense Head</th>
                 <th className="text-right p-3">Approved Amount</th>
                 <th className="text-right p-3">Paid Amount</th>
                 <th className="text-left p-3">Status</th>
@@ -615,6 +690,19 @@ export default function Quotations() {
                       )}
                     </td>
                     <td className="p-3 capitalize">{q.category}</td>
+                    <td className="p-3" data-testid={`quotation-head-${q.id}`}>
+                      {q.expense_head_label ? (
+                        <>
+                          <div className="text-xs">{q.expense_head_label}</div>
+                          {q.expense_head_other ? (
+                            <div className="text-[10px] text-[var(--muted)]">{q.expense_head_other}</div>
+                          ) : null}
+                          {q.salary_month ? (
+                            <div className="text-[10px] text-indigo-700">Salary {q.salary_month}</div>
+                          ) : null}
+                        </>
+                      ) : <span className="text-[var(--muted)]">—</span>}
+                    </td>
                     <td className="p-3 num font-medium">
                       {inr(q.approved_amount ?? q.estimated_amount)}
                       {q.revised_amount ? (
@@ -879,6 +967,58 @@ export default function Quotations() {
                 </SelectContent>
               </Select>
             </div>
+            {qForm.category === "expense" && (
+              <div className="col-span-2">
+                <Label className="overline">Expense Head <span className="text-red-600">*</span></Label>
+                {!qForm.center_id ? (
+                  <div className="text-xs text-[var(--muted)] border border-dashed p-2 rounded-none" data-testid="q-head-no-center">
+                    Select a center first — expense heads come from that center's company.
+                  </div>
+                ) : (
+                  <Select
+                    value={qForm.expense_head || ""}
+                    onValueChange={(v) => setQForm({ ...qForm, expense_head: v, expense_head_other: "", salary_month: "" })}
+                  >
+                    <SelectTrigger className="rounded-none" data-testid="q-expense-head">
+                      <SelectValue placeholder="Select expense head" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {expenseHeads.map((h) => (
+                        <SelectItem key={h.id} value={h.id}>{h.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {isOtherHead && (
+                  <div className="mt-2">
+                    <Label className="overline">Specify Expense Head <span className="text-red-600">*</span></Label>
+                    <Input
+                      value={qForm.expense_head_other}
+                      onChange={(e) => setQForm({ ...qForm, expense_head_other: e.target.value })}
+                      placeholder="e.g. Society maintenance charge"
+                      className="rounded-none" data-testid="q-expense-head-other"
+                    />
+                  </div>
+                )}
+                {isSalaryHead && (
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="overline">Salary Month <span className="text-red-600">*</span></Label>
+                      <Input
+                        type="month" value={qForm.salary_month}
+                        onChange={(e) => setQForm({ ...qForm, salary_month: e.target.value })}
+                        className="rounded-none" data-testid="q-salary-month"
+                      />
+                    </div>
+                    <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 p-2" data-testid="q-salary-hint">
+                      Only for people NOT added in HRMS (housekeeping, cook, guard) who are paid as
+                      registered vendors. Vendor list below shows Support Staff vendors only, and one
+                      vendor can have just one salary request per month.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
             <div>
               <Label className="overline">Estimated Amount (₹) <span className="text-red-600">*</span></Label>
               <Input type="number" step="0.01" value={qForm.estimated_amount} onChange={(e) => setQForm({ ...qForm, estimated_amount: e.target.value })} className="rounded-none" data-testid="q-amount" />
@@ -894,7 +1034,8 @@ export default function Quotations() {
                   >
                     {(() => {
                       const ven = vendorOptions.find((x) => x.id === qForm.vendor_id);
-                      return ven ? `${ven.name}${ven.gst_number ? ` · GST ${ven.gst_number}` : ""}` : "Select a registered vendor";
+                      if (!ven) return isSalaryHead ? "Select a Support Staff vendor" : "Select a registered vendor";
+                      return `${ven.name}${ven.staff_role ? ` · ${ven.staff_role}` : ""}${ven.gst_number ? ` · GST ${ven.gst_number}` : ""}`;
                     })()}
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
@@ -903,7 +1044,11 @@ export default function Quotations() {
                   <Command>
                     <CommandInput placeholder="Search vendor name / GST…" data-testid="q-vendor-search" />
                     <CommandList>
-                      <CommandEmpty>No registered vendor for this center.</CommandEmpty>
+                      <CommandEmpty>
+                        {isSalaryHead
+                          ? "No Support Staff vendor for this center — tick 'Support Staff' on the vendor in Vendor Management."
+                          : "No registered vendor for this center."}
+                      </CommandEmpty>
                       <CommandGroup>
                         {vendorOptions.map((v) => (
                           <CommandItem
@@ -915,6 +1060,11 @@ export default function Quotations() {
                             <Check className={`mr-2 h-4 w-4 ${qForm.vendor_id === v.id ? "opacity-100" : "opacity-0"}`} />
                             <span className="flex-1">
                               <span className="font-medium">{v.name}</span>
+                              {v.support_staff && v.staff_role ? (
+                                <span className="ml-2 text-[10px] uppercase px-1.5 py-0.5 border border-indigo-200 bg-indigo-50 text-indigo-700">
+                                  {v.staff_role}
+                                </span>
+                              ) : null}
                               {v.gst_number ? <span className="text-[var(--muted)]"> · GST {v.gst_number}</span> : null}
                             </span>
                           </CommandItem>

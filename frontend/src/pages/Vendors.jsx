@@ -15,7 +15,7 @@ import { Plus, Trash2, Pencil, Search, Users } from "lucide-react";
 const emptyVendor = {
   name: "", gst_number: "", pan_number: "", contact_person: "", mobile: "", email: "",
   address: "", bank_account_no: "", bank_name: "", ifsc: "", account_holder_name: "", notes: "",
-  active: true, center_ids: [],
+  active: true, center_ids: [], support_staff: false, staff_role: "",
 };
 
 /**
@@ -72,7 +72,8 @@ export default function Vendors() {
     setOpenForm(true);
   };
   const openEdit = (v) => {
-    setForm({ ...emptyVendor, ...v, center_ids: v.center_ids || [] });
+    setForm({ ...emptyVendor, ...v, center_ids: v.center_ids || [],
+      support_staff: !!v.support_staff, staff_role: v.staff_role || "" });
     setEditingId(v.id);
     setOpenForm(true);
   };
@@ -83,13 +84,22 @@ export default function Vendors() {
       toast.error("Please pick at least one of your assigned centers");
       return;
     }
+    if (form.support_staff && !form.staff_role) {
+      toast.error("Select a Staff Role (Cook / Guard / Housekeeping / Other)");
+      return;
+    }
+    const payload = {
+      ...form,
+      support_staff: !!form.support_staff,
+      staff_role: form.support_staff ? form.staff_role : null,
+    };
     setBusy(true);
     try {
       if (editingId) {
-        await api.put(`/vendors/${editingId}`, form);
+        await api.put(`/vendors/${editingId}`, payload);
         toast.success("Vendor updated");
       } else {
-        await api.post("/vendors", form);
+        await api.post("/vendors", payload);
         toast.success("Vendor added");
       }
       setOpenForm(false);
@@ -173,7 +183,15 @@ export default function Vendors() {
                 return (
                 <tr key={v.id} className="border-b border-[var(--border)] last:border-0" data-testid={`vendor-row-${v.id}`}>
                   <td className="p-3">
-                    <div className="font-medium">{v.name}</div>
+                    <div className="font-medium">
+                      {v.name}
+                      {v.support_staff && (
+                        <span className="ml-2 text-[10px] uppercase px-1.5 py-0.5 border border-indigo-200 bg-indigo-50 text-indigo-700"
+                          data-testid={`vendor-support-${v.id}`}>
+                          Support Staff{v.staff_role ? ` · ${v.staff_role}` : ""}
+                        </span>
+                      )}
+                    </div>
                     {v.address && <div className="text-[10px] text-[var(--muted)] max-w-[220px] truncate">{v.address}</div>}
                   </td>
                   <td className="p-3 num text-xs">{v.gst_number || <span className="text-[var(--muted)]">—</span>}</td>
@@ -256,6 +274,39 @@ export default function Vendors() {
             </div>
             <div className="col-span-2"><Label className="overline">Address</Label>
               <Textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="rounded-none" data-testid="v-address" />
+            </div>
+            <div className="col-span-2 pt-2 border-t border-[var(--border)]">
+              <label className="flex items-start gap-2 cursor-pointer" data-testid="v-support-staff">
+                <input
+                  type="checkbox" className="mt-1"
+                  checked={!!form.support_staff}
+                  onChange={(e) => setForm({ ...form, support_staff: e.target.checked, staff_role: e.target.checked ? form.staff_role : "" })}
+                />
+                <span className="text-sm">
+                  Support Staff (non-HRMS — cook, guard, housekeeping)
+                  <span className="block text-[11px] text-[var(--muted)]">
+                    Tick this for people who are not added in HRMS and are paid as a vendor. Only these
+                    vendors can be picked for the "Salary (Non-HRMS Staff)" expense head.
+                  </span>
+                </span>
+              </label>
+              {form.support_staff && (
+                <div className="mt-2 max-w-xs">
+                  <Label className="overline">Staff Role *</Label>
+                  <select
+                    value={form.staff_role || ""}
+                    onChange={(e) => setForm({ ...form, staff_role: e.target.value })}
+                    className="w-full h-9 border border-[var(--border)] rounded-none px-2 text-sm bg-white"
+                    data-testid="v-staff-role"
+                  >
+                    <option value="">Select role</option>
+                    <option value="cook">Cook</option>
+                    <option value="guard">Guard</option>
+                    <option value="housekeeping">Housekeeping</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              )}
             </div>
             <div className="col-span-2 pt-2 border-t border-[var(--border)]">
               <div className="overline mb-1">Assigned Centers</div>

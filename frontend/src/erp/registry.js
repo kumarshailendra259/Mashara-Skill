@@ -2,6 +2,7 @@
 // Every real item REUSES an existing route with the same role gate, RBAC menu
 // and subscription module as before. `planned` items have no screen yet.
 import {
+  Tags,
   LayoutDashboard, Building2, Users, MapPin, Briefcase, ArrowLeftRight, FileBarChart2, ShieldCheck,
   Package, ClipboardCheck, Layers, GitMerge, Settings2, Receipt, Inbox, History, Box, UserCog,
   FileSignature, Users2, UserPlus, Landmark, MessageSquare, Fingerprint, Wallet, PieChart, BarChart3,
@@ -165,6 +166,7 @@ export const MODULES = [
     categories: [
       { key: "v-master", label: "Vendors & Items", icon: Users2, items: [
         { id: "v-vendors", label: "Vendor Master & Registration", to: "/vendors", icon: Users2, deny: ["partner"], gm: "procurement", sm: "procurement.vendors" },
+        { id: "v-expense-heads", label: "Expense Head Master", to: "/expense-heads", icon: Tags, roles: R.anyAdmin, gm: "procurement", sm: "procurement.vendors" },
         planned("v-items", "Product & Item Master", Package, "Mess items are managed in Finance → Mess Management today"),
       ] },
       { key: "v-purchase", label: "Purchase", icon: ShoppingCart, items: [
