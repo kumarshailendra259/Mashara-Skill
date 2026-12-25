@@ -12,7 +12,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Pencil, Archive, Building2 } from "lucide-react";
+import { Pencil, Archive, Building2, UserCheck } from "lucide-react";
 import PrintButton from "@/components/PrintButton";
 import BulkDeleteDialog from "@/components/BulkDeleteDialog";
 import MembershipsDialog from "@/components/MembershipsDialog";
@@ -34,6 +34,21 @@ const ROLE_LABELS = {
   viewer: "Viewer",
 };
 
+const REASON_LABELS = {
+  staff_exit: "Resigned / exited",
+  admin_suspended: "Suspended",
+  admin_inactive: "Set inactive",
+  admin_invited: "Invite pending",
+};
+
+const statusOf = (u) => {
+  const inactive = u.is_active === false || (u.account_status && u.account_status !== "active");
+  if (!inactive) return { active: true, label: "ACTIVE", reason: "" };
+  const reason = REASON_LABELS[u.deactivated_reason]
+    || (u.archived_at ? "Archived" : REASON_LABELS[`admin_${u.account_status}`] || "Inactive");
+  return { active: false, label: "INACTIVE", reason };
+};
+
 export default function Users() {
   const { t } = useLang();
   const { user: currentUser } = useAuth();
@@ -53,6 +68,9 @@ export default function Users() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [memberFor, setMemberFor] = useState(null);
+  const [activateFor, setActivateFor] = useState(null);
+  const [clearExit, setClearExit] = useState(false);
+  const [activateBusy, setActivateBusy] = useState(false);
 
   const load = () => Promise.all([
     api.get("/auth/users"),
@@ -95,6 +113,18 @@ export default function Users() {
       load();
     } catch (e) { toast.error(formatError(e)); }
     finally { setBulkBusy(false); }
+  };
+
+  const activate = async () => {
+    setActivateBusy(true);
+    try {
+      const res = await api.post(`/auth/users/${activateFor.id}/activate`, { clear_exit: clearExit });
+      toast.success(res.data?.unchanged ? "Account is already active"
+        : `${activateFor.name || activateFor.email} is active again`);
+      setActivateFor(null); setClearExit(false);
+      load();
+    } catch (e) { toast.error(formatError(e)); }
+    finally { setActivateBusy(false); }
   };
 
   const openEdit = (u) => {
@@ -156,18 +186,20 @@ export default function Users() {
               <th className="text-left p-3">{t("role")}</th>
               <th className="text-left p-3">{t("assign_centers")}</th>
               <th className="text-left p-3">{t("assign_partner")}</th>
-              <th className="text-right p-3 w-24">{t("actions")}</th>
+              <th className="text-left p-3">Status</th>
+              <th className="text-right p-3 w-32">{t("actions")}</th>
             </tr>
           </thead>
           <tbody>
             {users.length === 0 ? (
-              <tr><td colSpan={isAdmin ? (isSuperAdmin ? 8 : 7) : (isSuperAdmin ? 7 : 6)} className="text-center py-8 overline">{t("no_data")}</td></tr>
+              <tr><td colSpan={isAdmin ? (isSuperAdmin ? 9 : 8) : (isSuperAdmin ? 8 : 7)} className="text-center py-8 overline">{t("no_data")}</td></tr>
             ) : users.map((u) => {
               const centerNames = (u.assigned_center_ids || []).map((id) => centers.find((c) => c.id === id)?.name).filter(Boolean).join(", ");
               const partnerName = partners.find((p) => p.id === u.assigned_partner_id)?.name || "—";
               const isSelf = u.id === currentUser?.id;
+              const st = statusOf(u);
               return (
-                <tr key={u.id} className={`border-b border-[var(--border)] hover:bg-gray-50 ${u.is_active === false ? "opacity-50" : ""}`}>
+                <tr key={u.id} className={`border-b border-[var(--border)] hover:bg-gray-50 ${st.active ? "" : "bg-red-50/40"}`}>
                   {isAdmin && (
                     <td className="p-3">
                       <input
@@ -183,14 +215,32 @@ export default function Users() {
                   )}
                   <td className="p-3 font-medium">
                     {u.name}
-                    {u.is_active === false && <span className="ml-2 text-xs text-[var(--muted)]">(archived)</span>}
                   </td>
                   <td className="p-3">{u.email}</td>
                   {isSuperAdmin && <td className="p-3 text-[var(--muted)] font-mono text-xs">{u.company_code || "—"}</td>}
                   <td className="p-3"><span className="inline-block px-2 py-0.5 text-xs border border-[var(--brand)] text-[var(--brand)]">{ROLE_LABELS[u.role] || u.role}</span></td>
                   <td className="p-3 text-[var(--muted)]">{centerNames || "—"}</td>
                   <td className="p-3 text-[var(--muted)]">{partnerName}</td>
-                  <td className="p-3 text-right">
+                  <td className="p-3">
+                    <span
+                      className={`inline-block px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white ${st.active ? "bg-emerald-600" : "bg-red-600"}`}
+                      title={st.reason}
+                      data-testid={`user-status-${u.id}`}
+                    >
+                      {st.label}
+                    </span>
+                    {!st.active && st.reason && (
+                      <div className="text-[11px] text-[var(--muted)] mt-1">{st.reason}</div>
+                    )}
+                  </td>
+                  <td className="p-3 text-right whitespace-nowrap">
+                    {isAdmin && !st.active && (
+                      <Button size="icon" variant="ghost" onClick={() => { setActivateFor(u); setClearExit(false); }}
+                        className="rounded-none h-8 w-8 text-emerald-700 hover:bg-emerald-50"
+                        title="Activate this account" data-testid={`activate-user-${u.id}`}>
+                        <UserCheck size={14} />
+                      </Button>
+                    )}
                     <Button size="icon" variant="ghost" onClick={() => setMemberFor(u)} className="rounded-none h-8 w-8" title="Companies & Centers" data-testid={`memberships-user-${u.id}`}><Building2 size={14} /></Button>
                     <Button size="icon" variant="ghost" onClick={() => openEdit(u)} className="rounded-none h-8 w-8" data-testid={`edit-user-${u.id}`}><Pencil size={14} /></Button>
                   </td>
@@ -210,6 +260,33 @@ export default function Users() {
         busy={bulkBusy}
         onConfirm={bulkArchive}
       />
+
+      <Dialog open={!!activateFor} onOpenChange={(v) => { if (!v) { setActivateFor(null); setClearExit(false); } }}>
+        <DialogContent className="max-w-md" data-testid="activate-user-dialog">
+          <DialogHeader><DialogTitle>Activate account</DialogTitle></DialogHeader>
+          <div className="space-y-3 text-sm">
+            <p>
+              <span className="font-medium">{activateFor?.name || activateFor?.email}</span> is currently{" "}
+              <span className="inline-block px-2 py-0.5 text-[11px] font-semibold text-white bg-red-600">INACTIVE</span>
+              {activateFor && statusOf(activateFor).reason ? ` (${statusOf(activateFor).reason})` : ""}. They will be able to
+              sign in again right after this.
+            </p>
+            {activateFor?.deactivated_reason === "staff_exit" && (
+              <label className="flex items-start gap-2 cursor-pointer" data-testid="activate-clear-exit">
+                <Checkbox checked={clearExit} onCheckedChange={(v) => setClearExit(!!v)} />
+                <span>Also clear the exit date on their employee record — otherwise the login locks again.</span>
+              </label>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-none" onClick={() => { setActivateFor(null); setClearExit(false); }}>Cancel</Button>
+            <Button className="rounded-none bg-emerald-600 hover:bg-emerald-700 text-white" disabled={activateBusy}
+              onClick={activate} data-testid="activate-user-confirm">
+              {activateBusy ? "Activating…" : "Activate"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {memberFor && (
         <MembershipsDialog

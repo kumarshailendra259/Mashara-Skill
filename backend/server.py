@@ -939,6 +939,9 @@ class UserOut(BaseModel):
     company_code: Optional[str] = None
     license_role: Optional[str] = None    # "hrms_staff" | "role_user_staff"
     is_active: bool = True
+    deactivated_reason: Optional[str] = None
+    archived_at: Optional[str] = None
+    account_status: Optional[str] = None
 
 
 class RegisterIn(BaseModel):
@@ -4951,6 +4954,66 @@ async def bulk_archive_users(body: BulkIds, current=Depends(require_role("admin"
         {"$set": {"is_active": False, "archived_at": datetime.now(timezone.utc).isoformat()}},
     )
     return {"archived": r.modified_count, "skipped_self": len(body.ids) - len(safe_ids)}
+
+
+class ActivateUserIn(BaseModel):
+    clear_exit: bool = False
+
+
+@api.post("/auth/users/{uid}/activate")
+async def activate_user(uid: str, body: ActivateUserIn,
+                        current=Depends(require_role("admin", "company_admin"))):
+    """Bring an archived / exited / suspended login back to ACTIVE."""
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0})
+    if not u:
+        raise HTTPException(404, "User not found")
+    if is_company_admin(current):
+        my_cid = current.get("company_id") or subscription_service._company_id_for(current)
+        if not my_cid or u.get("company_id") != my_cid:
+            raise HTTPException(403, "Cannot activate users from another company")
+        if u.get("role") in ("admin", "super_admin", "company_admin"):
+            raise HTTPException(403, "Only the Super Admin can manage administrator accounts")
+    if u.get("is_active", True) and (u.get("account_status") or "active") == "active":
+        return {"ok": True, "unchanged": True, "is_active": True}
+
+    staff = await _exited_staff_for_user(u)
+    if staff:
+        res = await db.resignations.find_one(
+            {"staff_id": staff["id"], "status": {"$nin": ["withdrawn", "rejected"]}},
+            {"_id": 0, "code": 1, "status": 1},
+        )
+        if res:
+            raise HTTPException(409, (
+                f"{staff.get('name') or 'This employee'} has an exit record ({res.get('code')}). "
+                "Withdraw it from HRMS → Resignation & Exit first, then the login reactivates on its own."
+            ))
+        if not body.clear_exit:
+            raise HTTPException(409, (
+                f"{staff.get('name') or 'This employee'} has an exit date ({staff['exit_date']}) on their "
+                "employee record, so the login will lock again. Tick 'also clear the exit date' to activate."
+            ))
+        await db.staff.update_one({"id": staff["id"]}, {"$unset": {"exit_date": ""}})
+
+    if u.get("company_id") and u.get("license_role"):
+        await _check_license_available(u["company_id"], u["license_role"])
+
+    sets = {"is_active": True}
+    if u.get("role") == "company_admin" or u.get("account_status"):
+        sets["account_status"] = "active"
+    await db.users.update_one(
+        {"id": uid},
+        {"$set": sets, "$unset": {"deactivated_reason": "", "deactivated_at": "", "archived_at": ""}},
+    )
+    if u.get("company_id"):
+        await _refresh_license_usage(u["company_id"])
+    await db.audit_log.insert_one({
+        "id": str(uuid.uuid4()), "at": datetime.now(timezone.utc).isoformat(),
+        "scope": "user", "action": "activate", "actor_id": current["id"],
+        "actor_email": current.get("email"), "target_user_id": uid, "target_email": u.get("email"),
+        "details": {"previous_reason": u.get("deactivated_reason") or ("archived" if u.get("archived_at") else None),
+                    "exit_date_cleared": bool(staff and body.clear_exit)},
+    })
+    return {"ok": True, "is_active": True, "exit_date_cleared": bool(staff and body.clear_exit)}
 
 
 

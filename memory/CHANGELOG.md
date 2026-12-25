@@ -618,3 +618,18 @@ from preview → preview, with no Origin header → canonical.
 - Verified in preview: invite link returns the branded host even when the request arrives
   with `Origin: https://invest-analytics-24.emergent.host`.
 - Production shows the old host until the app is republished.
+
+## 2026-12-25 — User Management: ACTIVE / INACTIVE badges + account activation
+- `/users` table now carries a Status column: green **ACTIVE** badge (white text) and red
+  **INACTIVE** badge (white text) with the reason underneath — Archived, Resigned / exited,
+  Suspended, Set inactive, Invite pending.
+- New `POST /api/auth/users/{uid}/activate` (Super Admin; Company Admin inside own company,
+  never for administrator accounts) brings an archived / exited / suspended login back:
+  clears `is_active=false`, `archived_at`, `deactivated_reason`, restores `account_status`,
+  re-checks the company licence and writes an `audit_log` entry.
+- Guards so an activated login cannot silently re-lock: an open separation record returns 409
+  pointing to HRMS → Resignation & Exit (withdrawing it restores the login automatically); a
+  bare exit date returns 409 until the admin ticks "also clear the exit date", which unsets it.
+- `UserOut` now exposes `deactivated_reason`, `archived_at`, `account_status`.
+- Verified in preview: archived user activated; resigned user refused (409) then activated with
+  the exit date cleared and sign-in restored; open separation correctly blocked.
